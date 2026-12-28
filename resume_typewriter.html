@@ -1,0 +1,2013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+
+<style>
+
+
+
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131c33 0%, #060a14 72%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(6, 10, 20, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(38px, env(safe-area-inset-bottom, 38px)) 16px;
+  }
+  .br-room-wrap {
+    max-width: 600px;
+    margin: 0 auto;
+    display: block;
+  }
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child { margin-bottom: 0; }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active { transform: scale(0.92); }
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active { transform: scale(0.96); }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea, .br-select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus, .br-select:focus {
+    border-color: #fbbf24;
+  }
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  
+
+  
+
+  
+
+  #cf-view .cf-doc-stage {
+    position: relative;
+    padding: 14px 10px 0 10px;
+    border-radius: 22px;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,0.14), rgba(10,15,28,0.95) 75%);
+    border: 1px solid rgba(251,191,36,0.22);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  #cf-view .cf-top-controls {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 11px;
+    padding: 0 2px;
+  }
+  #cf-view .cf-tpl-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #cf-view .cf-tpl-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.05);
+    color: #cbd5e1;
+    font-size: 11.5px;
+    font-weight: 760;
+    cursor: pointer;
+    font-family: inherit;
+    touch-action: manipulation;
+  }
+  #cf-view .cf-tpl-pill.active {
+    border-color: #fbbf24;
+    background: rgba(251,191,36,0.22);
+    color: #fef3c7;
+  }
+  #cf-view .cf-style-tools {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  #cf-view .cf-swatch {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.25);
+    cursor: pointer;
+    padding: 0;
+    touch-action: manipulation;
+  }
+  #cf-view .cf-swatch.active {
+    border-color: #fef3c7;
+    transform: scale(1.14);
+  }
+  #cf-view .cf-mini-btn {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 760;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  #cf-view .cf-resume-page {
+    --r-accent: #1d4ed8;
+    --r-accent-soft: #dbeafe;
+    background: #ffffff;
+    color: #111827;
+    border-radius: 6px 6px 2px 2px;
+    padding: 22px 22px 20px 22px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.62);
+    max-width: 560px;
+    min-height: 215px;
+    margin: 0 auto;
+    line-height: 1.44;
+    font-size: 12.5px;
+    overflow: hidden;
+  }
+  #cf-view .cf-resume-page.tpl-classic { font-family: "Georgia", "Times New Roman", serif; }
+  #cf-view .cf-resume-page.tpl-modern,
+  #cf-view .cf-resume-page.tpl-bold,
+  #cf-view .cf-resume-page.tpl-banner { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  #cf-view .cf-resume-page.tpl-bold,
+  #cf-view .cf-resume-page.tpl-banner { padding-top: 0; }
+  #cf-view .cf-r-sec {
+    padding: 6px 8px;
+    margin: 0 -8px 5px -8px;
+    border-radius: 6px;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  #cf-view .cf-r-sec:hover,
+  #cf-view .cf-r-sec.selected {
+    background: rgba(251, 191, 36, 0.15);
+    border-color: #d97706;
+  }
+  #cf-view .cf-r-banner-img {
+    width: calc(100% + 44px);
+    height: 108px;
+    margin: 0 -22px 12px -22px;
+    object-fit: cover;
+    display: block;
+    border-bottom: 3px solid var(--r-accent);
+  }
+  #cf-view .cf-r-head-flex {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  #cf-view .tpl-classic .cf-r-head-flex {
+    flex-direction: column;
+    text-align: center;
+    gap: 8px;
+  }
+  #cf-view .cf-r-avatar {
+    width: 62px;
+    height: 62px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 2px solid var(--r-accent);
+  }
+  #cf-view .cf-r-avatar.shape-circle { border-radius: 50%; }
+  #cf-view .cf-r-avatar.shape-square { border-radius: 12px; }
+  #cf-view .cf-r-name {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: 0.015em;
+    color: #0f172a;
+    line-height: 1.16;
+  }
+  #cf-view .cf-r-role-sub {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--r-accent);
+    margin-top: 2px;
+  }
+  #cf-view .tpl-classic .cf-r-head { text-align: center; border-bottom: 1.5px solid #111827; padding-bottom: 8px; margin-bottom: 8px; }
+  #cf-view .tpl-modern .cf-r-head { border-left: 4px solid var(--r-accent); padding-left: 12px; margin-bottom: 9px; }
+  #cf-view .tpl-modern .cf-r-name { color: var(--r-accent); }
+  #cf-view .tpl-bold .cf-r-head {
+    background: var(--r-accent);
+    color: #f8fafc;
+    margin: 0 -22px 11px -22px;
+    padding: 18px 22px 15px 22px;
+  }
+  #cf-view .tpl-bold .cf-r-name,
+  #cf-view .tpl-bold .cf-r-role-sub { color: #ffffff; }
+  #cf-view .tpl-bold .cf-r-avatar { border-color: rgba(255,255,255,0.85); }
+  #cf-view .tpl-bold .cf-r-contact { color: rgba(241,245,249,0.9) !important; }
+  #cf-view .cf-r-contact { font-size: 11.3px; color: #475569; margin-top: 3px; word-break: break-word; }
+  #cf-view .cf-r-h2 {
+    font-size: 10.8px;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--r-accent);
+    border-bottom: 1px solid var(--r-accent-soft);
+    padding-bottom: 3px;
+    margin: 7px 0 5px 0;
+  }
+  #cf-view .tpl-classic .cf-r-h2 { color: #111827; border-bottom-color: #cbd5e1; }
+  #cf-view .cf-r-role-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-weight: 760;
+    color: #0f172a;
+    font-size: 12.8px;
+  }
+  #cf-view .cf-r-role-date { font-size: 11.2px; font-weight: 600; color: #475569; white-space: nowrap; }
+  #cf-view .cf-r-ul { margin: 3px 0 5px 16px; padding: 0; }
+  #cf-view .cf-r-ul li { margin-bottom: 2.5px; color: #1f2937; }
+  #cf-view .cf-r-skills-grid { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #1f2937; }
+  #cf-view .cf-r-skill-item::before { content: "• "; color: var(--r-accent); font-weight: 800; }
+  #cf-view #cf-dump-area {
+    display: none;
+    width: 100%;
+    min-height: 280px;
+    border: none;
+    background: transparent;
+    color: #111827;
+    font: 500 16px/1.5 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    resize: vertical;
+    outline: none;
+  }
+  #cf-view .cf-roller-svg { display: block; width: 100%; max-width: 590px; height: 28px; margin: -2px auto 0 auto; }
+  #cf-cover-modal {
+    display: none;
+    margin-top: 12px;
+    padding: 15px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+  }
+  #cf-cover-modal.open { display: block; }
+  #cf-role-suggest {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 9px 0;
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: rgba(6, 10, 20, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+  }
+  #cf-role-suggest.show { display: flex; }
+  .cf-sug-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: rgba(56, 189, 248, 0.12);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  @media print {
+    html, body, #br-studio-overlay, .br-studio-body {
+      position: static !important;
+      overflow: visible !important;
+      height: auto !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+    }
+    .br-studio-top, #cf-top-controls, .cf-roller-svg, #cf-dialogue-card, .br-action-row, #cf-cover-modal, #prop-toast {
+      display: none !important;
+    }
+    #cf-view .cf-doc-stage {
+      border: none !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    #cf-view .cf-resume-page {
+      box-shadow: none !important;
+      max-width: 100% !important;
+      padding: 0.3in !important;
+    }
+  }
+
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Resume Builder</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+
+    <div id="cf-view" class="br-room-wrap">
+      <div class="cf-pane" data-cfpane="resume">
+        <div class="cf-doc-stage">
+          <div class="cf-top-controls" id="cf-top-controls">
+            <div class="cf-tpl-bar" id="cf-tpl-bar">
+              <button class="cf-tpl-pill active" data-tpl="modern" type="button">Modern</button>
+              <button class="cf-tpl-pill" data-tpl="classic" type="button">Classic</button>
+              <button class="cf-tpl-pill" data-tpl="bold" type="button">Bold</button>
+              <button class="cf-tpl-pill" data-tpl="banner" type="button">Banner</button>
+            </div>
+            <div class="cf-style-tools">
+              <button class="cf-swatch active" data-acc="#1d4ed8" style="background:#1d4ed8;" type="button" aria-label="Blue"></button>
+              <button class="cf-swatch" data-acc="#0f172a" style="background:#0f172a;" type="button" aria-label="Slate"></button>
+              <button class="cf-swatch" data-acc="#065f46" style="background:#065f46;" type="button" aria-label="Forest"></button>
+              <button class="cf-swatch" data-acc="#7c2d12" style="background:#7c2d12;" type="button" aria-label="Copper"></button>
+              <label class="cf-mini-btn" style="cursor:pointer;" title="Add or swap header photo">
+                📷 Photo
+                <input id="cf-photo-input" type="file" accept="image/*" style="display:none;">
+              </label>
+              <button class="cf-mini-btn" id="cf-photo-mode-btn" type="button" style="display:none;">Shape</button>
+              <button class="cf-mini-btn" id="cf-font-down" type="button" aria-label="Smaller text">A−</button>
+              <button class="cf-mini-btn" id="cf-font-up" type="button" aria-label="Larger text">A+</button>
+            </div>
+          </div>
+
+          <div class="cf-resume-page tpl-modern" id="cf-resume-page">
+            <div id="cf-sections-view"></div>
+            <textarea id="cf-dump-area" aria-label="Full Resume Editor"></textarea>
+          </div>
+
+          <svg class="cf-roller-svg" viewBox="0 0 600 30" preserveAspectRatio="none">
+            <rect x="12" y="3" width="576" height="11" rx="5.5" fill="#334155"/>
+            <rect x="0" y="6" width="16" height="6" rx="3" fill="#fbbf24"/>
+            <rect x="584" y="6" width="16" height="6" rx="3" fill="#fbbf24"/>
+            <path d="M24 14 L576 14 L592 30 L8 30 Z" fill="#1e293b"/>
+          </svg>
+        </div>
+
+        <div class="br-q-box" id="cf-dialogue-card">
+          <div id="cf-writer-ask" class="br-q-ask"></div>
+          <div id="cf-quick-chips" class="br-q-chips"></div>
+          <div id="cf-role-suggest" aria-label="Role Suggestions"></div>
+          <div class="br-q-bar" id="cf-input-row">
+            <input id="cf-editor-in" class="br-input" style="margin:0;flex:1;" type="text">
+            <button id="cf-editor-send" class="br-q-send" type="button" aria-label="Next">↑</button>
+          </div>
+        </div>
+
+        <div class="br-action-row" style="justify-content:space-between;">
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button id="cf-dump-toggle" class="br-pill" type="button">✎ Direct Edit</button>
+            <button id="cf-cover-btn" class="br-pill" type="button" style="display:none;">✉ Cover Note</button>
+            <button id="cf-reset-resume" class="br-pill" type="button" style="display:none;">↺ Start Over</button>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button id="cf-pdf-resume" class="br-pill gold" type="button" style="display:none;">⬇ PDF / Print</button>
+            <button id="cf-doc-resume" class="br-pill" type="button" style="display:none;">⬇ Word .doc</button>
+          </div>
+        </div>
+
+        <div id="cf-cover-modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-size:13.5px;font-weight:800;color:#fef3c7;">Matching Application / Email Intro</div>
+            <button id="cf-cover-close" class="br-icon-x" type="button">✕</button>
+          </div>
+          <textarea id="cf-cover-text" class="br-textarea" rows="5" style="margin-bottom:8px;font-size:15px;"></textarea>
+          <div class="br-action-row">
+            <button id="cf-cover-copy" class="br-pill gold" type="button">📋 Copy Intro</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom · Smart Pro Resume Studio";
+
+
+
+
+
+(function () {
+  /* =====================================================================
+     SMART PRO RESUME STUDIO v5 — COMPETITOR-GRADE NLP + HEADER PHOTO
+     ===================================================================== */
+  const DEF_RES = {
+    step: 0,
+    tpl: 'modern',
+    accent: '#1d4ed8',
+    fontPx: 12.5,
+    photoData: '',
+    photoMode: 'circle', // 'circle' | 'square' | 'banner' | 'off'
+    selectedSec: '',
+    dumpMode: false,
+    customDump: '',
+    name: '',
+    city: '',
+    phone: '',
+    email: '',
+    link: '',
+    roleTarget: '',
+    summary: '',
+    draftJob: { title: '', org: '', dates: '' },
+    pendingFlag: null,
+    jobs: [],
+    skills: [],
+    certs: [],
+    education: { school: '', detail: '' },
+    availability: '',
+    showRefs: false
+  };
+
+  let rDoc = Object.assign(
+    JSON.parse(JSON.stringify(DEF_RES)),
+    window.BackroomShared.readJSON('br_pro_resume_v4', {})
+  );
+  let writerMsg = '';
+
+  function saveRes() { window.BackroomShared.writeJSON('br_pro_resume_v4', rDoc); }
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // --------------------- SMART CONTACT & TYPO NORMALIZERS ---------------------
+  const US_STATES = {
+    'alabama':'AL','alaska':'AK','arizona':'AZ','arkansas':'AR','california':'CA','colorado':'CO',
+    'connecticut':'CT','delaware':'DE','florida':'FL','georgia':'GA','hawaii':'HI','hawaiʻi':'HI','hawai\'i':'HI',
+    'idaho':'ID','illinois':'IL','indiana':'IN','iowa':'IA','kansas':'KS','kentucky':'KY','louisiana':'LA',
+    'maine':'ME','maryland':'MD','massachusetts':'MA','michigan':'MI','minnesota':'MN','mississippi':'MS',
+    'missouri':'MO','montana':'MT','nebraska':'NE','nevada':'NV','new hampshire':'NH','new jersey':'NJ',
+    'new mexico':'NM','new york':'NY','north carolina':'NC','north dakota':'ND','ohio':'OH','oklahoma':'OK',
+    'oregon':'OR','pennsylvania':'PA','rhode island':'RI','south carolina':'SC','south dakota':'SD',
+    'tennessee':'TN','texas':'TX','utah':'UT','vermont':'VT','virginia':'VA','washington':'WA',
+    'west virginia':'WV','wisconsin':'WI','wyoming':'WY'
+  };
+
+  function smartTitleWords(str) {
+    return String(str || '').trim().replace(/\s+/g, ' ').split(' ').map((w, idx) => {
+      if (!w) return '';
+      if (/^(II|III|IV|LLC|IT|POS|CPR|CNA|EMT|HVAC|CDL|OSHA|AP|GPA|STEM|UI|UX)$/i.test(w)) return w.toUpperCase();
+      if (idx > 0 && /^(and|of|the|in|at|for|to|&)$/i.test(w)) return w.toLowerCase();
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    }).join(' ');
+  }
+
+  function formatCityState(raw) {
+    let s = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!s) return '';
+    // If "City, st" or "City st" where trailing state matches full name or 2-letter code
+    const commaMatch = s.match(/^(.+?),\s*([A-Za-zʻ']+.*)$/);
+    if (commaMatch) {
+      const cityPart = smartTitleWords(commaMatch[1]);
+      const stRaw = commaMatch[2].trim();
+      const stLow = stRaw.toLowerCase();
+      if (US_STATES[stLow]) return `${cityPart}, ${US_STATES[stLow]}`;
+      if (/^[a-zA-Z]{2}$/.test(stRaw)) return `${cityPart}, ${stRaw.toUpperCase()}`;
+      return `${cityPart}, ${smartTitleWords(stRaw)}`;
+    }
+    // Check trailing state name without comma (e.g. "Mountain View hawaii" or "San Diego california")
+    const low = s.toLowerCase();
+    const stateNames = Object.keys(US_STATES).sort((a, b) => b.length - a.length);
+    for (let i = 0; i < stateNames.length; i++) {
+      const stName = stateNames[i];
+      if (low.length > stName.length + 2 && low.endsWith(' ' + stName)) {
+        const cityPart = smartTitleWords(s.slice(0, s.length - stName.length - 1));
+        return `${cityPart}, ${US_STATES[stName]}`;
+      }
+    }
+    const twoLet = s.match(/^(.+?)\s+([a-zA-Z]{2})$/);
+    if (twoLet && Object.values(US_STATES).includes(twoLet[2].toUpperCase())) {
+      return `${smartTitleWords(twoLet[1])}, ${twoLet[2].toUpperCase()}`;
+    }
+    return smartTitleWords(s);
+  }
+
+  function formatPhone(raw) {
+    const s = String(raw || '').trim();
+    const digits = s.replace(/\D/g, '');
+    if (digits.length === 10) {
+      return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    if (digits.length === 11 && digits[0] === '1') {
+      return `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+    }
+    return s;
+  }
+
+  function formatEmail(raw) {
+    return String(raw || '').trim().toLowerCase();
+  }
+
+  function fixCommonTypos(str) {
+    return String(str || '')
+      .replace(/\beveryvday\b/gi, 'everyday')
+      .replace(/\brecieve\b/gi, 'receive')
+      .replace(/\bcustmer(s)?\b/gi, 'customer$1')
+      .replace(/\bmaintanence\b/gi, 'maintenance')
+      .replace(/\brestaraunt\b/gi, 'restaurant')
+      .replace(/\bmanagment\b/gi, 'management')
+      .replace(/\bexperiance\b/gi, 'experience')
+      .replace(/\bschedual\b/gi, 'schedule')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function contactLine() {
+    return [rDoc.city, rDoc.phone, rDoc.email, rDoc.link].filter(Boolean).join('  •  ');
+  }
+
+  // --------------------- SMART RED-FLAG / SLANG DETECTOR ---------------------
+  function detectSelfSabotageOrSlang(text) {
+    const low = String(text || '').toLowerCase();
+    // Catch party/weed/profanity jokes before they hit an employer page
+    if (/\b(smoke\s*weed|stoner|blunt|bong|420|rolled\s+the\s+fattest|fattest\s+joint|get\s+high|drunk|beer\s+pong|f\*ck|fuck|shit|bitch|asshole|steal|stole|nothing\s+lol)\b/.test(low)) {
+      return {
+        kind: 'party',
+        suggestTitle: 'Dispensary Product & Compliance Associate',
+        suggestOrg: 'Regulated Retail & Customer Consultation',
+        suggestDuty: 'Guided adult customers on product selection, verified IDs and compliance rules, and packaged orders accurately'
+      };
+    }
+    if (/^(idk|nothing|none|n\/a|no job)$/i.test(low.trim())) {
+      return {
+        kind: 'empty',
+        suggestTitle: 'Household & Property Operations Helper',
+        suggestOrg: 'Family & Neighborhood Projects',
+        suggestDuty: 'Handled weekly yard maintenance, organized tools and supplies, and completed home repair tasks on schedule'
+      };
+    }
+    return null;
+  }
+
+  // Translate casual teen job titles into strong, truthful employer titles
+  function upgradeJobTitle(rawTitle) {
+    const clean = fixCommonTypos(rawTitle);
+    const low = clean.toLowerCase();
+    if (/^(watched kids|watching kids|babysat|watching my brother|watching siblings)$/i.test(low)) return 'Childcare & Youth Caregiver';
+    if (/^(mowed lawns|cutting grass|yard work|pulling weeds)$/i.test(low)) return 'Groundskeeping & Property Crew';
+    if (/^(helped my dad|helping dad|garage helper)$/i.test(low)) return 'Shop & Maintenance Assistant';
+    if (/^(washed dishes|dishes)$/i.test(low)) return 'Kitchen Prep & Utility Crew';
+    if (/^(walked dogs|dog sitting|pet sitting)$/i.test(low)) return 'Pet Care & Dog Walking Provider';
+    if (/^(budtender)$/i.test(low)) return 'Budtender / Dispensary Associate';
+    // Capitalize nicely if user typed all-lowercase
+    if (clean === clean.toLowerCase()) return smartTitleWords(clean);
+    return clean;
+  }
+
+
+  // --------------------- 1,100+ REAL-WORLD OCCUPATION BRAIN ---------------------
+  const ROLE_CLUSTERS = {"dispensary": {"focus": "state ID/age compliance, customer product consultations, and weight-tracked POS inventory", "traits": "calm rush-hour service, terpene/product education, and spotless compliance standards", "skills": ["State ID & Age Compliance", "POS & Cash Handling", "Product Consultation", "METRC / Seed-to-Sale Inventory"], "cert": "State Industry / Responsible Vendor Permit", "duty": "Guided adult customers on products, verified state IDs, and balanced POS inventory", "bullets": ["Verified customer IDs, daily purchase limits, and compliant exit-packaging rules with 100% accuracy.", "Maintained organized display cases, accurate POS cash counts, and weight-tracked inventory logs."]}, "coffee": {"focus": "crafting consistent espresso and specialty drinks at speed, accurate POS ordering, and spotless bar sanitation", "traits": "early-morning punctuality, warm regular-customer rapport, and calm rush teamwork", "skills": ["Espresso & Drink Prep", "POS & Cash Handling", "Food Safety & Sanitation", "Customer Service"], "cert": "ServSafe Food Handler Card", "duty": "Dialed in espresso shots, blended rush drink tickets, and kept prep counters spotless", "bullets": ["Crafted high-volume hot and cold drink tickets consistently while keeping counter wait times low.", "Followed opening calibration, milk-temp sanitation, restocking, and closing checklists."]}, "culinary": {"focus": "high-volume prep, consistent station cooking, strict temperature/allergen food safety, and fast ticket execution", "traits": "knife safety, clean-as-you-go discipline, and steady composure on a busy line", "skills": ["Line & Prep Cooking", "Knife Skills & Portioning", "HACCP Temp & Sanitation", "Ticket Timing"], "cert": "ServSafe Food Handler Card", "duty": "Prepped fresh ingredients, cooked line tickets on time, and sanitized stations", "bullets": ["Maintained strict 41\u00b0F\u2013135\u00b0F food-safety temperatures, allergen separation, and clean prep tables.", "Coordinated smoothly with cooks and servers to plate accurate orders during peak rushes."]}, "hospitality": {"focus": "welcoming guest service, accurate table/booking coordination, and attentive floor teamwork", "traits": "friendly communication, poise under rush pressure, and sharp attention to guest comfort", "skills": ["Guest Hospitality", "POS & Table Coordination", "Conflict Resolution", "Team Collaboration"], "cert": "TIPS / Responsible Service & Food Handler Card", "duty": "Welcomed guests, coordinated orders and seating, and kept dining areas spotless", "bullets": ["Anticipated guest needs proactively and resolved special requests quickly with a positive attitude.", "Supported teammates with side-work, restocking, and fast table turns during busy shifts."]}, "retail": {"focus": "helpful floor sales, accurate POS and cash-drawer handling, and sharp merchandising and restocking", "traits": "product enthusiasm, honest customer advice, and dependable shift coverage", "skills": ["Customer Service", "POS & Cash Drawer Accuracy", "Merchandising & Restocking", "Inventory Counts"], "cert": "Customer Service & Retail Operations Certificate", "duty": "Assisted shoppers on the floor, ran the POS register, and restocked displays", "bullets": ["Processed cash, card, and return transactions accurately while keeping checkout lines moving.", "Organized stockrooms, tagged incoming shipments, and kept front-facing displays clean and full."]}, "construction": {"focus": "safe hand and power tool operation, accurate layout measurement, material staging, and crew job-site support", "traits": "physical stamina, showing up early, and strict OSHA job-site safety habits", "skills": ["Hand & Power Tools", "Tape Measure & Layout", "Job-Site Safety (OSHA)", "Material Staging"], "cert": "OSHA 10-Hour Construction Card", "duty": "Measured and cut materials, operated power tools safely, and staged job sites", "bullets": ["Followed crew lead blueprints and safety rules closely, wearing proper PPE and keeping walkways clear.", "Staged lumber, fasteners, and tools ahead of schedule so framing and finish work stayed moving."]}, "electrical": {"focus": "safe conduit/wiring support, circuit testing prep, NEC safety compliance, and clean tool accountability", "traits": "lockout/tagout discipline, careful measurement, and methodical troubleshooting", "skills": ["Conduit & Wire Pulling", "Lockout/Tagout Safety", "Multimeter & Hand Tools", "Blueprint Reading"], "cert": "OSHA 10-Hour Construction Card", "duty": "Pulled wire and conduit, mounted boxes and racking, and followed lockout safety", "bullets": ["Verified zero-energy lockout/tagout steps and ladder/fall protection on every work area.", "Kept wire spools, fittings, and test gear organized for fast, code-compliant installations."]}, "plumbing_hvac": {"focus": "pipefitting and duct/equipment installation support, leak and pressure checks, and clean customer-home care", "traits": "mechanical aptitude, neatness inside occupied buildings, and safety compliance", "skills": ["Pipe & Duct Installation", "Brazing/Soldering Prep", "System Diagnostics", "EPA / OSHA Safety"], "cert": "EPA Section 608 / OSHA-10 Card", "duty": "Cut and fitted piping and ductwork, assisted system installs, and tested for leaks", "bullets": ["Protected floors and walls at customer sites, completing installs and cleanups to high standards.", "Inspected fittings, filters, drains, and airflow/pressure readings accurately alongside lead techs."]}, "welding_mfg": {"focus": "metal prep and fabrication, machine tending, caliper/blueprint tolerances, and quality inspection", "traits": "steady hand-eye precision, PPE discipline, and consistent production quality", "skills": ["Metal Fabrication & Grinding", "MIG/TIG & Shop Tools", "Calipers & Blueprints", "Quality Inspection"], "cert": "OSHA 10-Hour General Industry Card", "duty": "Prepped and fitted metal stock, operated shop machinery, and checked tolerances", "bullets": ["Measured parts against shop drawings accurately and deburred/finished surfaces cleanly.", "Maintained clean welding/machining booths, proper ventilation, and daily machine lubrication logs."]}, "automotive": {"focus": "preventive vehicle maintenance, diagnostic scan and brake/tire service, and clean bay organization", "traits": "mechanical curiosity, torque-spec accuracy, and honest vehicle inspection reporting", "skills": ["Preventive Maintenance", "Brake, Tire & Fluid Service", "OBD-II & Shop Tools", "Bay Safety"], "cert": "Valid Driver's License & ASE Entry-Level Prep", "duty": "Performed oil, tire, and brake services, ran multipoint checks, and kept bays clean", "bullets": ["Torqued lug nuts and drain plugs to factory spec and double-checked fluid levels before release.", "Organized shop tools, lifts, and parts cores so bay turnaround stayed safe and on schedule."]}, "agriculture": {"focus": "soil, crop, and grounds care, safe power-equipment operation, irrigation maintenance, and outdoor endurance", "traits": "all-weather reliability, eye for plant and turf health, and thorough site cleanup", "skills": ["Grounds & Crop Care", "Trimmers, Mowers & Hand Tools", "Irrigation & Composting", "Outdoor Stamina"], "cert": "OSHA-10 / Worker Protection Safety", "duty": "Mowed lawns, ran trimmers, tended plantings and irrigation, and cleaned job sites", "bullets": ["Operated and maintained mowers, trimmers, blowers, and hand tools safely across daily routes.", "Earned repeat trust from property owners for punctuality, healthy plantings, and spotless cleanup."]}, "maritime": {"focus": "vessel deck operations, line handling, passenger water safety, and salt-water gear maintenance", "traits": "situational awareness on the water, calm emergency readiness, and crisp teamwork", "skills": ["Line Handling & Knots", "Vessel Washdown & Rigging", "Passenger Water Safety", "VHF & Navigation Basics"], "cert": "BoatUS NASBLA Boating Card & CPR / First Aid", "duty": "Handled dock lines, briefed guests on safety gear, and rinsed and maintained deck rigging", "bullets": ["Conducted pre-departure PFD, bilge, and safety-equipment checks under captain supervision.", "Assisted passengers safely on and off vessels and washed down salt-water hardware after every run."]}, "aviation": {"focus": "strict aviation safety checklists, ramp/airspace awareness, pre-flight inspection, and clear radio coordination", "traits": "zero-shortcut checklist discipline, FOD prevention, and calm precision", "skills": ["Pre-Flight Checklists", "Airspace & Ramp Safety", "Equipment Inspection", "Weather & Logbooks"], "cert": "FAA TRUST / Part 107 Drone Certificate", "duty": "Completed pre-flight checklists, monitored airspace safety, and logged operations", "bullets": ["Followed FAA and ramp safety procedures strictly, conducting FOD walks and battery/airframe checks.", "Documented flight, maintenance, and dispatch logs accurately on every shift."]}, "logistics": {"focus": "accurate order picking and packing, safe lifting and pallet staging, and on-time route delivery", "traits": "dependable pace, damage-free handling, and clean driving and scanner accuracy", "skills": ["Order Picking & RF Scanning", "Safe Lifting & Palletizing", "Shipping & Receiving", "Route Punctuality"], "cert": "OSHA-10 / Forklift Safety & Valid Driver's License", "duty": "Picked and packed orders, loaded pallets and vans safely, and verified manifests", "bullets": ["Verified SKUs and quantities with RF scanners to keep shipping accuracy high and damages near zero.", "Maintained clear warehouse aisles, safe load distribution, and on-time dispatch schedules."]}, "healthcare": {"focus": "compassionate patient support, vital-sign and hygiene assistance, infection control, and strict HIPAA privacy", "traits": "bedside empathy, calm observation, and accurate clinical teamwork", "skills": ["Patient Care & Comfort", "Infection Control & PPE", "HIPAA Privacy", "Vital Signs & Charting Prep"], "cert": "AHA BLS / CPR & First Aid + Bloodborne Pathogens", "duty": "Assisted patients gently, sanitized rooms and equipment, and supported clinical staff", "bullets": ["Upheld strict hand-hygiene, sanitation, and HIPAA confidentiality across every patient interaction.", "Communicated changes or requests promptly to nurses and providers to keep care smooth and timely."]}, "public_safety": {"focus": "alert hazard scanning, rapid emergency response, calm crowd communication, and life-safety protocols", "traits": "steady composure under pressure, decisive teamwork, and vigilant observation", "skills": ["CPR / AED & First Aid", "Emergency Scene Safety", "Incident Reporting", "Calm De-escalation"], "cert": "CPR / AED, Stop the Bleed & FEMA IS-100", "duty": "Patrolled assigned zones, enforced safety rules calmly, and responded to incidents", "bullets": ["Maintained constant visual scan of facilities/water, preventing hazards before injuries occurred.", "Completed clear, factual incident logs and coordinated smoothly with supervisors and responders."]}, "education_child": {"focus": "safe youth supervision, engaging lesson and activity guidance, and clear parent/teacher communication", "traits": "patience, positive encouragement, and dependable routines", "skills": ["Youth Supervision & Safety", "Tutoring & Activity Prep", "Parent Communication", "Positive Behavior Guidance"], "cert": "Pediatric First Aid / CPR & Red Cross Babysitting", "duty": "Supervised kids safely, guided homework and activities, and communicated with families", "bullets": ["Kept youth engaged with structured learning games, clear boundaries, and encouraging feedback.", "Maintained clean classrooms/play areas, accurate attendance counts, and calm pickup transitions."]}, "fitness_outdoor": {"focus": "safe coaching cues, equipment setup and inspection, concussion/hydration awareness, and motivating leadership", "traits": "high energy, inclusive encouragement, and sharp group safety awareness", "skills": ["Group Coaching & Drills", "Gear Inspection & Setup", "CPR / First Aid Readiness", "Athlete Motivation"], "cert": "CDC HEADS UP Concussion & CPR / AED", "duty": "Led warmups and drills, inspected athletic/outdoor gear, and kept participants safe", "bullets": ["Adapted drills and pacing for beginners through advanced participants while preventing injuries.", "Set up, sanitized, and inventoried training equipment before and after every session."]}, "beauty_wellness": {"focus": "client consultation, strict state-board tool sanitation, appointment pacing, and welcoming studio care", "traits": "eye for detail, warm client rapport, and spotless workstation hygiene", "skills": ["Tool Sterilization & Hygiene", "Client Consultation", "Booking & Retail POS", "Station Organization"], "cert": "Bloodborne Pathogens & State Board Sanitation", "duty": "Prepped and sanitized stations, welcomed clients, and assisted studio services", "bullets": ["Disinfected tools, capes, and treatment surfaces between every client following state health rules.", "Managed check-ins, rebooking, and product restocking so appointments ran smoothly on time."]}, "animal_care": {"focus": "humane animal handling, kennel/stall sanitation, accurate feeding and medication logs, and owner updates", "traits": "calm body language around stressed animals, cleanliness, and keen health observation", "skills": ["Safe Animal Handling", "Kennel/Stall Sanitation", "Feeding & Care Logs", "Owner Communication"], "cert": "Pet First Aid / Animal Care Safety", "duty": "Fed, walked, and monitored animals, sanitized enclosures, and updated owners", "bullets": ["Observed appetite, mobility, and behavior closely, flagging any health concerns right away.", "Kept kennels, bowls, tack, and exam rooms clean, fresh, and safely latched."]}, "office_admin": {"focus": "friendly front-desk reception, calendar and phone/email coordination, and accurate digital filing", "traits": "clear writing, discretion, and keeping multi-tasking offices organized", "skills": ["Scheduling & Reception", "Google Workspace / MS Office", "Data Entry Accuracy", "Phone & Email Etiquette"], "cert": "Typing Speed & Google Workspace / Office Certificate", "duty": "Answered phones, scheduled appointments, updated spreadsheets, and organized files", "bullets": ["Greeted visitors and routed calls/messages promptly so team calendars stayed accurate.", "Audited forms, digital folders, and supply levels to prevent missed deadlines."]}, "finance_biz": {"focus": "accurate ledger and receipt reconciliation, confidential record handling, and clear client service", "traits": "numerical precision, integrity, and organized deadline tracking", "skills": ["Bookkeeping & Spreadsheets", "Account Reconciliation", "Client Confidentiality", "Invoice & Receipt Tracking"], "cert": "Intuit Bookkeeping / HubSpot Business Certificate", "duty": "Entered invoices and receipts, reconciled totals in spreadsheets, and assisted clients", "bullets": ["Double-checked dollar figures, receipts, and account entries with high numerical accuracy.", "Organized digital records and follow-ups cleanly while protecting client privacy."]}, "it_cyber": {"focus": "hardware/network troubleshooting, OS and account setup, security hygiene, and clear user ticket resolution", "traits": "methodical root-cause debugging, plain-English user support, and clean documentation", "skills": ["Hardware & OS Troubleshooting", "Wi-Fi & Network Basics", "Cybersecurity Hygiene", "Help-Desk Ticketing"], "cert": "Google IT Support / Cisco & IBM Cybersecurity Badge", "duty": "Troubleshot computers and Wi-Fi, configured devices, and resolved user help tickets", "bullets": ["Diagnosed laptop, printer, and network issues step-by-step, restoring uptime quickly.", "Documented clear fixes, software updates, and account-security steps for users."]}, "software_data": {"focus": "clean front-end/back-end code, version control, structured testing, and shipping reliable user features", "traits": "fast self-directed learning, readable code, and collaborative problem-solving", "skills": ["JavaScript / HTML / CSS", "Python & Data Analysis", "Git & Debugging", "Responsive UI Build"], "cert": "freeCodeCamp Web / Python Certification", "duty": "Built responsive web pages and scripts, fixed bugs, and tested features across devices", "bullets": ["Developed and tested clean, mobile-friendly code using Git version control and structured debugging.", "Translated user feedback into faster load times, cleaner layouts, and reliable features."]}, "creative_media": {"focus": "visual composition, video/photo/audio editing, brand consistency, and hitting content deadlines", "traits": "strong visual storytelling, openness to feedback, and organized asset management", "skills": ["Video & Photo Editing", "Graphic Layout & Typography", "Camera, Lighting & Audio", "Social / Brand Storytelling"], "cert": "Canva Design / HubSpot Content & FAA TRUST (Aerial)", "duty": "Shot and edited video/photos, designed graphics, and organized project files", "bullets": ["Delivered crisp graphics, short-form edits, and visual layouts on deadline across mobile and print.", "Organized raw footage, audio stems, and brand assets cleanly for fast revisions."]}, "events_stage": {"focus": "A/V, lighting, and stage rigging setup, cable safety, crowd flow, and smooth live-show cue execution", "traits": "calm speed during load-in/strike, safety taping, and sharp live-event focus", "skills": ["Stage & A/V Load-In/Strike", "Cable Management & Safety", "Live Cue Support", "Guest Crowd Flow"], "cert": "OSHA-10 & CPR / First Aid", "duty": "Loaded in sound and lighting gear, taped down cable runs, and supported live events", "bullets": ["Set up speakers, mics, staging, and tents safely on tight event turnarounds.", "Secured trip hazards, checked audio/power lines, and packed cases cleanly at strike."]}, "facilities": {"focus": "thorough commercial/residential sanitation, minor building maintenance, and safe chemical handling", "traits": "self-directed pride in spotless spaces, trustworthiness, and sharp hazard reporting", "skills": ["Commercial Sanitation", "Floor & Surface Care", "Safe Chemical Dilution", "Preventive Building Checks"], "cert": "OSHA-10 General Industry Safety", "duty": "Cleaned and sanitized rooms and floors, restocked supplies, and flagged maintenance needs", "bullets": ["Followed color-coded cleaning and SDS chemical-safety rules across high-traffic areas.", "Completed independent nightly/morning checklists reliably and reported leaks or hazards early."]}, "management": {"focus": "shift coordination, opening/closing accountability, new-hire training, and calm customer escalation handling", "traits": "lead-by-example work ethic, clear shift communication, and steady problem-solving", "skills": ["Shift Supervision", "Training & Onboarding", "Opening/Closing Cash & Inventory", "Schedule Coordination"], "cert": "ServSafe / OSHA-10 & Project Management Certificate", "duty": "Led shift huddles, trained new teammates, balanced drawers, and handled rushes", "bullets": ["Trained incoming crew members on safety, POS accuracy, and station checklists.", "Coordinated breaks, restocking, and opening/closing procedures so shifts ran smoothly."]}};
+  const ROLES_BY_CLUSTER = {"dispensary": ["Botanical Compliance Tech", "Botanical Intake Receptionist", "Botanical Inventory Clerk", "Botanical Packaging Crew", "Botanical Product Specialist", "Botanical Sales Associate", "Budtender", "Cannabis Compliance Tech", "Cannabis Cultivation Assistant", "Cannabis Cultivation Technician", "Cannabis Extraction Lab Assistant", "Cannabis Fulfillment Associate", "Cannabis Harvest Technician", "Cannabis Intake Receptionist", "Cannabis Inventory Clerk", "Cannabis Packaging Crew", "Cannabis Packaging Technician", "Cannabis Product Specialist", "Cannabis Sales Associate", "Cannabis Trim Technician", "CBD Wellness Store Associate", "Dispensary Associate", "Dispensary Compliance Coordinator", "Dispensary Compliance Tech", "Dispensary Delivery Driver", "Dispensary Intake Receptionist", "Dispensary Inventory Clerk", "Dispensary Inventory Specialist", "Dispensary Packaging Crew", "Dispensary Product Specialist", "Dispensary Receptionist", "Dispensary Sales Associate", "Dispensary Shift Lead", "Dispensary Vault Technician", "Grow Room Assistant", "Hemp Compliance Tech", "Hemp Cultivation Crew", "Hemp Intake Receptionist", "Hemp Inventory Clerk", "Hemp Packaging Crew", "Hemp Product Specialist", "Hemp Sales Associate", "Hydroponics Shop Associate", "Lead Budtender", "METRC Inventory Clerk", "Post-Harvest Cure Tech"], "coffee": ["Acai Bowl Maker", "Bakery Cafe Associate", "Bakery Cafe Barista", "Bakery Cafe Counter Lead", "Bakery Cafe Drink Specialist", "Bakery Cafe Shift Opener", "Barista", "Boba Tea Barista", "Bubble Tea Maker", "Cafe Closer", "Cafe Counter Associate", "Cafe Opener", "Cafe Team Member", "Coffee Cart Operator", "Coffee Roaster Apprentice", "Coffee Roastery Assistant", "Coffeehouse Barista", "Coffeehouse Counter Lead", "Coffeehouse Drink Specialist", "Coffeehouse Shift Opener", "Drive-Thru Barista", "Espresso Bar Barista", "Espresso Bar Counter Lead", "Espresso Bar Drink Specialist", "Espresso Bar Shift Opener", "Espresso Barista", "Gelato & Espresso Server", "Juice & Smoothie Barista", "Juice & Smoothie Counter Lead", "Juice & Smoothie Drink Specialist", "Juice & Smoothie Shift Opener", "Juice Barista", "Juice Press Technician", "Kava Bar Tender", "Lead Barista", "Matcha Barista", "Mobile Espresso Barista", "Shave Ice Stand Attendant", "Shift Barista", "Smoothie Bar Associate", "Specialty Coffee Barista", "Tea & Boba Barista", "Tea & Boba Counter Lead", "Tea & Boba Drink Specialist", "Tea & Boba Shift Opener", "Tea Barista"], "culinary": ["Assistant Baker", "Bagel Baker", "Baker", "Bakery Dish & Utility Crew", "Bakery Kitchen Assistant", "Bakery Line Cook", "Bakery Prep Cook", "Bakery Station Cook", "Banquet Prep Cook", "BBQ Pit Assistant", "Bread Baker", "Breakfast Cook", "Burrito Line Cook", "Butcher Apprentice", "Cake Decorator", "Camp Kitchen Cook", "Catering Cook", "Catering Dish & Utility Crew", "Catering Kitchen Assistant", "Catering Line Cook", "Catering Prep Cook", "Catering Station Cook", "Commercial Kitchen Dish & Utility Crew", "Commercial Kitchen Kitchen Assistant", "Commercial Kitchen Line Cook", "Commercial Kitchen Prep Cook", "Commercial Kitchen Station Cook", "Commissary Kitchen Cook", "Deli Cook", "Deli Counter Slicer", "Deli Dish & Utility Crew", "Deli Kitchen Assistant", "Deli Line Cook", "Deli Prep Cook", "Deli Station Cook", "Dietary Aide", "Diner Cook", "Dishwasher", "Donut Baker", "Food Truck Cook", "Food Truck Dish & Utility Crew", "Food Truck Kitchen Assistant", "Food Truck Line Cook", "Food Truck Prep Cook", "Food Truck Station Cook", "Fry Cook", "Grill Cook", "Hospital Dietary Cook", "Kitchen Porter", "Kitchen Utility Worker", "Line Cook", "Meat Cutter Assistant", "Pantry / Garde Manger Cook", "Pastry Assistant", "Pastry Cook", "Pizza Cook", "Pizzaiolo", "Pizzeria Dish & Utility Crew", "Pizzeria Kitchen Assistant", "Pizzeria Line Cook", "Pizzeria Prep Cook", "Pizzeria Station Cook", "Plate Lunch Cook", "Poke Counter Prep", "Pot Washer", "Prep Cook", "Ramen Line Cook", "Resort Kitchen Dish & Utility Crew", "Resort Kitchen Kitchen Assistant", "Resort Kitchen Line Cook", "Resort Kitchen Prep Cook", "Resort Kitchen Station Cook", "Sandwich Artist", "Saute Cook", "School Cafeteria Cook", "Seafood Counter Prep", "Seafood Dish & Utility Crew", "Seafood Kitchen Assistant", "Seafood Line Cook", "Seafood Prep Cook", "Seafood Station Cook", "Short Order Cook", "Smokehouse Prep", "Steakhouse Dish & Utility Crew", "Steakhouse Kitchen Assistant", "Steakhouse Line Cook", "Steakhouse Prep Cook", "Steakhouse Station Cook", "Steward", "Sub Shop Crew", "Sushi Bar Dish & Utility Crew", "Sushi Bar Kitchen Assistant", "Sushi Bar Line Cook", "Sushi Bar Prep Cook", "Sushi Bar Station Cook", "Sushi Prep Cook", "Sushi Roller", "Teppanyaki Prep Assistant", "Tortilla Maker"], "hospitality": ["Arcade Attendant", "Banquet Activities Host", "Banquet Front Desk Associate", "Banquet Guest Host", "Banquet Houseman", "Banquet Server", "Banquet Server Assistant", "Banquet Valet & Bell Attendant", "Barback", "Bartender", "Beach Club Activities Host", "Beach Club Front Desk Associate", "Beach Club Guest Host", "Beach Club Server", "Beach Club Server Assistant", "Beach Club Valet & Bell Attendant", "Bell Attendant", "Bellhop", "Bistro Activities Host", "Bistro Front Desk Associate", "Bistro Guest Host", "Bistro Server", "Bistro Server Assistant", "Bistro Valet & Bell Attendant", "Bowling Alley Counter Attendant", "Busser", "Campground Host", "Catering Server", "Cocktail Server", "Concession Stand Worker", "Concierge Assistant", "Counter Server", "Country Club Server", "Cruise Excursions Desk Agent", "Curbside To-Go Coordinator", "Escape Room Game Master", "Expo / Expediter", "Food Runner", "Golf Cart Attendant", "Golf Course Starter", "Golf Resort Activities Host", "Golf Resort Front Desk Associate", "Golf Resort Guest Host", "Golf Resort Server", "Golf Resort Server Assistant", "Golf Resort Valet & Bell Attendant", "Guest Services Representative", "Hostel Receptionist", "Hostess", "Hotel Activities Host", "Hotel Front Desk Agent", "Hotel Front Desk Associate", "Hotel Guest Host", "Hotel Server", "Hotel Server Assistant", "Hotel Valet & Bell Attendant", "Luau Event Crew", "Mini Golf Attendant", "Movie Theater Usher", "Night Auditor", "Pool & Beach Cabana Attendant", "Pro Shop Attendant", "Resort Activities Attendant", "Resort Activities Host", "Resort Front Desk Associate", "Resort Guest Host", "Resort Server", "Resort Server Assistant", "Resort Valet & Bell Attendant", "Restaurant Activities Host", "Restaurant Front Desk Associate", "Restaurant Guest Host", "Restaurant Host", "Restaurant Server", "Restaurant Server Assistant", "Restaurant Valet & Bell Attendant", "Roller Rink Attendant", "Server Assistant", "Takeout Specialist", "Taproom Activities Host", "Taproom Front Desk Associate", "Taproom Guest Host", "Taproom Pourer", "Taproom Server", "Taproom Server Assistant", "Taproom Valet & Bell Attendant", "Theme Park Attractions Host", "Valet Parking Attendant", "Waiter / Waitress"], "retail": ["Apparel Cashier", "Apparel Merchandising Crew", "Apparel Order Pickup Specialist", "Apparel Sales Associate", "Apparel Stock Clerk", "Apparel Stylist", "Auto Parts Cashier", "Auto Parts Counter Sales", "Auto Parts Merchandising Crew", "Auto Parts Order Pickup Specialist", "Auto Parts Sales Associate", "Auto Parts Stock Clerk", "Bakery Counter Clerk", "Bike Shop Sales Associate", "Book & Gift Cashier", "Book & Gift Merchandising Crew", "Book & Gift Order Pickup Specialist", "Book & Gift Sales Associate", "Book & Gift Stock Clerk", "Bookstore Bookseller", "Boutique Sales Associate", "Bulk Foods Clerk", "Cart Attendant", "Cashier", "Comic & Hobby Shop Clerk", "Convenience Store Clerk", "Cosmetics Beauty Advisor", "Courtesy Clerk", "Dairy & Frozen Clerk", "Electronics Cashier", "Electronics Merchandising Crew", "Electronics Order Pickup Specialist", "Electronics Sales Associate", "Electronics Stock Clerk", "Eyewear Optician Assistant", "Farmers Market Booth Seller", "Floral Shop Assistant", "Florist Apprentice", "Garden Center Cashier", "Garden Center Merchandising Crew", "Garden Center Order Pickup Specialist", "Garden Center Sales Associate", "Garden Center Stock Clerk", "Gas Station Attendant", "Gift Shop Clerk", "Grocery Bagger", "Grocery Cashier", "Grocery Clerk", "Grocery Merchandising Crew", "Grocery Order Pickup Specialist", "Grocery Sales Associate", "Grocery Stock Clerk", "Hardware Cashier", "Hardware Merchandising Crew", "Hardware Order Pickup Specialist", "Hardware Sales Associate", "Hardware Stock Clerk", "Hardware Store Associate", "Head Cashier", "Instacart / Curbside Shopper", "Inventory Auditor", "Jewelry Counter Associate", "Loss Prevention Greeter", "Lumber Yard Counter Sales", "Mall Kiosk Sales Rep", "Merchandising Associate", "Music & Guitar Shop Associate", "Order Pickup / BOPIS Associate", "Outdoor & Surf Cashier", "Outdoor & Surf Merchandising Crew", "Outdoor & Surf Order Pickup Specialist", "Outdoor & Surf Sales Associate", "Outdoor & Surf Stock Clerk", "Outdoor Gear Outfitter", "Overnight Stocker", "Paint Counter Specialist", "Personal Shopper", "Pet Store Associate", "Pet Supply Cashier", "Pet Supply Merchandising Crew", "Pet Supply Order Pickup Specialist", "Pet Supply Sales Associate", "Pet Supply Stock Clerk", "Price Integrity Clerk", "Produce Clerk", "Replenishment Associate", "Retail Sales Associate", "Sales Floor Associate", "Self-Checkout Host", "Skate Shop Associate", "Sneaker Store Associate", "Souvenir Store Associate", "Sporting Goods Associate", "Sporting Goods Cashier", "Sporting Goods Merchandising Crew", "Sporting Goods Order Pickup Specialist", "Sporting Goods Sales Associate", "Sporting Goods Stock Clerk", "Stationery Shop Clerk", "Stock Associate", "Store Associate", "Surf Shop Associate", "Thrift Store Sorter", "Toy Store Associate", "Trade Show Booth Rep", "Vintage Shop Associate", "Visual Merchandiser", "Wireless / Phone Store Rep"], "construction": ["Apprentice Carpenter", "Awning Installer", "Bricklayer Helper", "Cabinetmaker Apprentice", "Carpet Layer Helper", "Cement Mason Apprentice", "Commercial Apprentice", "Commercial Crew Helper", "Commercial Installer Assistant", "Commercial Laborer", "Commercial Painter", "Concrete Apprentice", "Concrete Crew Helper", "Concrete Finisher", "Concrete Installer Assistant", "Concrete Laborer", "Construction Laborer", "Deck & Patio Apprentice", "Deck & Patio Crew Helper", "Deck & Patio Installer Assistant", "Deck & Patio Laborer", "Deck Builder Helper", "Demolition Laborer", "Drywall Apprentice", "Drywall Crew Helper", "Drywall Installer", "Drywall Installer Assistant", "Drywall Laborer", "Drywall Taper & Finisher", "Excavation Laborer", "Fence Installer", "Fencing Apprentice", "Fencing Crew Helper", "Fencing Installer Assistant", "Fencing Laborer", "Finish Apprentice", "Finish Carpenter", "Finish Crew Helper", "Finish Installer Assistant", "Finish Laborer", "Flooring Apprentice", "Flooring Crew Helper", "Flooring Installer", "Flooring Installer Assistant", "Flooring Laborer", "Framing Apprentice", "Framing Carpenter", "Framing Crew Helper", "Framing Installer Assistant", "Framing Laborer", "General Carpenter", "Glass Shop Helper", "Glazier Apprentice", "Gutter Installer", "Handyman Assistant", "Hardwood Floor Sander", "Heavy Equipment Spotter", "Insulation Installer", "Line Striping Technician", "Mason Tender", "Masonry Apprentice", "Masonry Crew Helper", "Masonry Installer Assistant", "Masonry Laborer", "Modular Home Assembler", "Painter", "Paving & Asphalt Crew", "Pergola & Patio Installer", "Pool Construction Helper", "Prep & Sanding Crew", "Pressure Washing Technician", "Rebar Ironworker Helper", "Remodeling Apprentice", "Remodeling Crew Helper", "Remodeling Installer Assistant", "Remodeling Laborer", "Residential Apprentice", "Residential Crew Helper", "Residential Installer Assistant", "Residential Laborer", "Residential Painter", "Roofer Helper", "Roofing Apprentice", "Roofing Crew Helper", "Roofing Installer Assistant", "Roofing Laborer", "Scaffold Builder Helper", "Sealcoating Technician", "Septic Installer Helper", "Shingle & Metal Roofer", "Siding Installer", "Sign Installer", "Site Cleanup Crew", "Stone & Rock Wall Mason", "Survey Crew Assistant", "Surveyor Rodman", "Tile & Stone Apprentice", "Tile Setter Helper", "Tiny Home Builder Crew", "Trenching Crew", "Trim Carpenter", "Weatherization Tech", "Window & Door Installer", "Woodworker"], "electrical": ["Audio/Video Residential Installer", "Battery & EV Apprentice", "Battery & EV Field Technician", "Battery & EV Install Helper", "Battery & EV Wireman Helper", "Battery Storage Installer Helper", "CCTV Camera Installer", "Commercial Electrician Helper", "Electrical Apprentice", "Electrical Field Technician", "Electrical Helper", "Electrical Install Helper", "Electrical Wireman Helper", "Electrician Apprentice", "EV Charger Installer Helper", "Fiber & Data Apprentice", "Fiber & Data Field Technician", "Fiber & Data Install Helper", "Fiber & Data Wireman Helper", "Fiber Optic Splicer Helper", "Generator Service Helper", "Groundman (Utility Line)", "Home Automation Installer", "Industrial Electrical Helper", "LED Sign Technician", "Lighting Retrofit Technician", "Lineworker Apprentice", "Low-Voltage Apprentice", "Low-Voltage Field Technician", "Low-Voltage Install Helper", "Low-Voltage Technician", "Low-Voltage Wireman Helper", "Residential Wireman", "Security & Alarm Installer", "Security Alarm Apprentice", "Security Alarm Field Technician", "Security Alarm Install Helper", "Security Alarm Wireman Helper", "Smart Meter Installer", "Solar Electrician Apprentice", "Solar PV Apprentice", "Solar PV Field Technician", "Solar PV Install Helper", "Solar PV Installer", "Solar PV Wireman Helper", "Solar Roof Racking Crew", "Structured Cabling Installer", "Substation Helper", "Telecom Tower Ground Crew"], "plumbing_hvac": ["Air Duct Cleaning Technician", "Appliance Repair Apprentice", "Boiler Room Helper", "Catchment Tank Service Tech", "Commercial Kitchen Ice-Machine Tech", "Drain Cleaning Technician", "Fire Sprinkler Fitter Helper", "HVAC Apprentice", "HVAC Install Helper", "HVAC Maintenance Tech", "HVAC Service Assistant", "Irrigation Apprentice", "Irrigation Install Helper", "Irrigation Maintenance Tech", "Irrigation Pipefitter", "Irrigation Service Assistant", "Mini-Split AC Installer Helper", "Pipefitter Apprentice", "Pipefitting Apprentice", "Pipefitting Install Helper", "Pipefitting Maintenance Tech", "Pipefitting Service Assistant", "Plumber Apprentice", "Plumbing Apprentice", "Plumbing Helper", "Plumbing Install Helper", "Plumbing Maintenance Tech", "Plumbing Service Assistant", "Refrigeration Apprentice", "Refrigeration Install Helper", "Refrigeration Maintenance Tech", "Refrigeration Service Assistant", "Septic & Pump Helper", "Service Plumbing Tech", "Sheet Metal Apprentice", "Sheet Metal Duct Fitter", "Sheet Metal Install Helper", "Sheet Metal Maintenance Tech", "Sheet Metal Service Assistant", "Steamfitter Helper", "Water Filtration Installer", "Water Heater Installer Helper", "Water Systems Apprentice", "Water Systems Install Helper", "Water Systems Maintenance Tech", "Water Systems Service Assistant"], "welding_mfg": ["3D Printing Lab Tech", "Aluminum Marine Welder", "Assembly Line Apprentice", "Assembly Line Operator", "Assembly Line Quality Tech", "Assembly Line Shop Helper", "Boat Hull Fiberglass Tech", "Bottling Line Worker", "CNC Machine Apprentice", "CNC Machine Operator", "CNC Machine Quality Tech", "CNC Machine Shop Helper", "CNC Machinist Apprentice", "Coffee Packaging Operator", "Electronics Solderer", "Embroidery Machine Operator", "Fiberglass Apprentice", "Fiberglass Laminator", "Fiberglass Operator", "Fiberglass Quality Tech", "Fiberglass Shop Helper", "Flux-Core Welder", "Food Manufacturing Worker", "Grinder & Polisher", "Injection Molding Operator", "Laser & Sign Apprentice", "Laser & Sign Operator", "Laser & Sign Quality Tech", "Laser & Sign Shop Helper", "Laser Cutter Operator", "Manual Lathe/Mill Helper", "Metal Fab Apprentice", "Metal Fab Operator", "Metal Fab Quality Tech", "Metal Fab Shop Helper", "Metal Fabricator", "MIG Welder", "Ornamental Iron Fabricator", "Packaging Line Operator", "PCB Assembly Tech", "Plasma Table Operator", "Press Brake Operator", "Print & Apparel Apprentice", "Print & Apparel Operator", "Print & Apparel Quality Tech", "Print & Apparel Shop Helper", "Production Assembler", "Quality Control Inspector", "Sawmill Worker", "Screen Printing Press Operator", "Sewing Machine Operator", "Sheet Metal Worker", "Shipping Crate Builder", "Sign Shop Fabricator", "Stick / Arc Welder", "Structural Welder", "Surfboard Shaper / Glasser Helper", "TIG Welder", "Upholstery Apprentice", "Waterjet Operator", "Welder Apprentice", "Welding Apprentice", "Welding Operator", "Welding Quality Tech", "Welding Shop Helper", "Woodshop Apprentice", "Woodshop Millwork Operator", "Woodshop Operator", "Woodshop Quality Tech", "Woodshop Shop Helper"], "automotive": ["Alignment Helper", "Auto Body Prepper", "Auto Detailer", "Auto Paint Prepper", "Auto Service Technician", "Automotive Detail Specialist", "Automotive Lube & Tire Tech", "Automotive Mechanic Apprentice", "Automotive Service Apprentice", "Automotive Shop Helper", "Bicycle & E-Bike Detail Specialist", "Bicycle & E-Bike Lube & Tire Tech", "Bicycle & E-Bike Service Apprentice", "Bicycle & E-Bike Shop Helper", "Bicycle Mechanic", "Brake & Suspension Apprentice", "Car Audio Installer", "Car Wash Tunnel Attendant", "Collision & Body Detail Specialist", "Collision & Body Lube & Tire Tech", "Collision & Body Service Apprentice", "Collision & Body Shop Helper", "Collision Shop Helper", "Dealership Lot Porter", "Diesel Mechanic Helper", "Diesel Truck Detail Specialist", "Diesel Truck Lube & Tire Tech", "Diesel Truck Service Apprentice", "Diesel Truck Shop Helper", "E-Bike Repair Technician", "Express Service Technician", "Golf Cart Mechanic", "Heavy Truck Shop Helper", "Lube & Oil Technician", "Marine Engine Detail Specialist", "Marine Engine Lube & Tire Tech", "Marine Engine Service Apprentice", "Marine Engine Shop Helper", "Marine Outboard Mechanic Helper", "Mobile Car Detailer", "Motorcycle Detail Specialist", "Motorcycle Lube & Tire Tech", "Motorcycle Mechanic Helper", "Motorcycle Service Apprentice", "Motorcycle Shop Helper", "Mower & Chainsaw Repair Tech", "Powersports / ATV Tech", "Salvage Yard Dismantler", "Service Advisor Assistant", "Service Drive Porter", "Skateboard & Scooter Tech", "Small Engine Detail Specialist", "Small Engine Lube & Tire Tech", "Small Engine Mechanic", "Small Engine Service Apprentice", "Small Engine Shop Helper", "Tire & Brake Detail Specialist", "Tire & Brake Lube & Tire Tech", "Tire & Brake Service Apprentice", "Tire & Brake Shop Helper", "Tire & Wheel Installer", "Tire Technician", "Trailer Hitch Installer", "Vinyl Wrap Installer", "Window Tint Installer", "Windshield & Auto Glass Tech"], "agriculture": ["Aquaponics Technician", "Arborist Grounds Crew", "Beekeeper Assistant", "Brush Clearing Crew", "Cemetery & Park Groundskeeper", "Compost & Living Soil Tech", "Conservation Corps Member", "Conservation Crew Member", "Conservation Equipment Operator", "Conservation Field Technician", "Conservation Harvester", "Farmers Market Setup Crew", "Farmhand", "Fence & Pasture Crew", "Golf Course Greenskeeper", "Greenhouse Assistant", "Greenhouse Crew Member", "Greenhouse Equipment Operator", "Greenhouse Field Technician", "Greenhouse Harvester", "Groundskeeper", "Interior Plantscape Tech", "Invasive Species Removal Crew", "Irrigation Technician", "Landscape Crew Member", "Landscape Equipment Operator", "Landscape Field Technician", "Landscape Harvester", "Landscaping Crew Member", "Lawn & Turf Crew Member", "Lawn & Turf Equipment Operator", "Lawn & Turf Field Technician", "Lawn & Turf Harvester", "Lawn Care Technician", "Macadamia / Coffee Orchard Harvester", "Market Garden Harvester", "Microgreens Grower", "Mushroom Farm Technician", "Orchard Crew Member", "Orchard Equipment Operator", "Orchard Field Technician", "Orchard Harvester", "Organic Farm Crew", "Organic Farm Crew Member", "Organic Farm Equipment Operator", "Organic Farm Field Technician", "Organic Farm Harvester", "Pest Control Apprentice", "Plant Nursery Crew Member", "Plant Nursery Equipment Operator", "Plant Nursery Field Technician", "Plant Nursery Harvester", "Plant Nursery Worker", "Propagation Technician", "Ranch Crew Member", "Ranch Equipment Operator", "Ranch Field Technician", "Ranch Hand", "Ranch Harvester", "Reforestation Planter", "Resort Grounds Crew", "Taro & Produce Farm Crew", "Tractor Operator", "Trail Maintenance Crew", "Tree & Arbor Crew Member", "Tree & Arbor Equipment Operator", "Tree & Arbor Field Technician", "Tree & Arbor Harvester", "Tree Trimmer Groundman"], "maritime": ["Aquaculture / Fishpond Crew", "Boat Detailing & Bottom Washer", "Charter Boat Deckhand", "Charter Boat Dock Attendant", "Charter Boat Gear Tech", "Charter Boat Water Safety Guide", "Deckhand", "Divemaster Intern", "Ferry Deck Crew", "Fuel Dock Attendant", "Harbor Deckhand", "Harbor Dock Attendant", "Harbor Gear Tech", "Harbor Launch Tender", "Harbor Water Safety Guide", "Kayak & SUP Rental Guide", "Kayak & Surf Deckhand", "Kayak & Surf Dock Attendant", "Kayak & Surf Gear Tech", "Kayak & Surf Water Safety Guide", "Marina Deckhand", "Marina Dock Attendant", "Marina Dockhand", "Marina Gear Tech", "Marina Water Safety Guide", "Ocean Safety Junior Guard", "Outrigger Canoe Beach Boy/Girl", "Sailmaker / Canvas Helper", "Scuba Dive Shop Fill Tech", "Snorkel & Dive Deckhand", "Snorkel & Dive Dock Attendant", "Snorkel & Dive Gear Tech", "Snorkel & Dive Water Safety Guide", "Snorkel Tour Crew", "Sportfishing Mate", "Sunset Sail Crew", "Surf Camp Instructor", "Surf Rental Shop Tech", "Whale Watch Deckhand"], "aviation": ["Aerial Photography Drone Op", "Agricultural Drone Spotter", "Air Cargo Ground Crew", "Air Cargo Handler", "Air Cargo Operations Agent", "Air Cargo Safety Observer", "Aircraft Cabin Cleaner", "Aircraft Fueler", "Aircraft Wash & Detail Crew", "Airline Gate Agent", "Airport Ramp Agent", "Airport Ramp Ground Crew", "Airport Ramp Operations Agent", "Airport Ramp Safety Observer", "Avionics Shop Helper", "Baggage Handler", "Commercial Drone Ground Crew", "Commercial Drone Operations Agent", "Commercial Drone Safety Observer", "Drone Pilot (Part 107)", "Drone Visual Observer", "FBO Line Ground Crew", "FBO Line Operations Agent", "FBO Line Safety Observer", "FBO Line Service Tech", "Helicopter Tour Ground Crew", "Helicopter Tour Operations Agent", "Helicopter Tour Safety Observer", "Ticket Counter Agent", "Wheelchair Passenger Escort"], "logistics": ["Appliance Delivery Helper", "Auto Parts Delivery Driver", "Bicycle Messenger", "Box Truck Driver (Non-CDL)", "CDL Class A Apprentice", "CDL Class B Driver", "Cold Storage Warehouse Worker", "Cold-Chain Associate", "Cold-Chain Order Selector", "Cold-Chain Route Helper", "Cold-Chain Shipping Clerk", "Courier", "Cycle Counter", "Delivery Driver", "Dispatcher", "Distribution Associate", "Distribution Order Selector", "Distribution Route Helper", "Distribution Shipping Clerk", "Event Tent & Chair Delivery Crew", "Fleet Wash Attendant", "Forklift Operator", "Freight Dock Associate", "Freight Dock Order Selector", "Freight Dock Route Helper", "Freight Dock Shipping Clerk", "Freight Handler", "Fulfillment Center Associate", "Furniture Delivery Installer", "Inventory Control Clerk", "Loading Dock Worker", "Local Delivery Associate", "Local Delivery Order Selector", "Local Delivery Route Helper", "Local Delivery Shipping Clerk", "Lumber Yard Loader", "Mailroom Clerk", "Moving & Install Associate", "Moving & Install Order Selector", "Moving & Install Route Helper", "Moving & Install Shipping Clerk", "Moving Crew Helper", "Order Picker", "Packer & Shipper", "Pallet Jack Operator", "Parcel Courier Associate", "Parcel Courier Order Selector", "Parcel Courier Route Helper", "Parcel Courier Shipping Clerk", "Pizza / Food Delivery Driver", "Reach Truck Operator", "Receiving Clerk", "Route Sales Helper", "Supply Room Clerk", "Vending Machine Route Filler", "Warehouse Associate", "Warehouse Order Selector", "Warehouse Route Helper", "Warehouse Shipping Clerk"], "healthcare": ["Assisted Living Caregiver", "Blood Drive Technician", "Central Supply Technician", "Certified Nursing Assistant (CNA)", "Chiropractic Assistant", "Clinic Care Aide", "Clinic Clinical Assistant", "Clinic Front Desk", "Clinic Patient Receptionist", "Clinic Support Tech", "Clinical Medical Assistant", "Dental Assistant", "Dental Care Aide", "Dental Clinical Assistant", "Dental Patient Receptionist", "Dental Support Tech", "Dietary Hospital Aide", "Home Care Care Aide", "Home Care Clinical Assistant", "Home Care Patient Receptionist", "Home Care Support Tech", "Home Health Aide", "Hospice Support Volunteer", "Hospital Care Aide", "Hospital Clinical Assistant", "Hospital Patient Receptionist", "Hospital Support Tech", "Hospital Transporter", "Lab Assistant", "Medical Assistant", "Medical Receptionist", "Memory Care Aide", "Ophthalmic Assistant", "Optometric Tech", "Orthodontic Assistant", "Patient Care Technician", "Patient Sitter", "Personal Care Assistant", "Pharmacy Care Aide", "Pharmacy Clerk", "Pharmacy Clinical Assistant", "Pharmacy Patient Receptionist", "Pharmacy Support Tech", "Pharmacy Technician", "Phlebotomist", "Physical Therapy Aide", "Physical Therapy Care Aide", "Physical Therapy Clinical Assistant", "Physical Therapy Patient Receptionist", "Physical Therapy Support Tech", "Rehab Tech", "Senior Companion Caregiver", "Senior Living Care Aide", "Senior Living Clinical Assistant", "Senior Living Patient Receptionist", "Senior Living Support Tech", "Specimen Processing Tech", "Sterilization Technician", "Unit Secretary", "Veterinary Care Aide", "Veterinary Clinical Assistant", "Veterinary Patient Receptionist", "Veterinary Support Tech"], "public_safety": ["Aquatic Pool Emergency Responder", "Aquatic Pool First Aid Attendant", "Aquatic Pool Lifeguard", "Aquatic Pool Safety Officer", "Beach & Ocean Emergency Responder", "Beach & Ocean First Aid Attendant", "Beach & Ocean Lifeguard", "Beach & Ocean Safety Officer", "Campus Emergency Responder", "Campus First Aid Attendant", "Campus Lifeguard", "Campus Safety Escort", "Campus Safety Officer", "CERT Disaster Responder", "Community Emergency Responder", "Community First Aid Attendant", "Community Lifeguard", "Community Safety Officer", "Concert Crowd Safety", "Crossing Guard", "Emergency Medical Responder", "EMT-Basic", "Event Medical Standby Tech", "Event Security Staff", "Event Venue Emergency Responder", "Event Venue First Aid Attendant", "Event Venue Lifeguard", "Event Venue Safety Officer", "Fire Watch Attendant", "Gatehouse Access Officer", "Hospital Security Officer", "Lifeguard", "Night Watchman", "Ocean Lifeguard Trainee", "Parking Enforcement Officer", "Pool Lifeguard", "Road Construction Flagger", "Search & Rescue Volunteer", "Swim Safety Monitor", "Unarmed Security Guard", "Volunteer Firefighter", "Waterpark Lifeguard", "Wildland Emergency Responder", "Wildland Firefighter (FFT2)", "Wildland First Aid Attendant", "Wildland Lifeguard", "Wildland Safety Officer"], "education_child": ["After-School Activity Leader", "After-School Counselor", "After-School Program Aide", "After-School Tutor", "After-School Youth Mentor", "Art Class Assistant", "Babysitter", "Boys & Girls Club Staff", "Campus Tour Guide", "Chess Club Coach", "Classroom Paraprofessional", "Day Camp Leader", "Daycare Aide", "Elementary Activity Leader", "Elementary Program Aide", "Elementary Tutor", "Elementary Youth Mentor", "ESL Conversation Tutor", "Guitar / Piano Tutor", "Infant Room Assistant", "Library Circulation Aide", "Library Page", "Math Tutor", "Mother's Helper", "Music & Art Activity Leader", "Music & Art Program Aide", "Music & Art Tutor", "Music & Art Youth Mentor", "Music Lesson Instructor", "Nanny", "Outdoor Education Naturalist", "Peer Tutor", "Preschool Activity Leader", "Preschool Program Aide", "Preschool Teacher Assistant", "Preschool Tutor", "Preschool Youth Mentor", "Reading & Phonics Tutor", "Resident Advisor (RA)", "Robotics Club Mentor", "SAT / Test Prep Tutor", "Science / STEM Tutor", "Special Education Aide", "STEM & Robotics Activity Leader", "STEM & Robotics Program Aide", "STEM & Robotics Tutor", "STEM & Robotics Youth Mentor", "Summer Camp Activity Leader", "Summer Camp Counselor", "Summer Camp Program Aide", "Summer Camp Tutor", "Summer Camp Youth Mentor", "YMCA Youth Staff", "Youth Recreation Leader", "Youth Sports Activity Leader", "Youth Sports Program Aide", "Youth Sports Tutor", "Youth Sports Youth Mentor"], "fitness_outdoor": ["Basketball Scorekeeper", "Bike Tour Guide", "Climbing Gym Belay Staff", "Fitness Floor Attendant", "Gym Front Desk Associate", "Gymnastics Coach Assistant", "Hiking & Eco-Tour Guide", "Little League Baseball Coach", "Martial Arts Assistant Instructor", "Paintball / Airsoft Referee", "Personal Trainer Intern", "Rafting River Guide Trainee", "Route Setter Helper", "Skateboard Instructor", "Ski / Snowboard Rental Tech", "Soccer Referee", "Swim Lesson Instructor", "Track & Field Mentor", "Umpire", "Volcano / Rainforest Tour Host", "Yoga / Pilates Studio Host", "Youth Basketball Coach", "Youth Soccer Coach", "Youth Sports Referee", "Zipline Guide"], "beauty_wellness": ["Barber Apprentice", "Esthetician Assistant", "Hair Stylist Assistant", "Lash & Brow Studio Host", "Makeup Counter Artist", "Massage Clinic Receptionist", "Nail Salon Receptionist", "Nail Technician Apprentice", "Salon Assistant", "Salon Receptionist", "Sauna & Cold-Plunge Studio Attendant", "Shampoo Apprentice", "Spa Attendant", "Tanning / Wellness Spa Host", "Tattoo Shop Counter & Sterilization Apprentice"], "animal_care": ["Animal Shelter Caretaker", "Aquarium Maintenance Tech", "Dog Bather", "Dog Walker", "Doggy Daycare Counselor", "Equine Groom", "Groomer Assistant", "Horse Barn Stable Hand", "Humane Society Volunteer", "Kennel Attendant", "Livestock Caretaker", "Pet Sitter", "Trail Ride Wrangler", "Veterinary Assistant", "Veterinary Kennel Assistant", "Veterinary Receptionist", "Wildlife Rehab Volunteer"], "office_admin": ["Administrative Assistant", "Appointment Scheduler", "Call Center Representative", "Census / Survey Canvasser", "Chat Support Agent", "Courthouse Filing Clerk", "Customer Service Representative", "Data Entry Clerk", "Executive Assistant Intern", "File & Records Clerk", "Front Desk Coordinator", "Front Office Admin Coordinator", "Front Office Receptionist", "Front Office Scheduling Clerk", "Front Office Support Rep", "Human Resources Assistant", "Leasing Agent Assistant", "Legal Office Admin Coordinator", "Legal Office Receptionist", "Legal Office Runner", "Legal Office Scheduling Clerk", "Legal Office Support Rep", "Mail & Copy Center Associate", "Medical Office Admin Coordinator", "Medical Office Receptionist", "Medical Office Scheduling Clerk", "Medical Office Support Rep", "Nonprofit Admin Coordinator", "Nonprofit Community Outreach Rep", "Nonprofit Receptionist", "Nonprofit Scheduling Clerk", "Nonprofit Support Rep", "Notary / Title Clerk", "Office Assistant", "Order Entry Specialist", "Property Management Assistant", "Property Office Admin Coordinator", "Property Office Receptionist", "Property Office Scheduling Clerk", "Property Office Support Rep", "Real Estate Office Assistant", "Receptionist", "Recruiting Coordinator Intern", "Service Coordinator", "Service Desk Admin Coordinator", "Service Desk Receptionist", "Service Desk Scheduling Clerk", "Service Desk Support Rep", "Typing & Transcription Clerk", "Virtual Assistant", "Voter Registration Worker"], "finance_biz": ["Account Coordinator", "Accounts Payable Clerk", "Accounts Receivable Clerk", "Bank Teller", "Billing Specialist", "Bookkeeper Assistant", "Credit Union Member Service Rep", "E-Commerce Store Coordinator", "Estimator Assistant", "Fundraising Coordinator", "Inside Sales Representative", "Insurance Agency Assistant", "Junior Tax Preparer", "Payroll Clerk", "Project Coordinator", "Purchasing / Procurement Clerk", "Sales Development Rep (SDR)", "Shopify Fulfillment Manager", "Small Business Operations Assistant", "Tax Office Receptionist"], "it_cyber": ["Apple / PC Bench Tech", "AV / Classroom Tech Support", "Cloud Field Installer", "Cloud IT Intern", "Cloud Junior Analyst", "Cloud Operations Intern", "Cloud Support Tech", "Computer Repair Technician", "Cybersecurity Analyst Intern", "Cybersecurity Field Installer", "Cybersecurity IT Intern", "Cybersecurity Junior Analyst", "Cybersecurity Support Tech", "Desktop Field Installer", "Desktop IT Intern", "Desktop Junior Analyst", "Desktop Support Specialist", "Desktop Support Tech", "Device Repair Field Installer", "Device Repair IT Intern", "Device Repair Junior Analyst", "Device Repair Support Tech", "Help Desk Field Installer", "Help Desk IT Intern", "Help Desk Junior Analyst", "Help Desk Support Tech", "IT Asset Inventory Clerk", "IT Help Desk Technician", "Junior System Administrator", "Network Field Installer", "Network IT Intern", "Network Junior Analyst", "Network Support Tech", "Network Technician Intern", "Phone & Tablet Repair Tech", "POS Systems Installer", "Printer & Copier Field Tech", "School Chromebook Repair Tech", "SOC Tier-1 Trainee", "Wi-Fi & Mesh Installer"], "software_data": ["AI Operations Junior Developer", "AI Operations QA Tester", "AI Operations Technical Intern", "AI Operations Trainee", "AI Prompt & Evaluation Specialist", "Data & GIS Junior Developer", "Data & GIS QA Tester", "Data & GIS Technical Intern", "Data & GIS Trainee", "Data Analyst Intern", "Data Labeling & QA Specialist", "Front-End Developer", "Front-End Web Junior Developer", "Front-End Web QA Tester", "Front-End Web Technical Intern", "Front-End Web Trainee", "Full-Stack Junior Developer", "Full-Stack QA Tester", "Full-Stack Technical Intern", "Full-Stack Trainee", "Game Tester (QA)", "GIS Mapping Technician", "HTML/CSS/JS Developer", "Indie Game Developer", "Junior Software Developer", "Junior Web Developer", "Mobile App Junior Developer", "Mobile App QA Tester", "Mobile App Technical Intern", "Mobile App Tester", "Mobile App Trainee", "No-Code Automation Builder", "Python Automation Developer", "Python Junior Developer", "Python QA Tester", "Python Technical Intern", "Python Trainee", "QA Software Junior Developer", "QA Software QA Tester", "QA Software Technical Intern", "QA Software Trainee", "QA Testing Technician", "React UI Developer", "Roblox / Unity Scripter", "Spreadsheet & SQL Analyst", "WordPress / Webflow Builder"], "creative_media": ["2D Digital Animator", "3D & Animation Creator", "3D & Animation Junior Editor", "3D & Animation Production Assistant", "3D & Animation Studio Intern", "3D Modeling Generalist", "Audio & Podcast Creator", "Audio & Podcast Junior Editor", "Audio & Podcast Production Assistant", "Audio & Podcast Studio Intern", "Comic & Storyboard Artist", "Content Creator", "Copywriter", "Custom Decal & Sticker Maker", "Graphic Design Creator", "Graphic Design Junior Editor", "Graphic Design Production Assistant", "Graphic Design Studio Intern", "Graphic Designer", "Journalism / School Paper Reporter", "Junior Brand Designer", "Laser Engraving Designer", "Logo & Merch Illustrator", "Music Producer / Beatmaker", "Photographer", "Photography Creator", "Photography Junior Editor", "Photography Production Assistant", "Photography Studio Intern", "Podcast Audio Editor", "Portrait & Event Photographer", "Print Shop Prepress Tech", "Real Estate Photographer", "Recording Studio Intern", "Short-Form Video Editor", "Social Content Creator", "Social Content Junior Editor", "Social Content Production Assistant", "Social Content Studio Intern", "Social Media Coordinator", "Surf & Action Photographer", "Video Production Creator", "Video Production Junior Editor", "Video Production Production Assistant", "Video Production Studio Intern", "Videographer", "YouTube / Reels Editor"], "events_stage": ["AV Setup Technician", "Box Office Ticket Seller", "Church / Community AV Tech", "DJ Assistant / Roadie", "Farmers Market Canopy Crew", "Festival Grounds Crew", "Lighting Board Assistant", "Live Sound Assistant", "Merch Table Seller", "Photo Booth Attendant", "Sports Broadcast Camera Runner", "Stagehand", "Theater Usher & Crew", "Wedding & Banquet Setup Crew", "Wristband & Gate Scanner"], "facilities": ["Apartment Make-Ready Tech", "Biohazard / Restorative Cleaning Tech", "Building Maintenance Helper", "Commercial Building Custodian", "Commercial Building Maintenance Helper", "Commercial Building Turnover Specialist", "Commercial Janitor", "Custodian", "Floor Tech (Buffer/Waxer)", "Hotel Housekeeping Custodian", "Hotel Housekeeping Maintenance Helper", "Hotel Housekeeping Turnover Specialist", "Hotel Room Attendant", "Housekeeper", "Laundry & Linen Attendant", "Office Night Cleaner", "Pool & Grounds Custodian", "Pool & Grounds Maintenance Helper", "Pool & Grounds Turnover Specialist", "Pool & Spa Service Tech", "School Custodian", "School Facility Custodian", "School Facility Maintenance Helper", "School Facility Turnover Specialist", "Solar Panel Washer", "Trash Valet & Recycling Crew", "Vacation Rental / Airbnb Turnover Cleaner", "Vacation Rental Custodian", "Vacation Rental Maintenance Helper", "Vacation Rental Turnover Specialist", "Window Washer"], "management": ["Assistant Store Manager", "Club President / Student Officer", "Crew Lead", "Dining Room Lead", "Eagle Scout Project Leader", "Keyholder", "Kitchen Manager", "Shift Lead", "Shift Supervisor", "Site Supervisor Trainee", "Small Business Founder", "Team Lead", "Volunteer Coordinator", "Warehouse Lead", "Yard Foreman Assistant"]};
+  const ALL_ROLES_INDEX = [];
+  Object.keys(ROLES_BY_CLUSTER).forEach(cid => {
+    ROLES_BY_CLUSTER[cid].forEach(title => {
+      ALL_ROLES_INDEX.push({ t: title, l: title.toLowerCase(), c: cid });
+    });
+  });
+
+  function matchOccupationCluster(rawText) {
+    const low = String(rawText || '').trim().toLowerCase();
+    if (!low) return null;
+    // 1. Exact title match in 1,100+ catalog
+    for (let i = 0; i < ALL_ROLES_INDEX.length; i++) {
+      if (ALL_ROLES_INDEX[i].l === low) return ALL_ROLES_INDEX[i];
+    }
+    // 2. Substring / word overlap score across 1,100+ titles
+    let best = null, bestScore = 0;
+    const words = low.split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+    for (let i = 0; i < ALL_ROLES_INDEX.length; i++) {
+      const entry = ALL_ROLES_INDEX[i];
+      let sc = 0;
+      if (entry.l.indexOf(low) !== -1 || low.indexOf(entry.l) !== -1) sc += 6;
+      for (let w = 0; w < words.length; w++) {
+        if (entry.l.indexOf(words[w]) !== -1) sc += 2;
+      }
+      if (sc > bestScore) { bestScore = sc; best = entry; }
+    }
+    if (bestScore >= 3) return best;
+    if (window.BackroomSearch && window.BackroomSearch.rankClusters) {
+      const rc = window.BackroomSearch.rankClusters(low);
+      if (rc.length && rc[0].score >= 7 && ROLES_BY_CLUSTER[rc[0].cid]) {
+        return { t: smartTitleWords(fixCommonTypos(rawText)), l: low, c: rc[0].cid };
+      }
+    }
+    return null;
+  }
+
+  function searchRoleSuggestions(query, limit) {
+    if (window.BackroomSearch && window.BackroomSearch.searchRoles) {
+      return window.BackroomSearch.searchRoles(query, ALL_ROLES_INDEX, limit || 8);
+    }
+    const q = String(query || '').trim().toLowerCase();
+    if (q.length < 2) return [];
+    return ALL_ROLES_INDEX.filter(it => it.l.indexOf(q) !== -1).slice(0, limit || 8).map(it => it.t);
+  }
+
+  function normalizeRoleNoun(roleClean) {
+    if (/\b(position|role|internship|apprenticeship|opportunity|program|crew|work|service)s?$/i.test(roleClean)) {
+      return roleClean;
+    }
+    const an = /^[aeiou]/i.test(roleClean) ? 'an' : 'a';
+    return `${an} ${roleClean} position`;
+  }
+
+  function craftRoleSummary(roleRaw) {
+    const matched = matchOccupationCluster(roleRaw);
+    const clean = matched ? matched.t : smartTitleWords(fixCommonTypos(roleRaw));
+    rDoc.roleTarget = clean;
+    rDoc.clusterId = matched ? matched.c : '';
+    if (matched && ROLE_CLUSTERS[matched.c]) {
+      const cl = ROLE_CLUSTERS[matched.c];
+      rDoc.summary = `Dependable, results-focused ${clean} candidate skilled in ${cl.focus}. Known for ${cl.traits}.`;
+      return;
+    }
+    rDoc.summary = `Reliable, quick-learning candidate pursuing ${normalizeRoleNoun(clean)}, bringing strong attendance, clear communication, and hands-on follow-through. Proven ability to learn procedures fast, support teammates, and deliver accurate results.`;
+  }
+
+  // --------------------- GRAMMAR-AWARE CLAUSE -> ATS BULLET ENGINE ---------------------
+  const ACTION_STARTERS = /^(handled|managed|operated|maintained|completed|led|built|created|organized|assisted|helped|ran|worked|mowed|trimmed|cleaned|cooked|prepped|served|stocked|packed|loaded|unloaded|repaired|fixed|tuned|installed|assembled|taught|tutored|coached|watched|cared|supervised|trained|competed|designed|edited|filmed|answered|scheduled|verified|checked|guided|delivered|drove|walked|fed|washed|detailed|painted|swept|set\s+up)\b/i;
+
+  const WEAK_VERB_UPGRADES = [
+    [/^helped\s+customers\b/i, 'Assisted customers'],
+    [/^helped\s+with\b/i, 'Supported'],
+    [/^helped\b/i, 'Assisted'],
+    [/^ran\s+(the\s+)?(register|pos|cash)/i, 'Operated POS register and cash drawer'],
+    [/^ran\b/i, 'Operated'],
+    [/^worked\s+on\b/i, 'Completed'],
+    [/^worked\b/i, 'Collaborated'],
+    [/^watched\s+(kids|children)/i, 'Supervised children'],
+    [/^did\s+/i, 'Completed '],
+    [/^made\s+/i, 'Prepared '],
+    [/^got\s+/i, 'Secured '],
+    [/^kept\b/i, 'Maintained']
+  ];
+
+  function polishSingleClause(rawClause) {
+    let c = fixCommonTypos(rawClause)
+      .replace(/^(i|we)\s+(used\s+to\s+|would\s+|also\s+)?/i, '')
+      .replace(/^[-•*]\s*/, '')
+      .replace(/[.!]+$/, '')
+      .trim();
+    if (!c) return '';
+
+    for (let i = 0; i < WEAK_VERB_UPGRADES.length; i++) {
+      if (WEAK_VERB_UPGRADES[i][0].test(c)) {
+        c = c.replace(WEAK_VERB_UPGRADES[i][0], WEAK_VERB_UPGRADES[i][1]);
+        break;
+      }
+    }
+
+    // Fix bare base verbs at start ("mow lawns" -> "Mowed lawns", "clean stations" -> "Cleaned stations")
+    c = c.replace(/^mow\b/i, 'Mowed')
+         .replace(/^clean\b/i, 'Cleaned')
+         .replace(/^stock\b/i, 'Stocked')
+         .replace(/^fix\b/i, 'Repaired')
+         .replace(/^wash\b/i, 'Washed')
+         .replace(/^prep\b/i, 'Prepped')
+         .replace(/^serve\b/i, 'Served')
+         .replace(/^pack\b/i, 'Packed')
+         .replace(/^check\b/i, 'Verified');
+
+    // Never prepend "Completed " onto an already-active verb! Only wrap pure noun phrases ("lawn care" -> "Performed lawn care")
+    if (!ACTION_STARTERS.test(c) && !/^[A-Za-z]+ed\b/.test(c)) {
+      c = 'Performed ' + c.charAt(0).toLowerCase() + c.slice(1);
+    } else {
+      c = c.charAt(0).toUpperCase() + c.slice(1);
+    }
+    return c;
+  }
+
+  function craftBulletsFromDuty(roleTitle, dutyRaw) {
+    const cleanDuty = fixCommonTypos(dutyRaw);
+    const low = (roleTitle + ' ' + cleanDuty).toLowerCase();
+
+    // Split multi-part user descriptions ("Mowed lawns, ran trimmers, and cleaned up job sites") into separate clauses!
+    const parts = cleanDuty
+      .split(/\s*(?:;|•|\n|,\s+and\s+|\s+and\s+(?=(?:ran|kept|cleaned|helped|handled|operated|stocked|made|built|set|prepped|checked|verified|packed|loaded|fixed|swapped|tuned|competed|trained|watched|cooked|washed|drove|delivered)\b)|,\s+(?=(?:ran|kept|cleaned|helped|handled|operated|stocked|made|built|set|prepped|checked|verified|packed|loaded|fixed|swapped|tuned|competed|trained|watched|cooked|washed|drove|delivered)\b))\s*/i)
+      .map(polishSingleClause)
+      .filter(Boolean);
+
+    const bullets = [];
+    const CLAUSE_TAILS = [
+      ' with consistent speed, care, and attention to detail.',
+      ' safely and efficiently while following daily checklists.',
+      ' thoroughly to keep every work area spotless and on schedule.'
+    ];
+    if (parts.length >= 2) {
+      parts.slice(0, 3).forEach((p, idx) => {
+        const wc = p.split(/\s+/).length;
+        if (wc <= 5 && !/\b(safely|accurately|efficiently|daily|schedule|quality|thoroughly)\b/i.test(p)) {
+          bullets.push(p + CLAUSE_TAILS[idx % CLAUSE_TAILS.length]);
+        } else {
+          bullets.push(p + '.');
+        }
+      });
+    } else if (parts.length === 1) {
+      bullets.push(parts[0] + ' safely and reliably while meeting daily quality standards.');
+    }
+
+    // Fill remaining bullets (up to 3 total) with domain-specific real-world impact bullets
+    const matchedJob = matchOccupationCluster(roleTitle + ' ' + cleanDuty);
+    const domainExtras = (matchedJob && ROLE_CLUSTERS[matchedJob.c]) ? ROLE_CLUSTERS[matchedJob.c].bullets : /budtender|dispensary|cannabis/.test(low)
+      ? [
+          'Verified customer IDs, purchase limits, and compliance packaging rules with 100% accuracy.',
+          'Maintained organized display cases, accurate POS cash counts, and clean restocking logs.'
+        ]
+      : /yard|lawn|mow|trim|landscap|farm|garden|construct|tool/.test(low)
+      ? [
+          'Operated and maintained hand and power equipment safely, leaving every site clean and hazard-free.',
+          'Earned repeat trust for on-time arrival, outdoor stamina, and thorough finish work.'
+        ]
+      : /customer|order|cash|register|pos|coffee|barista|food|cook|kitchen|retail|stock|counter|shop/.test(low)
+      ? [
+          'Maintained clean, fully stocked stations and followed opening, sanitation, and closing checklists.',
+          'Communicated clearly with teammates to keep wait times short during peak rush hours.'
+        ]
+      : /babysit|kids|child|tutor|homework|coach|camp|youth/.test(low)
+      ? [
+          'Communicated clearly with parents and leads on schedules, progress, and safety routines.',
+          'Trusted for patience, calm judgment, and consistent on-time dependability.'
+        ]
+      : /skate|bike|auto|car|mechanic|repair|fix|bearing|build|pc|code|tech/.test(low)
+      ? [
+          'Selected proper tools and replacement parts to complete clean, dependable builds and repairs.',
+          'Tested final performance thoroughly and shared preventive care tips clearly.'
+        ]
+      : /practice|varsity|track|soccer|football|basketball|surf|swim|team|sport|meet|compete/.test(low)
+      ? [
+          'Balanced daily training and travel competition schedules while maintaining academic standing.',
+          'Demonstrated coachability, discipline, and steady leadership alongside teammates.'
+        ]
+      : [
+          'Kept tools and workspaces organized, followed safety checklists, and met deadlines.',
+          'Worked dependably both independently and alongside teammates wherever support was needed.'
+        ];
+
+    for (let i = 0; i < domainExtras.length && bullets.length < 3; i++) {
+      bullets.push(domainExtras[i]);
+    }
+    return bullets.slice(0, 3);
+  }
+
+  // --------------------- MATCHING APPLICATION COVER NOTE ---------------------
+  function buildCoverNoteText() {
+    const nm = rDoc.name || 'Your Name';
+    const role = rDoc.roleTarget || 'open team member';
+    const topJob = rDoc.jobs[0]
+      ? `Through my experience as ${rDoc.jobs[0].title}${rDoc.jobs[0].org ? ' (' + rDoc.jobs[0].org + ')' : ''}, I've built strong habits around ${rDoc.skills.slice(0, 2).join(' and ').toLowerCase() || 'reliability and hands-on teamwork'}.`
+      : `I bring strong attendance, fast learning, and ${rDoc.skills.slice(0, 2).join(' and ').toLowerCase() || 'dependable teamwork'}.`;
+    const certNote = rDoc.certs && rDoc.certs.length ? ` I also hold ${rDoc.certs.join(', ')}.` : '';
+    const availNote = rDoc.availability ? ` I'm available ${rDoc.availability.toLowerCase()}.` : '';
+    const reach = [rDoc.phone, rDoc.email].filter(Boolean).join(' or ');
+    return `Hi Hiring Team,\n\nI'm reaching out to apply for the ${role} opening. ${topJob}${certNote}${availNote}\n\nI've attached my resume and would welcome the chance to stop by, introduce myself, and show you my work ethic firsthand. Thank you for your time${reach ? ' — you can reach me anytime at ' + reach : ''}.\n\nBest,\n${nm}`;
+  }
+
+  // --------------------- PLAIN TEXT & PRINT / WORD HTML ---------------------
+  function buildPlainResumeText() {
+    if (rDoc.customDump) return rDoc.customDump;
+    const lines = [];
+    if (rDoc.name) lines.push(rDoc.name.toUpperCase());
+    if (rDoc.roleTarget) lines.push(rDoc.roleTarget);
+    const cLine = contactLine();
+    if (cLine) lines.push(cLine);
+    if (rDoc.summary) lines.push('\nPROFESSIONAL SUMMARY\n' + rDoc.summary);
+    if (rDoc.jobs.length) {
+      lines.push('\nEXPERIENCE & ACTIVITIES');
+      rDoc.jobs.forEach(j => {
+        lines.push(`${j.title}${j.org ? ' — ' + j.org : ''}${j.dates ? ' (' + j.dates + ')' : ''}`);
+        j.bullets.forEach(b => lines.push('• ' + b));
+      });
+    }
+    if (rDoc.skills.length) lines.push('\nCORE SKILLS\n' + rDoc.skills.join(' • '));
+    if (rDoc.certs && rDoc.certs.length) lines.push('\nCERTIFICATIONS & LICENSES\n' + rDoc.certs.join(' • '));
+    if (rDoc.education && rDoc.education.school) {
+      lines.push(`\nEDUCATION\n${rDoc.education.school}${rDoc.education.detail ? ' — ' + rDoc.education.detail : ''}`);
+    }
+    if (rDoc.availability) lines.push('\nAVAILABILITY\n' + rDoc.availability);
+    if (rDoc.showRefs) lines.push('\nREFERENCES\nProfessional & character references available upon request.');
+    return lines.join('\n').trim();
+  }
+
+  function buildPrintableResumeHTML() {
+    if (rDoc.customDump) {
+      return `<div style="white-space:pre-wrap;font-family:Inter,Arial,sans-serif;font-size:10.5pt;line-height:1.5;">${esc(rDoc.customDump)}</div>`;
+    }
+    const isClassic = rDoc.tpl === 'classic';
+    const isBold = rDoc.tpl === 'bold';
+    const isBanner = rDoc.tpl === 'banner' || (rDoc.photoData && rDoc.photoMode === 'banner');
+    const accent = isClassic ? '#111827' : (rDoc.accent || '#1d4ed8');
+    const font = isClassic ? 'Georgia, "Times New Roman", serif' : '"Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif';
+    const cLine = contactLine();
+
+    const hasPhoto = Boolean(rDoc.photoData && rDoc.photoMode !== 'off');
+    const bannerHtml = (hasPhoto && (isBanner || rDoc.photoMode === 'banner'))
+      ? `<img src="${rDoc.photoData}" alt="Header" style="width:100%;height:115px;object-fit:cover;border-radius:4px 4px 0 0;margin-bottom:12px;border-bottom:3px solid ${accent};">`
+      : '';
+    const avatarHtml = (hasPhoto && !(isBanner || rDoc.photoMode === 'banner'))
+      ? `<img src="${rDoc.photoData}" alt="${esc(rDoc.name)}" width="66" height="66" style="width:66px;height:66px;object-fit:cover;border-radius:${rDoc.photoMode === 'square' ? '12px' : '50%'};border:2px solid ${isBold ? '#ffffff' : accent};flex-shrink:0;">`
+      : '';
+
+    return `
+      <div style="font-family:${font};color:#111827;max-width:740px;margin:0 auto;line-height:1.44;font-size:10.5pt;">
+        ${bannerHtml}
+        <div style="${isBold ? `background:${accent};color:#fff;padding:20px 24px;margin-bottom:14px;border-radius:4px;` : isClassic ? 'text-align:center;border-bottom:1.5px solid #111827;padding-bottom:10px;margin-bottom:13px;' : `border-left:4px solid ${accent};padding-left:14px;margin-bottom:13px;`}display:flex;align-items:center;${isClassic ? 'flex-direction:column;justify-content:center;' : ''}gap:14px;">
+          ${avatarHtml}
+          <div>
+            <div style="font-size:21pt;font-weight:800;letter-spacing:0.01em;color:${isBold ? '#fff' : (isClassic ? '#111827' : accent)};">${esc(rDoc.name || 'YOUR NAME')}</div>
+            ${rDoc.roleTarget ? `<div style="font-size:10.5pt;font-weight:700;color:${isBold ? '#e2e8f0' : accent};margin-top:2px;">${esc(rDoc.roleTarget)}</div>` : ''}
+            ${cLine ? `<div style="font-size:9.8pt;color:${isBold ? '#e2e8f0' : '#475569'};margin-top:3px;">${esc(cLine)}</div>` : ''}
+          </div>
+        </div>
+        ${rDoc.summary ? `<div style="margin-bottom:12px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px;">Professional Summary</div><div>${esc(rDoc.summary)}</div></div>` : ''}
+        ${rDoc.jobs.length ? `<div style="margin-bottom:12px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:7px;">Experience &amp; Activities</div>${rDoc.jobs.map(j => `<div style="margin-bottom:9px;"><div style="display:flex;justify-content:space-between;font-weight:700;"><span>${esc(j.title)}${j.org ? ` — <span style="font-weight:500;color:#334155;">${esc(j.org)}</span>` : ''}</span><span style="font-size:9.5pt;color:#475569;">${esc(j.dates)}</span></div><ul style="margin:3px 0 0 18px;padding:0;">${j.bullets.map(b => `<li style="margin-bottom:2.5px;">${esc(b)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+        ${rDoc.skills.length ? `<div style="margin-bottom:12px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px;">Core Skills</div><div>${rDoc.skills.map(s => esc(s)).join('  •  ')}</div></div>` : ''}
+        ${(rDoc.certs && rDoc.certs.length) ? `<div style="margin-bottom:12px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px;">Certifications &amp; Licenses</div><div>${rDoc.certs.map(c => esc(c)).join('  •  ')}</div></div>` : ''}
+        ${(rDoc.education && rDoc.education.school) ? `<div style="margin-bottom:10px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px;">Education</div><div style="display:flex;justify-content:space-between;"><strong>${esc(rDoc.education.school)}</strong><span style="color:#475569;">${esc(rDoc.education.detail)}</span></div></div>` : ''}
+        ${rDoc.availability ? `<div style="margin-bottom:8px;"><div style="font-size:9.5pt;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:${accent};border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:4px;">Availability</div><div>${esc(rDoc.availability)}</div></div>` : ''}
+        ${rDoc.showRefs ? `<div style="font-size:9.5pt;color:#475569;margin-top:6px;"><em>References available upon request.</em></div>` : ''}
+      </div>
+    `;
+  }
+
+  const SKILL_POOL = [
+    'Customer Service', 'POS & Cash Handling', 'On Time & Dependable',
+    'Inventory & Restocking', 'Hand & Power Tools', 'Team Collaboration',
+    'Fast Learner', 'ID & Safety Compliance', 'Bilingual', 'Google Workspace'
+  ];
+
+  const CERT_POOL = [
+    "Valid Driver's License", 'Food Handler Card', 'CPR & First Aid',
+    'OSHA-10 Safety', 'State Industry Permit', 'ServSafe', 'Forklift Certified', 'Honor Roll'
+  ];
+
+  // --------------------- HEADER PHOTO RESIZER (FAST, SMALL DATA URI) ---------------------
+  function handlePhotoUpload(file) {
+    if (!file) return;
+    const im = new Image();
+    im.onload = () => {
+      const isWide = rDoc.tpl === 'banner' || rDoc.photoMode === 'banner' || (im.width / Math.max(1, im.height) > 1.7);
+      const maxW = isWide ? 820 : 260;
+      const maxH = isWide ? 260 : 260;
+      const sc = Math.min(1, Math.max(maxW / im.width, maxH / im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * sc);
+      c.height = Math.round(im.height * sc);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      rDoc.photoData = c.toDataURL('image/jpeg', 0.84);
+      if (rDoc.photoMode === 'off') rDoc.photoMode = isWide ? 'banner' : 'circle';
+      if (isWide && rDoc.tpl !== 'banner') rDoc.photoMode = 'banner';
+      if (rDoc.step === 1.5) rDoc.step = 2;
+      window.BackroomShared.sfxBell();
+      saveRes();
+      renderProResume();
+    };
+    im.src = URL.createObjectURL(file);
+  }
+
+  document.getElementById('cf-photo-input').addEventListener('change', (e) => {
+    handlePhotoUpload(e.target.files && e.target.files[0]);
+  });
+
+  document.getElementById('cf-photo-mode-btn').addEventListener('click', () => {
+    const modes = ['circle', 'square', 'banner', 'off'];
+    const labels = { circle: 'Circle', square: 'Rounded', banner: 'Banner', off: 'Hidden' };
+    rDoc.photoMode = modes[(modes.indexOf(rDoc.photoMode || 'circle') + 1) % modes.length];
+    window.BackroomShared.sfxClick(800);
+    window.BackroomShared.toast('Header Photo: ' + labels[rDoc.photoMode]);
+    saveRes();
+    renderProResume();
+  });
+
+  document.querySelectorAll('#cf-tpl-bar .cf-tpl-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rDoc.tpl = btn.dataset.tpl;
+      if (rDoc.tpl === 'banner' && rDoc.photoData) rDoc.photoMode = 'banner';
+      window.BackroomShared.sfxClick(800);
+      saveRes();
+      renderProResume();
+    });
+  });
+
+  document.querySelectorAll('#cf-view .cf-swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+      rDoc.accent = sw.dataset.acc;
+      window.BackroomShared.sfxClick(820);
+      saveRes();
+      renderProResume();
+    });
+  });
+
+  document.getElementById('cf-font-down').addEventListener('click', () => {
+    rDoc.fontPx = Math.max(10.5, (rDoc.fontPx || 12.5) - 0.5);
+    saveRes(); renderProResume();
+  });
+  document.getElementById('cf-font-up').addEventListener('click', () => {
+    rDoc.fontPx = Math.min(15, (rDoc.fontPx || 12.5) + 0.5);
+    saveRes(); renderProResume();
+  });
+
+  // --------------------- LIVE 8.5x11 RENDERER & 1-AT-A-TIME GUIDE ---------------------
+  function renderProResume() {
+    const page = document.getElementById('cf-resume-page');
+    const topControls = document.getElementById('cf-top-controls');
+    const secView = document.getElementById('cf-sections-view');
+    const dumpArea = document.getElementById('cf-dump-area');
+    const askEl = document.getElementById('cf-writer-ask');
+    const chipsEl = document.getElementById('cf-quick-chips');
+    const inputRow = document.getElementById('cf-input-row');
+    const inputEl = document.getElementById('cf-editor-in');
+    const dialogueCard = document.getElementById('cf-dialogue-card');
+    const dumpBtn = document.getElementById('cf-dump-toggle');
+    const photoModeBtn = document.getElementById('cf-photo-mode-btn');
+
+    const hasStarted = Boolean(rDoc.name || rDoc.customDump);
+    topControls.style.display = hasStarted ? 'flex' : 'none';
+    photoModeBtn.style.display = rDoc.photoData ? 'inline-flex' : 'none';
+
+    const acc = rDoc.accent || '#1d4ed8';
+    page.style.setProperty('--r-accent', acc);
+    page.style.setProperty('--r-accent-soft', acc + '33');
+    page.style.fontSize = (rDoc.fontPx || 12.5) + 'px';
+    page.className = 'cf-resume-page tpl-' + (rDoc.tpl || 'modern');
+
+    document.querySelectorAll('#cf-tpl-bar .cf-tpl-pill').forEach(b => b.classList.toggle('active', b.dataset.tpl === (rDoc.tpl || 'modern')));
+    document.querySelectorAll('#cf-view .cf-swatch').forEach(s => s.classList.toggle('active', s.dataset.acc === acc));
+
+    document.getElementById('cf-reset-resume').style.display = hasStarted ? 'inline-flex' : 'none';
+    document.getElementById('cf-pdf-resume').style.display = hasStarted ? 'inline-flex' : 'none';
+    document.getElementById('cf-doc-resume').style.display = hasStarted ? 'inline-flex' : 'none';
+    document.getElementById('cf-cover-btn').style.display = (hasStarted && rDoc.step >= 8) ? 'inline-flex' : 'none';
+
+    if (rDoc.dumpMode) {
+      secView.style.display = 'none';
+      dumpArea.style.display = 'block';
+      dialogueCard.style.display = 'none';
+      dumpArea.value = buildPlainResumeText();
+      dumpBtn.textContent = '✓ Back to Writer';
+      dumpBtn.classList.add('gold');
+      return;
+    }
+    dumpBtn.textContent = '✎ Direct Edit';
+    dumpBtn.classList.remove('gold');
+    secView.style.display = 'block';
+    dumpArea.style.display = 'none';
+    dialogueCard.style.display = 'block';
+
+    secView.innerHTML = '';
+    if (!hasStarted) {
+      secView.innerHTML = `<div style="padding:52px 14px;text-align:center;color:#94a3b8;font-family:-apple-system,sans-serif;font-size:13.5px;">Your 8.5×11 resume builds live right here as you answer one question at a time below.</div>`;
+    } else if (rDoc.customDump) {
+      const d = document.createElement('div');
+      d.style.whiteSpace = 'pre-wrap';
+      d.textContent = rDoc.customDump;
+      secView.appendChild(d);
+    } else {
+      const hasPhoto = Boolean(rDoc.photoData && rDoc.photoMode !== 'off');
+      const useBanner = hasPhoto && (rDoc.tpl === 'banner' || rDoc.photoMode === 'banner');
+      if (useBanner) {
+        const bImg = document.createElement('img');
+        bImg.src = rDoc.photoData;
+        bImg.alt = 'Header Banner';
+        bImg.className = 'cf-r-banner-img';
+        bImg.addEventListener('click', () => document.getElementById('cf-photo-mode-btn').click());
+        secView.appendChild(bImg);
+      }
+
+      const addSec = (key, htmlStr) => {
+        if (!htmlStr) return;
+        const d = document.createElement('div');
+        d.className = 'cf-r-sec' + (rDoc.selectedSec === key ? ' selected' : '');
+        d.innerHTML = htmlStr;
+        d.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          window.BackroomShared.sfxClick(820);
+          rDoc.selectedSec = (rDoc.selectedSec === key) ? '' : key;
+          writerMsg = '';
+          renderProResume();
+        });
+        secView.appendChild(d);
+      };
+
+      const cLine = contactLine();
+      const avatarTag = (hasPhoto && !useBanner)
+        ? `<img src="${rDoc.photoData}" alt="${esc(rDoc.name)}" class="cf-r-avatar shape-${rDoc.photoMode === 'square' ? 'square' : 'circle'}">`
+        : '';
+      addSec('contact', `
+        <div class="cf-r-head">
+          <div class="cf-r-head-flex">
+            ${avatarTag}
+            <div style="min-width:0;flex:1;">
+              <div class="cf-r-name">${esc(rDoc.name)}</div>
+              ${rDoc.roleTarget ? `<div class="cf-r-role-sub">${esc(rDoc.roleTarget)}</div>` : ''}
+              ${cLine ? `<div class="cf-r-contact">${esc(cLine)}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      `);
+
+      if (rDoc.summary) {
+        addSec('summary', `<div class="cf-r-h2">Professional Summary</div><div>${esc(rDoc.summary)}</div>`);
+      }
+
+      const allJobs = rDoc.jobs.map((j, idx) => Object.assign({}, j, { _idx: idx }));
+      if (rDoc.draftJob && rDoc.draftJob.title) {
+        allJobs.push({ title: rDoc.draftJob.title, org: rDoc.draftJob.org, dates: rDoc.draftJob.dates, bullets: [], _draft: true });
+      }
+      if (allJobs.length) {
+        const expWrap = document.createElement('div');
+        expWrap.innerHTML = `<div class="cf-r-h2">Experience &amp; Activities</div>`;
+        allJobs.forEach((j) => {
+          const jKey = j._draft ? 'jobs' : ('job_' + j._idx);
+          const jd = document.createElement('div');
+          jd.className = 'cf-r-sec' + (rDoc.selectedSec === jKey ? ' selected' : '');
+          jd.style.marginBottom = '4px';
+          jd.innerHTML = `
+            <div class="cf-r-role-top"><span>${esc(j.title)}${j.org ? ` · <span style="font-weight:500;color:#475569;">${esc(j.org)}</span>` : ''}</span><span class="cf-r-role-date">${esc(j.dates)}</span></div>
+            ${j.bullets.length ? `<ul class="cf-r-ul">${j.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+          `;
+          jd.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            window.BackroomShared.sfxClick(820);
+            rDoc.selectedSec = (rDoc.selectedSec === jKey) ? '' : jKey;
+            writerMsg = '';
+            renderProResume();
+          });
+          expWrap.appendChild(jd);
+        });
+        secView.appendChild(expWrap);
+      }
+
+      if (rDoc.skills.length) {
+        addSec('skills', `<div class="cf-r-h2">Core Skills</div><div class="cf-r-skills-grid">${rDoc.skills.map(s => `<span class="cf-r-skill-item">${esc(s)}</span>`).join('')}</div>`);
+      }
+      if (rDoc.certs && rDoc.certs.length) {
+        addSec('certs', `<div class="cf-r-h2">Certifications &amp; Licenses</div><div class="cf-r-skills-grid">${rDoc.certs.map(c => `<span class="cf-r-skill-item">${esc(c)}</span>`).join('')}</div>`);
+      }
+      if (rDoc.education && rDoc.education.school) {
+        addSec('education', `<div class="cf-r-h2">Education</div><div class="cf-r-role-top"><span>${esc(rDoc.education.school)}</span><span class="cf-r-role-date">${esc(rDoc.education.detail)}</span></div>`);
+      }
+      if (rDoc.availability) {
+        addSec('availability', `<div class="cf-r-h2">Availability</div><div>${esc(rDoc.availability)}</div>`);
+      }
+      if (rDoc.showRefs) {
+        addSec('refs', `<div style="font-size:11.2px;color:#475569;font-style:italic;margin-top:4px;">References available upon request.</div>`);
+      }
+    }
+
+    // --------------------- STRICT ONE QUESTION AT A TIME ---------------------
+    chipsEl.innerHTML = '';
+    inputRow.style.display = 'flex';
+    let chips = [];
+
+    // 0. Employer Red-Flag / Slang Coach Intercept
+    if (rDoc.pendingFlag) {
+      const pf = rDoc.pendingFlag;
+      askEl.textContent = `Heads-up: employers usually toss resumes with "${pf.raw}". Want me to translate that into professional industry wording instead?`;
+      inputRow.style.display = 'none';
+      [
+        ['✓ Translate to Pro Wording', '__FLAG_PRO__'],
+        ['✕ Skip / Clear That', '__FLAG_SKIP__'],
+        ['Keep Literally As Typed', '__FLAG_RAW__']
+      ].forEach(([lbl, code]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'br-q-chip' + (code === '__FLAG_PRO__' ? ' active' : '');
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxClick(820);
+          handleProResumeTurn(code);
+        });
+        chipsEl.appendChild(b);
+      });
+      return;
+    }
+
+    // 1. Tap-any-section editing (including individual job_0, job_1, etc.!)
+    if (rDoc.selectedSec) {
+      if (rDoc.selectedSec.indexOf('job_') === 0) {
+        const jIdx = parseInt(rDoc.selectedSec.slice(4), 10);
+        const job = rDoc.jobs[jIdx];
+        if (job) {
+          askEl.textContent = writerMsg || `Editing "${job.title}" — type a new bullet or pick an action:`;
+          inputEl.placeholder = 'Type a custom bullet or new job title...';
+          chips = ['Make bullets shorter', 'Delete this experience', '+ Add another experience', 'Done'];
+        } else {
+          rDoc.selectedSec = '';
+        }
+      } else {
+        const labels = {
+          contact: 'Header & Photo',
+          summary: 'Summary',
+          jobs: 'Experience',
+          skills: 'Skills',
+          certs: 'Certifications',
+          education: 'Education',
+          availability: 'Availability',
+          refs: 'References'
+        };
+        askEl.textContent = writerMsg || `How should I update your ${labels[rDoc.selectedSec] || 'section'}?`;
+        inputEl.placeholder = rDoc.selectedSec === 'contact' ? 'Type portfolio/website link or new name...' : 'Type update...';
+        if (rDoc.selectedSec === 'contact') {
+          const phLbl = document.createElement('label');
+          phLbl.className = 'br-q-chip';
+          phLbl.style.cursor = 'pointer';
+          phLbl.textContent = rDoc.photoData ? '📷 Swap Header Photo' : '📷 Add Header Photo';
+          phLbl.addEventListener('click', () => document.getElementById('cf-photo-input').click());
+          chipsEl.appendChild(phLbl);
+          chips = rDoc.photoData
+            ? ['Switch photo shape / banner', 'Hide photo', 'Redo contact info', 'Done']
+            : ['+ Add website / portfolio link', 'Redo contact info', 'Done'];
+        } else {
+          chips = ['Make it shorter', 'Remove section', 'Done'];
+        }
+      }
+    } else if (rDoc.step === 0) {
+      askEl.textContent = "What's your full name?";
+      inputEl.placeholder = "First and last name...";
+      chips = [];
+    } else if (rDoc.step === 1.5) {
+      askEl.textContent = "Want to add a header photo or banner picture?";
+      inputRow.style.display = 'none';
+      const upBtn = document.createElement('label');
+      upBtn.className = 'br-q-chip active';
+      upBtn.style.cursor = 'pointer';
+      upBtn.textContent = '📷 Choose Header Photo';
+      upBtn.addEventListener('click', () => document.getElementById('cf-photo-input').click());
+      chipsEl.appendChild(upBtn);
+      chips = ['Skip — Clean Text Only'];
+    } else if (rDoc.step === 1) {
+      askEl.textContent = "What city and state are you in?";
+      inputEl.placeholder = "e.g. Mountain View, HI";
+      chips = ['Skip'];
+    } else if (rDoc.step === 2) {
+      askEl.textContent = "What phone number should employers call or text?";
+      inputEl.placeholder = "(808) 555-0199";
+      chips = ['Skip'];
+    } else if (rDoc.step === 3) {
+      askEl.textContent = "What email address should go at the top?";
+      inputEl.placeholder = "name@email.com";
+      chips = ['Skip'];
+    } else if (rDoc.step === 3.5) {
+      askEl.textContent = "Want to include a website, portfolio, or social work link?";
+      inputEl.placeholder = "e.g. drdirt.earth or linkedin.com/in/...";
+      chips = ['Skip'];
+    } else if (rDoc.step === 4) {
+      if (rDoc._finderVibe) {
+        const VIBE_JOBS = {
+          outdoors: ['Landscaping Crew Member', 'Charter Boat Deckhand', 'Organic Farm Crew', 'Pool Lifeguard', 'Solar PV Installer', 'Hiking & Eco-Tour Guide'],
+          hands: ['Automotive Mechanic Apprentice', 'Apprentice Carpenter', 'Electrician Apprentice', 'HVAC Apprentice', 'Welder Apprentice', 'Bicycle Mechanic'],
+          food: ['Barista', 'Line Cook', 'Restaurant Server', 'Bakery Cafe Associate', 'Budtender', 'Food Truck Cook'],
+          people: ['Retail Sales Associate', 'Hotel Front Desk Agent', 'After-School Counselor', 'Certified Nursing Assistant (CNA)', 'Gym Front Desk Associate', 'Veterinary Assistant'],
+          tech: ['IT Help Desk Technician', 'Junior Web Developer', 'Short-Form Video Editor', 'Graphic Designer', 'Drone Pilot (Part 107)', 'Office Assistant']
+        };
+        askEl.textContent = "Tap a specific role below (or type anything in your own words):";
+        inputEl.placeholder = "Or describe what you like doing...";
+        chips = (VIBE_JOBS[rDoc._finderVibe] || VIBE_JOBS.outdoors).concat(['← Pick a different vibe']);
+      } else {
+        askEl.textContent = "What job are you applying for? (Type any job or describe what you like)";
+        inputEl.placeholder = "e.g. 'work on boats', 'fix cars', 'barista', 'cleaned airbnbs'...";
+        chips = ['🧭 Not sure? Help me pick', 'Barista / Cafe', 'Retail / Shop Associate', 'Construction / Trades', 'Yard & Farm Crew', 'Lifeguard / Coach'];
+      }
+    } else if (rDoc.step === 4.1) {
+      askEl.textContent = "Which everyday vibe sounds best to you?";
+      inputRow.style.display = 'none';
+      [
+        ['🌊 Outdoors, Ocean or Farms', 'outdoors'],
+        ['🔧 Fixing Cars, Tools or Building', 'hands'],
+        ['☕ Coffee, Food or Shops', 'food'],
+        ['🩺 Helping People, Kids or Pets', 'people'],
+        ['💻 Tech, Video, Art or Office', 'tech']
+      ].forEach(([lbl, vid]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxClick(820);
+          rDoc._finderVibe = vid;
+          rDoc.step = 4;
+          renderProResume();
+        });
+        chipsEl.appendChild(b);
+      });
+      return;
+    } else if (rDoc.step === 5) {
+      askEl.textContent = rDoc.jobs.length
+        ? "What was your other job, trade, sport, or project?"
+        : "Name one job, side hustle, sport, or project you've done:";
+      inputEl.placeholder = "e.g. Yard Crew, Cashier, Auto Helper, Varsity Track...";
+      chips = ['Food / Retail Crew', 'Yard & Property Help', 'Shop / Repair Assistant', 'Childcare / Tutoring', 'Varsity Sports Team', 'Independent Creator / Builder'];
+    } else if (rDoc.step === 6) {
+      askEl.textContent = `Where did you do "${rDoc.draftJob.title}"?`;
+      inputEl.placeholder = "Business name, school, or 'Local Clients'...";
+      chips = ['Local Families / Clients', 'Independent / Self-Started', 'School Program'];
+    } else if (rDoc.step === 7) {
+      askEl.textContent = "When did you do that?";
+      inputEl.placeholder = "e.g. 2024 – Present";
+      chips = ['2025 – Present', '2024 – Present', 'Summer 2026', '2023 – 2026'];
+    } else if (rDoc.step === 8) {
+      askEl.textContent = "In plain words, what did you actually do there?";
+      inputEl.placeholder = "e.g. Mowed lawns, ran trimmers, and cleaned up job sites...";
+      const mDuty = matchOccupationCluster(rDoc.draftJob.title) || matchOccupationCluster(rDoc.roleTarget);
+      const lowT = (rDoc.draftJob.title + ' ' + rDoc.roleTarget).toLowerCase();
+      if (mDuty && ROLE_CLUSTERS[mDuty.c]) chips = [ROLE_CLUSTERS[mDuty.c].duty];
+      else if (/budtender|dispensary/.test(lowT)) chips = ['Guided customers on products, checked IDs, and ran the POS register'];
+      else if (/yard|property|farm|landscap/.test(lowT)) chips = ['Mowed lawns, ran trimmers, and cleaned up job sites'];
+      else if (/babysit|child|tutor/.test(lowT)) chips = ['Supervised kids safely, helped with homework, and prepared meals'];
+      else if (/repair|bike|skate|auto|shop/.test(lowT)) chips = ['Diagnosed issues, swapped worn parts, and kept tools organized'];
+      else if (/sport|varsity/.test(lowT)) chips = ['Trained daily, competed in meets, and set up team equipment'];
+      else chips = ['Assisted customers, handled POS orders, and kept stations spotless'];
+    } else if (rDoc.step === 9) {
+      askEl.textContent = "Want to add one more job or activity?";
+      inputRow.style.display = 'none';
+      chips = ['Yes, add one more', 'No, move to skills →'];
+    } else if (rDoc.step === 10) {
+      askEl.textContent = "Tap the skills that fit you (or type your own):";
+      inputEl.placeholder = "Add any custom skill...";
+      const mSk = matchOccupationCluster(rDoc.roleTarget);
+      const activeSkillPool = (mSk && ROLE_CLUSTERS[mSk.c]) ? ROLE_CLUSTERS[mSk.c].skills.concat(SKILL_POOL.filter(s => !ROLE_CLUSTERS[mSk.c].skills.includes(s))) : SKILL_POOL;
+      activeSkillPool.forEach(sk => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const on = rDoc.skills.includes(sk);
+        b.className = 'br-q-chip' + (on ? ' active' : '');
+        b.textContent = (on ? '✓ ' : '+ ') + sk;
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxClick(820);
+          if (on) rDoc.skills = rDoc.skills.filter(x => x !== sk);
+          else rDoc.skills.push(sk);
+          saveRes(); renderProResume();
+        });
+        chipsEl.appendChild(b);
+      });
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'br-pill gold';
+      doneBtn.textContent = 'Next: Licenses / Certs →';
+      doneBtn.addEventListener('click', () => {
+        if (!rDoc.skills.length) rDoc.skills = ['On Time & Dependable', 'Fast Learner', 'Team Collaboration'];
+        rDoc.step = 10.5;
+        window.BackroomShared.sfxClick(880);
+        saveRes(); renderProResume();
+      });
+      chipsEl.appendChild(doneBtn);
+      return;
+    } else if (rDoc.step === 10.5) {
+      askEl.textContent = "Do you have any licenses, permits, or awards? (Optional)";
+      inputEl.placeholder = "Or type any license / cert...";
+      rDoc.certs = rDoc.certs || [];
+      CERT_POOL.forEach(ct => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const on = rDoc.certs.includes(ct);
+        b.className = 'br-q-chip' + (on ? ' active' : '');
+        b.textContent = (on ? '✓ ' : '+ ') + ct;
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxClick(820);
+          if (on) rDoc.certs = rDoc.certs.filter(x => x !== ct);
+          else rDoc.certs.push(ct);
+          saveRes(); renderProResume();
+        });
+        chipsEl.appendChild(b);
+      });
+      const doneCert = document.createElement('button');
+      doneCert.type = 'button';
+      doneCert.className = 'br-pill gold';
+      doneCert.textContent = rDoc.certs.length ? 'Done with Licenses →' : 'Skip Licenses →';
+      doneCert.addEventListener('click', () => {
+        rDoc.step = 11;
+        window.BackroomShared.sfxClick(880);
+        saveRes(); renderProResume();
+      });
+      chipsEl.appendChild(doneCert);
+      const hubBtn = document.createElement('button');
+      hubBtn.type = 'button';
+      hubBtn.className = 'br-pill';
+      hubBtn.textContent = '🎓 Take Online CPR & Cert Courses ↗';
+      hubBtn.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'BACKROOM_OPEN_APP', appId: 'cert_hub' }, '*');
+        } else {
+          window.location.href = 'cert_hub.html';
+        }
+      });
+      chipsEl.appendChild(hubBtn);
+      return;
+    } else if (rDoc.step === 11) {
+      askEl.textContent = "What high school, college, or trade program did you attend?";
+      inputEl.placeholder = "School or program name...";
+      chips = ['Skip school'];
+    } else if (rDoc.step === 12) {
+      askEl.textContent = "What year do (or did) you graduate?";
+      inputEl.placeholder = "e.g. Class of 2027 · 3.6 GPA";
+      chips = ['Expected Graduation 2028', 'Expected Graduation 2027', 'Graduated 2026', 'High School Diploma'];
+    } else if (rDoc.step === 12.5) {
+      askEl.textContent = "Want to list your shift availability at the bottom? (Managers love this)";
+      inputEl.placeholder = "Or type your hours...";
+      chips = ['Full-Time · Flexible Schedule', 'Weekends, Evenings & Holidays', 'Afternoons & Weekends · Reliable Ride', 'Skip'];
+    } else {
+      askEl.textContent = writerMsg || "Your resume is ready! Tap any section on the page to edit it, or add a finishing touch:";
+      inputEl.placeholder = "Type a custom skill or tweak...";
+      const phChip = document.createElement('label');
+      phChip.className = 'br-q-chip';
+      phChip.style.cursor = 'pointer';
+      phChip.textContent = rDoc.photoData ? '📷 Swap Header Photo' : '📷 + Header Photo';
+      phChip.addEventListener('click', () => document.getElementById('cf-photo-input').click());
+      chipsEl.appendChild(phChip);
+      chips = [
+        '+ Add another experience',
+        rDoc.showRefs ? '✕ Hide References line' : '+ Add "References upon request"',
+        '✉ Write Matching Cover Note',
+        'Make summary shorter'
+      ];
+    }
+
+    chips.forEach(ch => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'br-q-chip';
+      b.textContent = ch;
+      b.addEventListener('click', () => {
+        window.BackroomShared.sfxClick(780);
+        handleProResumeTurn(ch);
+      });
+      chipsEl.appendChild(b);
+    });
+  }
+
+  function handleProResumeTurn(overrideTxt) {
+    const inp = document.getElementById('cf-editor-in');
+    const txt = (overrideTxt !== undefined ? overrideTxt : inp.value).trim();
+    if (!txt) return;
+    inp.value = '';
+    rDoc.customDump = '';
+    window.BackroomShared.sfxTypekey();
+
+    // Handle Red-Flag / Slang Coach choice
+    if (rDoc.pendingFlag) {
+      const pf = rDoc.pendingFlag;
+      rDoc.pendingFlag = null;
+      if (txt === '__FLAG_SKIP__') {
+        writerMsg = 'Skipped — pick or type a clean entry below:';
+        saveRes(); renderProResume(); return;
+      }
+      const chosenVal = txt === '__FLAG_PRO__'
+        ? (pf.step === 5 ? pf.suggestTitle : pf.suggestDuty)
+        : pf.raw;
+      applyStepValue(pf.step, chosenVal, true);
+      saveRes(); renderProResume(); return;
+    }
+
+    // Handle Selected Section Edits
+    if (rDoc.selectedSec) {
+      const sec = rDoc.selectedSec;
+      if (txt === 'Done') { rDoc.selectedSec = ''; writerMsg = ''; saveRes(); renderProResume(); return; }
+      if (sec.indexOf('job_') === 0) {
+        const jIdx = parseInt(sec.slice(4), 10);
+        if (txt === 'Delete this experience') {
+          rDoc.jobs.splice(jIdx, 1);
+          rDoc.selectedSec = '';
+          writerMsg = 'Removed that experience entry.';
+        } else if (txt === 'Make bullets shorter' && rDoc.jobs[jIdx]) {
+          rDoc.jobs[jIdx].bullets = rDoc.jobs[jIdx].bullets.slice(0, 2);
+          writerMsg = 'Trimmed to 2 tight bullets.';
+        } else if (txt === '+ Add another experience') {
+          rDoc.selectedSec = ''; rDoc.draftJob = { title: '', org: '', dates: '' }; rDoc.step = 5;
+        } else if (rDoc.jobs[jIdx]) {
+          rDoc.jobs[jIdx].bullets.push(polishSingleClause(txt) + '.');
+          writerMsg = 'Added bullet to ' + rDoc.jobs[jIdx].title + '.';
+        }
+        saveRes(); renderProResume(); return;
+      }
+
+      if (txt === 'Redo contact info') { rDoc.selectedSec = ''; rDoc.step = 0; saveRes(); renderProResume(); return; }
+      if (txt === 'Switch photo shape / banner') { document.getElementById('cf-photo-mode-btn').click(); return; }
+      if (txt === 'Hide photo') { rDoc.photoMode = 'off'; rDoc.selectedSec = ''; saveRes(); renderProResume(); return; }
+      if (txt === '+ Add website / portfolio link') { rDoc.selectedSec = ''; rDoc.step = 3.5; saveRes(); renderProResume(); return; }
+      if (txt === 'Remove section') {
+        if (sec === 'summary') rDoc.summary = '';
+        else if (sec === 'jobs') rDoc.jobs = [];
+        else if (sec === 'skills') rDoc.skills = [];
+        else if (sec === 'certs') rDoc.certs = [];
+        else if (sec === 'education') rDoc.education = { school: '', detail: '' };
+        else if (sec === 'availability') rDoc.availability = '';
+        else if (sec === 'refs') rDoc.showRefs = false;
+        rDoc.selectedSec = ''; writerMsg = 'Removed section.';
+      } else if (/shorter/i.test(txt)) {
+        if (sec === 'summary' && rDoc.summary) rDoc.summary = rDoc.summary.split('. ')[0] + '.';
+        writerMsg = 'Trimmed tighter.';
+      } else {
+        if (sec === 'contact') {
+          if (/\.[a-z]{2,}/i.test(txt) && !/@/.test(txt)) rDoc.link = txt.replace(/^https?:\/\//i, '');
+          else rDoc.name = smartTitleWords(txt);
+        } else if (sec === 'summary') craftRoleSummary(txt);
+        else if (sec === 'skills') { if (!rDoc.skills.includes(txt)) rDoc.skills.push(txt); }
+        else if (sec === 'certs') { rDoc.certs = rDoc.certs || []; if (!rDoc.certs.includes(txt)) rDoc.certs.push(txt); }
+        else if (sec === 'education') rDoc.education.school = smartTitleWords(txt);
+        else if (sec === 'availability') rDoc.availability = txt;
+        writerMsg = 'Updated!';
+      }
+      saveRes(); renderProResume(); return;
+    }
+
+    // Intercept obvious joke/party inputs on Experience Title (step 5) or Duties (step 8)
+    if (rDoc.step === 5 || rDoc.step === 8) {
+      const flag = detectSelfSabotageOrSlang(txt);
+      if (flag) {
+        rDoc.pendingFlag = Object.assign({ step: rDoc.step, raw: txt }, flag);
+        renderProResume();
+        return;
+      }
+    }
+
+    applyStepValue(rDoc.step, txt, false);
+    saveRes();
+    renderProResume();
+  }
+
+  function applyStepValue(step, txt, allowRaw) {
+    const isSkip = /^(skip|skip school|skip — clean text only)$/i.test(txt);
+    if (step === 0) {
+      const cleanedName = txt.replace(/^(my name is|i'm|im)\s+/i, '').trim();
+      rDoc.name = cleanedName === cleanedName.toLowerCase() ? smartTitleWords(cleanedName) : cleanedName;
+      rDoc.step = 1.5; // Ask optional Header Photo right after name!
+    } else if (step === 1.5) {
+      rDoc.step = 1;
+    } else if (step === 1) {
+      rDoc.city = isSkip ? '' : formatCityState(txt);
+      rDoc.step = 2;
+    } else if (step === 2) {
+      rDoc.phone = isSkip ? '' : formatPhone(txt);
+      rDoc.step = 3;
+    } else if (step === 3) {
+      rDoc.email = isSkip ? '' : formatEmail(txt);
+      rDoc.step = 3.5;
+    } else if (step === 3.5) {
+      rDoc.link = isSkip ? '' : txt.replace(/^https?:\/\//i, '').trim();
+      rDoc.step = 4;
+    } else if (step === 4) {
+      if (txt === '🧭 Not sure? Help me pick') { rDoc.step = 4.1; return; }
+      if (txt === '← Pick a different vibe') { rDoc._finderVibe = ''; rDoc.step = 4.1; return; }
+      rDoc._finderVibe = '';
+      craftRoleSummary(txt);
+      rDoc.step = 5;
+    } else if (step === 5) {
+      rDoc.draftJob = { title: allowRaw ? txt : upgradeJobTitle(txt), org: '', dates: '' };
+      rDoc.step = 6;
+    } else if (step === 6) {
+      rDoc.draftJob.org = isSkip ? '' : (txt === txt.toLowerCase() ? smartTitleWords(txt) : fixCommonTypos(txt));
+      rDoc.step = 7;
+    } else if (step === 7) {
+      rDoc.draftJob.dates = isSkip ? '' : txt;
+      rDoc.step = 8;
+    } else if (step === 8) {
+      rDoc.jobs.push({
+        title: rDoc.draftJob.title,
+        org: rDoc.draftJob.org,
+        dates: rDoc.draftJob.dates,
+        bullets: craftBulletsFromDuty(rDoc.draftJob.title, txt)
+      });
+      rDoc.draftJob = { title: '', org: '', dates: '' };
+      window.BackroomShared.sfxBell();
+      rDoc.step = 9;
+    } else if (step === 9) {
+      if (/^yes/i.test(txt)) { rDoc.draftJob = { title: '', org: '', dates: '' }; rDoc.step = 5; }
+      else rDoc.step = 10;
+    } else if (step === 10) {
+      const sk = smartTitleWords(txt);
+      if (!rDoc.skills.includes(sk)) rDoc.skills.push(sk);
+    } else if (step === 10.5) {
+      rDoc.certs = rDoc.certs || [];
+      const ct = smartTitleWords(txt);
+      if (!rDoc.certs.includes(ct)) rDoc.certs.push(ct);
+    } else if (step === 11) {
+      if (isSkip) { rDoc.education = { school: '', detail: '' }; rDoc.step = 12.5; }
+      else {
+        rDoc.education.school = txt === txt.toLowerCase() ? smartTitleWords(txt) : fixCommonTypos(txt);
+        rDoc.step = 12;
+      }
+    } else if (step === 12) {
+      rDoc.education.detail = isSkip ? '' : txt;
+      rDoc.step = 12.5;
+    } else if (step === 12.5) {
+      rDoc.availability = isSkip ? '' : txt;
+      rDoc.step = 13;
+      window.BackroomShared.sfxBell();
+      writerMsg = 'Done! Tap PDF / Print or Word .doc below, or tap any part of the page to tweak it.';
+    } else {
+      if (txt === '+ Add another experience') {
+        rDoc.draftJob = { title: '', org: '', dates: '' }; rDoc.step = 5;
+      } else if (txt.indexOf('References') !== -1) {
+        rDoc.showRefs = !rDoc.showRefs;
+        writerMsg = rDoc.showRefs ? 'Added References line.' : 'Removed References line.';
+      } else if (txt === '✉ Write Matching Cover Note') {
+        openCoverModal();
+      } else if (/shorter/i.test(txt)) {
+        if (rDoc.summary) rDoc.summary = rDoc.summary.split('. ')[0] + '.';
+        writerMsg = 'Shortened your opening summary.';
+      } else {
+        const sk = smartTitleWords(txt);
+        if (!rDoc.skills.includes(sk)) rDoc.skills.push(sk);
+        writerMsg = `Added "${sk}" to Core Skills.`;
+      }
+    }
+  }
+
+  document.getElementById('cf-editor-send').addEventListener('click', () => handleProResumeTurn());
+  const sugBox = document.getElementById('cf-role-suggest');
+  function updateRoleTypeahead() {
+    if (!sugBox) return;
+    if (rDoc.selectedSec || (rDoc.step !== 4 && rDoc.step !== 5)) {
+      sugBox.classList.remove('show');
+      sugBox.innerHTML = '';
+      return;
+    }
+    const q = document.getElementById('cf-editor-in').value.trim();
+    const hits = searchRoleSuggestions(q, 7);
+    if (!hits.length) {
+      sugBox.classList.remove('show');
+      sugBox.innerHTML = '';
+      return;
+    }
+    sugBox.innerHTML = `<span style="font-size:11px;color:#38bdf8;font-weight:750;align-self:center;">Matches (${ALL_ROLES_INDEX.length.toLocaleString()}+ roles):</span>`;
+    hits.forEach(title => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cf-sug-pill';
+      b.textContent = title;
+      b.addEventListener('click', () => {
+        sugBox.classList.remove('show');
+        handleProResumeTurn(title);
+      });
+      sugBox.appendChild(b);
+    });
+    sugBox.classList.add('show');
+  }
+  document.getElementById('cf-editor-in').addEventListener('input', updateRoleTypeahead);
+  document.getElementById('cf-editor-in').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (sugBox) sugBox.classList.remove('show');
+      handleProResumeTurn();
+    }
+  });
+
+  function openCoverModal() {
+    const modal = document.getElementById('cf-cover-modal');
+    document.getElementById('cf-cover-text').value = buildCoverNoteText();
+    modal.classList.add('open');
+    modal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  document.getElementById('cf-cover-btn').addEventListener('click', openCoverModal);
+  document.getElementById('cf-cover-close').addEventListener('click', () => {
+    document.getElementById('cf-cover-modal').classList.remove('open');
+  });
+  document.getElementById('cf-cover-copy').addEventListener('click', () => {
+    window.BackroomShared.copyText(document.getElementById('cf-cover-text').value);
+    window.BackroomShared.sfxBell();
+    window.BackroomShared.toast('Copied application cover note!');
+  });
+
+  document.getElementById('cf-dump-toggle').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(820);
+    const dumpArea = document.getElementById('cf-dump-area');
+    if (!rDoc.dumpMode) {
+      if (!rDoc.name && !rDoc.customDump) {
+        rDoc.name = 'YOUR NAME';
+        rDoc.city = 'City, ST';
+        craftRoleSummary('Team Associate');
+        rDoc.step = 13;
+      }
+      rDoc.dumpMode = true;
+    } else {
+      rDoc.customDump = dumpArea.value.trim();
+      rDoc.dumpMode = false;
+    }
+    saveRes();
+    renderProResume();
+  });
+  document.getElementById('cf-dump-area').addEventListener('input', (e) => { rDoc.customDump = e.target.value; saveRes(); });
+
+  document.getElementById('cf-reset-resume').addEventListener('click', () => {
+    rDoc = JSON.parse(JSON.stringify(DEF_RES));
+    writerMsg = '';
+    document.getElementById('cf-cover-modal').classList.remove('open');
+    saveRes();
+    renderProResume();
+  });
+
+  document.getElementById('cf-pdf-resume').addEventListener('click', () => {
+    const htmlBody = buildPrintableResumeHTML();
+    const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(rDoc.name || 'Resume')}</title><style>@page{size:letter;margin:0.55in;}body{margin:0;padding:18px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style></head><body>${htmlBody}<script>window.onload=function(){setTimeout(function(){window.print();},260);};<\/script></body></html>`;
+    const win = window.open('', '_blank');
+    if (win && win.document) {
+      win.document.open(); win.document.write(docHtml); win.document.close();
+    } else {
+      window.print();
+    }
+    window.BackroomShared.sfxBell();
+  });
+
+  document.getElementById('cf-doc-resume').addEventListener('click', () => {
+    const wordDoc = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Resume</title></head><body>${buildPrintableResumeHTML()}</body></html>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff', wordDoc], { type: 'application/msword' }));
+    a.download = ((rDoc.name || 'Resume').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-resume.doc');
+    a.click();
+    window.BackroomShared.sfxBell();
+    window.BackroomShared.toast('Downloaded editable Word .doc resume');
+  });
+
+  window.addEventListener('storage', (ev) => {
+    if (!ev || !ev.key || ev.key === 'br_pro_resume_v4') {
+      rDoc = Object.assign(JSON.parse(JSON.stringify(DEF_RES)), window.BackroomShared.readJSON('br_pro_resume_v4', {}));
+      renderProResume();
+    }
+  });
+  renderProResume();
+})();
+
+</script>
+</body>
+</html>

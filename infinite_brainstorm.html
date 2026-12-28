@@ -1,0 +1,3307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+
+
+
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --ink: #141824;
+      --ink-soft: #5b6275;
+      --ink-faint: #9aa1b2;
+      --line: #d7dce5;
+      --bubble-border: #1e2330;
+      --panel-bg: rgba(255, 255, 255, 0.92);
+      --panel-border: rgba(20, 24, 36, 0.11);
+      --panel-shadow: 0 8px 28px rgba(15, 20, 35, 0.07), 0 1px 3px rgba(15, 20, 35, 0.05);
+      --accent-bg: #141824;
+      --accent-fg: #ffffff;
+      --pill-hover: rgba(20, 24, 36, 0.055);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #stage.mode-notes {
+      cursor: grab;
+    }
+    #stage.mode-notes.is-panning {
+      cursor: grabbing;
+    }
+    #stage.mode-doodles.tool-pen {
+      cursor: crosshair;
+    }
+    #stage.mode-doodles.tool-eraser {
+      cursor: cell;
+    }
+    #stage.mode-doodles.tool-pan {
+      cursor: grab;
+    }
+    #stage.mode-doodles.is-panning {
+      cursor: grabbing;
+    }
+    #stage.is-branching,
+    #stage.is-branching * {
+      cursor: none !important;
+    }
+
+    #sceneCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    #bubblesLayer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    #overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 900;
+    }
+
+    /* Brainstorm Bubble Interactive Overlay (circle fill & stroke drawn crisply on canvas at all scales) */
+    .bubble-node {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 30px 22px 46px 22px;
+      transform-origin: 50% 50%;
+      will-change: transform;
+      pointer-events: auto;
+      cursor: text;
+    }
+
+    .bubble-node.compact-scale .bubble-plus,
+    .bubble-node.compact-scale .bubble-delete {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #stage.is-branching .bubble-node {
+      pointer-events: none !important;
+    }
+
+    .bubble-input {
+      width: 100%;
+      max-height: 156px;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 22px;
+      font-weight: 500;
+      line-height: 1.26;
+      letter-spacing: -0.01em;
+      text-align: center;
+      overflow: hidden;
+      padding: 0;
+      margin: 0;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
+
+    .bubble-input::placeholder {
+      color: #a6adbd;
+      font-weight: 450;
+    }
+
+    .bubble-node.is-focused .bubble-input::placeholder {
+      color: transparent;
+    }
+
+    .bubble-plus {
+      position: absolute;
+      bottom: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(20, 24, 36, 0.28);
+      background: #ffffff;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+    }
+
+    .bubble-plus:hover {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+      transform: translateX(-50%) scale(1.08);
+    }
+
+    .bubble-plus svg {
+      width: 13px;
+      height: 13px;
+      pointer-events: none;
+    }
+
+    .bubble-delete {
+      position: absolute;
+      top: 28px;
+      right: 48px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(20, 24, 36, 0.22);
+      background: #ffffff;
+      color: var(--ink-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+    }
+
+    .bubble-delete:hover {
+      background: #dc2626;
+      color: #ffffff;
+      border-color: #dc2626;
+      transform: scale(1.08);
+    }
+
+    .bubble-delete svg {
+      width: 12px;
+      height: 12px;
+      pointer-events: none;
+    }
+
+    /* Floating Minimal UI Chrome */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .glass-pill {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--panel-shadow);
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      gap: 3px;
+    }
+
+    .brand-pill {
+      padding: 7px 14px;
+      gap: 8px;
+    }
+
+    .brand-icon {
+      width: 20px;
+      height: 20px;
+      max-width: 100%;
+      height: auto;
+      border-radius: 5px;
+      object-fit: contain;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 550;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      background: var(--pill-hover);
+      color: var(--ink);
+    }
+
+    .seg-btn.active {
+      background: var(--accent-bg);
+      color: var(--accent-fg);
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      height: 30px;
+      min-width: 30px;
+      padding: 0 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: var(--pill-hover);
+      color: var(--ink);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.34;
+      cursor: default;
+    }
+
+    .icon-btn.active {
+      background: var(--accent-bg);
+      color: var(--accent-fg);
+    }
+
+    .icon-btn.danger-confirm {
+      background: #dc2626;
+      color: #ffffff;
+    }
+
+    .divider {
+      width: 1px;
+      height: 16px;
+      background: var(--line);
+      margin: 0 3px;
+      flex-shrink: 0;
+    }
+
+    .tool-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-faint);
+      padding: 0 5px 0 7px;
+      white-space: nowrap;
+    }
+
+    .pen-bar-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+    }
+
+    .mini-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 78px;
+      height: 4px;
+      border-radius: 999px;
+      background: #dfe4ee;
+      outline: none;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .mini-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.26);
+      cursor: grab;
+    }
+
+    .mini-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.26);
+      cursor: grab;
+    }
+
+    .pen-preview-wrap {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    #penSizePreview {
+      border-radius: 50%;
+      background: var(--ink);
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+    }
+
+    .slider-val {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: var(--ink-soft);
+      min-width: 30px;
+      text-align: right;
+    }
+
+    /* Record / Play / Stop Transport in Doodles */
+    .doodle-transport {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #dc2626;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    #recBtn.is-recording {
+      background: rgba(220, 38, 38, 0.12);
+      color: #dc2626;
+    }
+
+    #recBtn.is-recording .rec-dot {
+      animation: recPulse 1s ease-in-out infinite;
+    }
+
+    @keyframes recPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.75); opacity: 0.45; }
+    }
+
+    #recTimer {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    /* Delete Confirmation Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(15, 20, 35, 0.28);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      background: #ffffff;
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 18px 48px rgba(15, 20, 35, 0.16);
+      border-radius: 20px;
+      padding: 20px 22px;
+      max-width: 320px;
+      width: 100%;
+      text-align: center;
+    }
+
+    .modal-title {
+      margin: 0 0 6px 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .modal-desc {
+      margin: 0 0 18px 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink-soft);
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .modal-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 550;
+      padding: 8px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .modal-btn:hover {
+      background: #f4f6fa;
+    }
+
+    .modal-btn.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #ffffff;
+    }
+
+    .modal-btn.danger:hover {
+      background: #b91c1c;
+      border-color: #b91c1c;
+    }
+
+    /* Subtle Status Hint */
+    #statusHint {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 995;
+      background: rgba(20, 24, 36, 0.86);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      white-space: nowrap;
+    }
+
+    #statusHint.visible {
+      opacity: 1;
+    }
+
+    /* Bottom Zoom & Play Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      max-width: calc(100vw - 24px);
+      padding: 5px 10px;
+      gap: 6px;
+    }
+
+    .zoom-track-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: clamp(120px, 24vw, 240px);
+      height: 28px;
+    }
+
+    #zoomSlider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: #e3e7ef;
+      outline: none;
+      margin: 0;
+      cursor: pointer;
+      position: relative;
+      z-index: 2;
+    }
+
+    #zoomSlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    #zoomSlider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.16);
+    }
+
+    #zoomSlider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+      cursor: grab;
+    }
+
+    #waypointTicks {
+      position: absolute;
+      left: 7px;
+      right: 7px;
+      bottom: 3px;
+      height: 4px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .wp-tick {
+      position: absolute;
+      top: 0;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: rgba(20, 24, 36, 0.36);
+      transform: translateX(-50%);
+    }
+
+    .zoom-readout {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: var(--ink-soft);
+      min-width: 48px;
+      text-align: right;
+      padding-right: 4px;
+      white-space: nowrap;
+    }
+
+    .speed-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .speed-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      height: 25px;
+      padding: 0 7px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .speed-btn:hover {
+      background: var(--pill-hover);
+      color: var(--ink);
+    }
+
+    .speed-btn.active {
+      background: rgba(20, 24, 36, 0.11);
+      color: var(--ink);
+    }
+
+    .top-right-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    body.pseudo-fullscreen .brand-pill,
+    body.pseudo-fullscreen #modeTabsPill,
+    body.pseudo-fullscreen #notesToolbar,
+    body.pseudo-fullscreen #doodlesToolbar,
+    body.pseudo-fullscreen .bottom-bar {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(-8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    body.pseudo-fullscreen .bottom-bar {
+      transform: translateX(-50%) translateY(10px);
+    }
+
+    body.pseudo-fullscreen #fullscreenPill {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 1050;
+      opacity: 0.72;
+    }
+
+    body.pseudo-fullscreen #fullscreenPill:hover {
+      opacity: 1;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 680px) {
+      .top-bar {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        justify-content: center;
+        gap: 6px;
+      }
+      .brand-pill {
+        padding: 5px 11px;
+      }
+      .tool-label {
+        display: none;
+      }
+      .mini-slider {
+        width: 58px;
+      }
+      .bottom-bar {
+        bottom: 10px;
+        padding: 4px 7px;
+        gap: 3px;
+      }
+      .bottom-bar .icon-btn {
+        min-width: 27px;
+        height: 28px;
+        padding: 0 6px;
+      }
+      .zoom-track-wrap {
+        width: clamp(78px, 23vw, 150px);
+      }
+      .speed-btn {
+        padding: 0 4.5px;
+        font-size: 10px;
+        height: 23px;
+      }
+      .zoom-readout {
+        min-width: 38px;
+        font-size: 10.5px;
+      }
+    }
+  
+    .mode-switch, #modeNotesBtn, #modeDoodlesBtn { display: none !important; }
+  </style>
+
+<style id="br-embed-bridge-css">
+  html.in-br-frame .topbar,
+  html.in-br-frame header.top,
+  html.in-br-frame header.h-12,
+  html.in-br-frame header.top-bar,
+  html.in-br-frame #hudBar,
+  html.in-br-frame #topBar,
+  html.in-br-frame .hud-top,
+  html.in-br-frame .top-bar {
+    padding-left: 52px !important;
+  }
+</style>
+</head>
+<body>
+  <div id="stage" class="mode-notes">
+    <canvas id="sceneCanvas"></canvas>
+    <div id="bubblesLayer"></div>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+
+  <!-- Top Minimal Bar -->
+  <header class="top-bar">
+    <div class="glass-pill brand-pill">
+      <img class="brand-icon" src="data:image/png;base64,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" width="20" height="20" alt="Infinite Brainstorm icon" />
+      <span class="brand-title">brainstorm whiteboard</span>
+    </div>
+
+    <!-- Notes / Doodles Mode Toggle -->
+    <div id="modeTabsPill" class="glass-pill" role="tablist" aria-label="Workspace mode">
+      <button id="modeNotesBtn" class="seg-btn active" type="button" role="tab" aria-selected="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        Notes
+      </button>
+      <button id="modeDoodlesBtn" class="seg-btn" type="button" role="tab" aria-selected="false">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.5 7.5"/></svg>
+        Doodles
+      </button>
+    </div>
+
+    <div class="top-right-group">
+      <!-- Contextual Controls: Notes -->
+      <div id="notesToolbar" class="glass-pill">
+        <button id="notesUndoBtn" class="icon-btn" type="button" title="Undo bubble (Ctrl+Z)" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button id="notesClearBtn" class="icon-btn" type="button" title="Reset brainstorm">Reset</button>
+      </div>
+
+      <!-- Contextual Controls: Doodles (Ballpoint Pen: Finer/Broader Bar & Opacity Bar) -->
+      <div id="doodlesToolbar" class="glass-pill hidden">
+        <button id="toolPenBtn" class="icon-btn active" type="button" title="Ballpoint Pen">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+        </button>
+        <button id="toolEraserBtn" class="icon-btn" type="button" title="Stroke Eraser">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+        </button>
+        <button id="toolPanBtn" class="icon-btn" type="button" title="Pan Hand (or hold Space)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        </button>
+
+        <span class="divider"></span>
+        <div class="pen-bar-group" title="Pen thickness (finer to broader)">
+          <span class="tool-label" style="padding:0;">Width</span>
+          <input id="penSizeSlider" class="mini-slider" type="range" min="0.5" max="14" step="0.1" value="2.3" aria-label="Pen thickness" />
+          <span class="pen-preview-wrap"><span id="penSizePreview"></span></span>
+        </div>
+
+        <span class="divider"></span>
+        <div class="pen-bar-group" title="Pen ink opacity">
+          <span class="tool-label" style="padding:0;">Opacity</span>
+          <input id="penOpacitySlider" class="mini-slider" type="range" min="0.05" max="1" step="0.01" value="0.95" aria-label="Pen opacity" />
+          <span id="penOpacityVal" class="slider-val">95%</span>
+        </div>
+
+        <span class="divider"></span>
+        <button id="doodlesUndoBtn" class="icon-btn" type="button" title="Undo stroke (Ctrl+Z)" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button id="doodlesClearBtn" class="icon-btn" type="button" title="Clear doodles">Clear</button>
+      </div>
+
+      <!-- Full Screen Button -->
+      <div id="fullscreenPill" class="glass-pill">
+        <button id="fullscreenBtn" class="icon-btn" type="button" title="Full screen (F)" aria-label="Toggle full screen">
+          <svg id="fsExpandIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <svg id="fsShrinkIcon" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="statusHint" aria-live="polite"></div>
+
+  <!-- Confirmation Dialog when deleting a bubble that has text in it -->
+  <div id="deleteConfirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-card">
+      <h2 id="deleteModalTitle" class="modal-title">Are you sure?</h2>
+      <p class="modal-desc">This bubble has text in it. Delete it anyway?</p>
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn" class="modal-btn" type="button">Cancel</button>
+        <button id="confirmDeleteBtn" class="modal-btn danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Zoom Bar (& Record / Play / Stop in Doodles Mode only) -->
+  <footer class="glass-pill bottom-bar" aria-label="Infinite zoom controls">
+    <button id="homeZoomBtn" class="icon-btn" type="button" title="Return to top (1×)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    </button>
+
+    <div id="doodleTransportGroup" class="doodle-transport hidden" role="group" aria-label="Doodle record, play and stop">
+      <button id="recBtn" class="icon-btn" type="button" title="Record doodle & zoom journey">
+        <span class="rec-dot"></span>
+        <span id="recTimer" class="hidden">0:00</span>
+      </button>
+      <button id="playBtn" class="icon-btn" type="button" title="Play doodle zoom">
+        <svg id="playBtnIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 19 12 5 20 5 4"/></svg>
+      </button>
+      <button id="stopBtn" class="icon-btn" type="button" title="Stop recording or playback" disabled>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+    </div>
+
+    <div class="zoom-track-wrap">
+      <input id="zoomSlider" type="range" min="-1" max="16" step="0.005" value="0" aria-label="Zoom depth" />
+      <div id="waypointTicks"></div>
+    </div>
+
+    <div id="doodleSpeedGroup" class="speed-group hidden" role="group" aria-label="Doodle playback speed">
+      <button class="speed-btn" data-speed="0.5" type="button" title="0.5× playback speed">0.5×</button>
+      <button class="speed-btn active" data-speed="1" type="button" title="1× playback speed">1×</button>
+      <button class="speed-btn" data-speed="2" type="button" title="2× playback speed">2×</button>
+      <button class="speed-btn" data-speed="4" type="button" title="4× playback speed">4×</button>
+    </div>
+
+    <span id="zoomReadout" class="zoom-readout">1.0×</span>
+  </footer>
+
+  <script>
+document.title = 'backRoom · Brainstorm Whiteboard';
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1024-bit BigInt Fixed-Point Infinite Coordinate Engine (up to 2^960 zoom)
+      // =========================================================================
+      const FP_BITS = 1024;
+      const SUB_BITS = 22;
+      const SUB_SCALE = 4194304; // 2^22
+      const MAX_SAFE_BIG = 9000000000000000n;
+      const MIN_Z = -12.0;
+      const MAX_Z = 950.0;
+
+      // Bubble hierarchy constants: each child is 64% the size of its parent,
+      // calibrated so two layers are simultaneously visible AND clearly readable.
+      const BASE_BUBBLE_RADIUS = 120;
+      const CHILD_SCALE_RATIO = 0.64;
+      const LOG2_LAYER_STEP = -Math.log2(CHILD_SCALE_RATIO); // ~0.643856
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function worldToScreen(wx, wy, cam, halfW, halfH) {
+        const intZ = Math.floor(cam.z);
+        const fracScale = Math.pow(2, cam.z - intZ);
+        const rshift = BigInt(FP_BITS - intZ - SUB_BITS);
+        let dxBig = (wx - cam.x) >> rshift;
+        let dyBig = (wy - cam.y) >> rshift;
+        if (dxBig > MAX_SAFE_BIG) dxBig = MAX_SAFE_BIG;
+        else if (dxBig < -MAX_SAFE_BIG) dxBig = -MAX_SAFE_BIG;
+        if (dyBig > MAX_SAFE_BIG) dyBig = MAX_SAFE_BIG;
+        else if (dyBig < -MAX_SAFE_BIG) dyBig = -MAX_SAFE_BIG;
+        const factor = fracScale / SUB_SCALE;
+        return {
+          x: halfW + Number(dxBig) * factor,
+          y: halfH + Number(dyBig) * factor
+        };
+      }
+
+      function screenToWorld(sx, sy, cam, halfW, halfH) {
+        const intZ = Math.floor(cam.z);
+        const fracScale = Math.pow(2, cam.z - intZ);
+        const rshift = BigInt(FP_BITS - intZ - SUB_BITS);
+        const dxSub = Math.round(((sx - halfW) / fracScale) * SUB_SCALE);
+        const dySub = Math.round(((sy - halfH) / fracScale) * SUB_SCALE);
+        return {
+          x: cam.x + (BigInt(dxSub) << rshift),
+          y: cam.y + (BigInt(dySub) << rshift)
+        };
+      }
+
+      function screenDeltaToWorld(dxPx, dyPx, z) {
+        const intZ = Math.floor(z);
+        const fracScale = Math.pow(2, z - intZ);
+        const rshift = BigInt(FP_BITS - intZ - SUB_BITS);
+        const dxSub = Math.round((dxPx / fracScale) * SUB_SCALE);
+        const dySub = Math.round((dyPx / fracScale) * SUB_SCALE);
+        return {
+          x: BigInt(dxSub) << rshift,
+          y: BigInt(dySub) << rshift
+        };
+      }
+
+      // Constant-apparent-screen-velocity exponential zoom interpolation
+      function interpHyperbolic(p1, z1, p2, z2, z) {
+        const span = z2 - z1;
+        if (span <= 1e-6) return { x: p2.x, y: p2.y };
+        const clampedZ = clamp(z, z1, z2);
+        const dzStart = clampedZ - z1;
+        const dzEnd = z2 - clampedZ;
+        if (dzEnd <= 1e-9) return { x: p2.x, y: p2.y };
+        if (dzStart <= 1e-9) return { x: p1.x, y: p1.y };
+
+        const intShift = Math.floor(dzStart);
+        const rem = dzStart - intShift;
+        const numer = -Math.expm1(-Math.LN2 * dzEnd);
+        const denom = -Math.expm1(-Math.LN2 * span);
+        const ratio = (numer / denom) * Math.pow(2, -rem);
+
+        const PREC = 24;
+        const mul = BigInt(Math.round(ratio * 16777216));
+        const shift = BigInt(intShift + PREC);
+        return {
+          x: p2.x - (((p2.x - p1.x) * mul) >> shift),
+          y: p2.y - (((p2.y - p1.y) * mul) >> shift)
+        };
+      }
+
+      // =========================================================================
+      // Application State
+      // =========================================================================
+      const stage = document.getElementById('stage');
+      const sceneCanvas = document.getElementById('sceneCanvas');
+      const sceneCtx = sceneCanvas.getContext('2d');
+      const overlayCanvas = document.getElementById('overlayCanvas');
+      const overlayCtx = overlayCanvas.getContext('2d');
+      const bubblesLayer = document.getElementById('bubblesLayer');
+      const statusHint = document.getElementById('statusHint');
+
+      const zoomSlider = document.getElementById('zoomSlider');
+      const zoomReadout = document.getElementById('zoomReadout');
+      const waypointTicks = document.getElementById('waypointTicks');
+      const doodleTransportGroup = document.getElementById('doodleTransportGroup');
+      const doodleSpeedGroup = document.getElementById('doodleSpeedGroup');
+      const recBtn = document.getElementById('recBtn');
+      const recTimer = document.getElementById('recTimer');
+      const playBtn = document.getElementById('playBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const deleteConfirmModal = document.getElementById('deleteConfirmModal');
+      const penSizeSlider = document.getElementById('penSizeSlider');
+      const penSizePreview = document.getElementById('penSizePreview');
+      const penOpacitySlider = document.getElementById('penOpacitySlider');
+      const penOpacityVal = document.getElementById('penOpacityVal');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const fsExpandIcon = document.getElementById('fsExpandIcon');
+      const fsShrinkIcon = document.getElementById('fsShrinkIcon');
+
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const state = {
+        mode: 'notes', // 'notes' | 'doodles'
+
+        // Independent cameras & depth waypoints per mode so switching modes is clean
+        workspaces: {
+          notes: {
+            cam: { x: 0n, y: 0n, z: 0 },
+            waypoints: [{ z: 0, x: 0n, y: 0n }],
+            sliderMax: 16
+          },
+          doodles: {
+            cam: { x: 0n, y: 0n, z: 0 },
+            waypoints: [{ z: 0, x: 0n, y: 0n }],
+            sliderMax: 16
+          }
+        },
+
+        // Notes (Brainstorm Bubbles)
+        bubbles: [],
+        nextBubbleId: 1,
+        focusedBubbleId: null,
+        pendingDeleteBubbleId: null,
+        notesUndoStack: [],
+        branching: null, // { parentId, phase: 'inside'|'extending', exitAngle, pointerX, pointerY, prevX, prevY, dragStarted }
+
+        // Doodles (Infinite Draw Ballpoint Pen)
+        doodleTool: 'pen', // 'pen' | 'eraser' | 'pan'
+        penThickness: 2.3,
+        penOpacity: 0.95,
+        strokes: [],
+        activeStroke: null,
+        doodlesUndoStack: [],
+
+        // Doodle Recording & Playback + Zoom Bar Flight
+        doodleTransport: 'idle', // 'idle' | 'recording' | 'playing-rec' | 'playing-auto'
+        recStartTime: 0,
+        activeRec: null, // { allStrokes, frames }
+        savedRec: null,  // { durationMs, allStrokes, frames }
+        recPlayElapsedMs: 0,
+        autoPlayMaxZ: null,
+        playSpeed: 1.0, // multiplier (0.5, 1, 2, 4)
+        flightPath: null,
+        isScrubbingSlider: false,
+        cameraGlide: null,
+
+        // Pointer / Touch Gesture Tracking
+        pointers: new Map(),
+        panDrag: null,
+        pinchPrev: null,
+        spacePressed: false,
+
+        // Fullscreen fallback flag (for iOS Safari / embedded contexts)
+        pseudoFullscreen: false,
+
+        // Inline confirm timers
+        confirmNotesClearUntil: 0,
+        confirmDoodlesClearUntil: 0
+      };
+
+      const bubbleDomMap = new Map();
+      let hintTimer = null;
+
+      function currentWS() {
+        return state.workspaces[state.mode];
+      }
+
+      function showHint(msg, durationMs) {
+        statusHint.textContent = msg;
+        statusHint.classList.add('visible');
+        if (hintTimer) clearTimeout(hintTimer);
+        if (durationMs > 0) {
+          hintTimer = setTimeout(() => {
+            statusHint.classList.remove('visible');
+          }, durationMs);
+        }
+      }
+
+      function hideHint() {
+        if (hintTimer) clearTimeout(hintTimer);
+        statusHint.classList.remove('visible');
+      }
+
+      // =========================================================================
+      // Depth Waypoints & Smooth Auto-Zoom Flight Path
+      // =========================================================================
+      function recordWaypoint(ws, z, x, y) {
+        // Merge with existing waypoint within 0.9 octaves so each depth layer has a clean anchor
+        let merged = false;
+        for (let i = 0; i < ws.waypoints.length; i++) {
+          if (Math.abs(ws.waypoints[i].z - z) < 0.9) {
+            ws.waypoints[i] = { z, x, y };
+            merged = true;
+            break;
+          }
+        }
+        if (!merged) {
+          ws.waypoints.push({ z, x, y });
+        }
+        ws.waypoints.sort((a, b) => a.z - b.z);
+        if (z + 6 > ws.sliderMax) {
+          ws.sliderMax = Math.ceil(z + 8);
+        }
+        renderWaypointTicks();
+      }
+
+      function maxContentDepth(ws) {
+        let m = 0;
+        for (let i = 0; i < ws.waypoints.length; i++) {
+          if (ws.waypoints[i].z > m) m = ws.waypoints[i].z;
+        }
+        return m;
+      }
+
+      function buildFlightPath(ws) {
+        const cur = { z: ws.cam.z, x: ws.cam.x, y: ws.cam.y };
+        const pts = [cur];
+        for (let i = 0; i < ws.waypoints.length; i++) {
+          const wp = ws.waypoints[i];
+          if (Math.abs(wp.z - cur.z) >= 0.85) {
+            pts.push({ z: wp.z, x: wp.x, y: wp.y });
+          }
+        }
+        pts.sort((a, b) => a.z - b.z);
+        return pts;
+      }
+
+      function sampleFlightPath(path, targetZ) {
+        if (!path || path.length === 0) {
+          const ws = currentWS();
+          return { x: ws.cam.x, y: ws.cam.y };
+        }
+        if (targetZ <= path[0].z) {
+          return { x: path[0].x, y: path[0].y };
+        }
+        const last = path[path.length - 1];
+        if (targetZ >= last.z) {
+          return { x: last.x, y: last.y };
+        }
+        for (let i = 0; i < path.length - 1; i++) {
+          const a = path[i];
+          const b = path[i + 1];
+          if (targetZ >= a.z && targetZ <= b.z) {
+            return interpHyperbolic(a, a.z, b, b.z, targetZ);
+          }
+        }
+        return { x: last.x, y: last.y };
+      }
+
+      function formatRecClock(ms) {
+        const totalSec = Math.max(0, Math.floor(ms / 1000));
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return m + ':' + (s < 10 ? '0' + s : s);
+      }
+
+      function updateTransportUI() {
+        const mode = state.doodleTransport;
+        const isRec = mode === 'recording';
+        const isPlay = mode === 'playing-rec' || mode === 'playing-auto';
+
+        recBtn.classList.toggle('is-recording', isRec);
+        recTimer.classList.toggle('hidden', !isRec);
+        playBtn.classList.toggle('active', isPlay);
+        stopBtn.disabled = mode === 'idle';
+      }
+
+      function stopPlayback() {
+        state.cameraGlide = null;
+        if (state.doodleTransport === 'playing-rec' || state.doodleTransport === 'playing-auto') {
+          state.doodleTransport = 'idle';
+          state.flightPath = null;
+          state.autoPlayMaxZ = null;
+          updateTransportUI();
+        }
+      }
+
+      function startDoodleRecording() {
+        if (state.mode !== 'doodles') return;
+        if (state.doodleTransport === 'recording') return;
+        stopPlayback();
+        if (state.activeStroke) endStroke();
+
+        const ws = state.workspaces.doodles;
+        const now = performance.now();
+        state.recStartTime = now;
+        const baseEntries = state.strokes.map((st) => ({
+          stroke: st,
+          bornMs: -1,
+          diedMs: Infinity
+        }));
+        state.activeRec = {
+          allStrokes: baseEntries,
+          frames: [{ t: 0, x: ws.cam.x, y: ws.cam.y, z: ws.cam.z }]
+        };
+        state.doodleTransport = 'recording';
+        recTimer.textContent = '0:00';
+        updateTransportUI();
+        showHint('Recording doodle & zoom · Press Stop when done', 2200);
+      }
+
+      function finalizeDoodleRecording() {
+        if (state.doodleTransport !== 'recording' || !state.activeRec) return;
+        if (state.activeStroke) endStroke();
+        const ws = state.workspaces.doodles;
+        const elapsed = Math.max(120, performance.now() - state.recStartTime);
+        state.activeRec.frames.push({ t: elapsed, x: ws.cam.x, y: ws.cam.y, z: ws.cam.z });
+        state.savedRec = {
+          durationMs: elapsed,
+          allStrokes: state.activeRec.allStrokes,
+          frames: state.activeRec.frames
+        };
+        state.activeRec = null;
+        state.doodleTransport = 'idle';
+        updateTransportUI();
+      }
+
+      function stopDoodleTransport() {
+        if (state.doodleTransport === 'recording') {
+          finalizeDoodleRecording();
+          showHint('Recording saved · Press Play to watch', 2200);
+          return;
+        }
+        if (state.doodleTransport === 'playing-rec' || state.doodleTransport === 'playing-auto') {
+          stopPlayback();
+        }
+      }
+
+      function playDoodleTransport() {
+        if (state.mode !== 'doodles') return;
+        if (state.doodleTransport === 'recording') {
+          finalizeDoodleRecording();
+        }
+        if (state.doodleTransport === 'playing-rec' || state.doodleTransport === 'playing-auto') {
+          // Restart playback cleanly from beginning
+          stopPlayback();
+        }
+        if (state.activeStroke) endStroke();
+
+        const ws = state.workspaces.doodles;
+        if (state.savedRec && state.savedRec.frames.length > 0) {
+          state.doodleTransport = 'playing-rec';
+          state.recPlayElapsedMs = 0;
+          const f0 = state.savedRec.frames[0];
+          ws.cam.x = f0.x;
+          ws.cam.y = f0.y;
+          ws.cam.z = f0.z;
+          updateTransportUI();
+          return;
+        }
+
+        // No custom recording yet: play smooth auto-zoom tour across drawn depth layers
+        const maxD = maxContentDepth(ws);
+        if (maxD > 0.6 && ws.cam.z >= maxD - 0.25 && ws.waypoints.length > 0) {
+          ws.cam.x = ws.waypoints[0].x;
+          ws.cam.y = ws.waypoints[0].y;
+          ws.cam.z = ws.waypoints[0].z;
+        }
+        state.flightPath = buildFlightPath(ws);
+        state.autoPlayMaxZ = maxD > ws.cam.z + 0.3 ? maxD : null;
+        state.doodleTransport = 'playing-auto';
+        updateTransportUI();
+      }
+
+      function sampleRecordedCamera(rec, tMs) {
+        const frames = rec.frames;
+        if (tMs <= frames[0].t) return frames[0];
+        const last = frames[frames.length - 1];
+        if (tMs >= last.t) return last;
+
+        let lo = 0;
+        let hi = frames.length - 1;
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >> 1;
+          if (frames[mid].t <= tMs) lo = mid;
+          else hi = mid;
+        }
+        const f0 = frames[lo];
+        const f1 = frames[hi];
+        const spanT = f1.t - f0.t;
+        if (spanT <= 1e-4) return f1;
+        const frac = clamp((tMs - f0.t) / spanT, 0, 1);
+        const z = f0.z + (f1.z - f0.z) * frac;
+
+        if (Math.abs(f1.z - f0.z) > 0.015) {
+          const pos =
+            f1.z >= f0.z
+              ? interpHyperbolic(f0, f0.z, f1, f1.z, z)
+              : interpHyperbolic(f1, f1.z, f0, f0.z, z);
+          return { x: pos.x, y: pos.y, z };
+        }
+
+        const mul = BigInt(Math.round(frac * 1048576));
+        return {
+          x: f0.x + (((f1.x - f0.x) * mul) >> 20n),
+          y: f0.y + (((f1.y - f0.y) * mul) >> 20n),
+          z
+        };
+      }
+
+      // =========================================================================
+      // Brainstorm Bubbles (Notes Mode)
+      // =========================================================================
+      function defaultNotesStartZ() {
+        return window.innerWidth < 520 ? -0.38 : 0;
+      }
+
+      function createInitialBubble() {
+        const startZ = defaultNotesStartZ();
+        state.bubbles = [
+          {
+            id: 1,
+            parentId: null,
+            exitAngle: 0,
+            x: 0n,
+            y: 0n,
+            log2Scale: 0,
+            depth: 0,
+            text: ''
+          }
+        ];
+        state.nextBubbleId = 2;
+        state.notesUndoStack = [];
+        state.workspaces.notes.cam = { x: 0n, y: 0n, z: startZ };
+        state.workspaces.notes.waypoints = [{ z: startZ, x: 0n, y: 0n }];
+        state.workspaces.notes.sliderMax = 16;
+        clearBubbleDOM();
+        updateUndoButtons();
+      }
+
+      function clearBubbleDOM() {
+        bubbleDomMap.forEach((entry) => entry.el.remove());
+        bubbleDomMap.clear();
+      }
+
+      function fitBubbleFontSize(textarea, text) {
+        const len = text.trim().length;
+        let size = 23;
+        if (len > 115) size = 14;
+        else if (len > 80) size = 16;
+        else if (len > 50) size = 18;
+        else if (len > 24) size = 20.5;
+        textarea.style.fontSize = size + 'px';
+        textarea.style.height = 'auto';
+        textarea.style.height = Math.min(156, textarea.scrollHeight) + 'px';
+      }
+
+      function ensureBubbleDOM(bubble) {
+        let entry = bubbleDomMap.get(bubble.id);
+        if (entry) return entry;
+
+        const el = document.createElement('div');
+        el.className = 'bubble-node';
+        el.style.zIndex = String(10 + Math.min(bubble.depth, 800));
+
+        const textarea = document.createElement('textarea');
+        textarea.className = 'bubble-input';
+        textarea.rows = 1;
+        textarea.placeholder = bubble.parentId === null ? 'Click to write…' : '';
+        textarea.value = bubble.text;
+        textarea.setAttribute('aria-label', 'Brainstorm bubble note');
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'bubble-delete';
+        deleteBtn.title = 'Delete bubble';
+        deleteBtn.setAttribute('aria-label', 'Delete bubble');
+        deleteBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+        const plusBtn = document.createElement('button');
+        plusBtn.type = 'button';
+        plusBtn.className = 'bubble-plus';
+        plusBtn.title = 'Branch new smaller bubble';
+        plusBtn.setAttribute('aria-label', 'Add connected bubble');
+        plusBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+        el.appendChild(deleteBtn);
+        el.appendChild(textarea);
+        el.appendChild(plusBtn);
+        bubblesLayer.appendChild(el);
+
+        fitBubbleFontSize(textarea, bubble.text);
+
+        // Clicking anywhere inside the bubble circle focuses the cursor to write
+        el.addEventListener('pointerdown', (e) => {
+          if (state.branching) return;
+          if (
+            e.target === plusBtn ||
+            plusBtn.contains(e.target) ||
+            e.target === deleteBtn ||
+            deleteBtn.contains(e.target)
+          ) {
+            return;
+          }
+          stopPlayback();
+          e.stopPropagation();
+          if (e.target !== textarea) {
+            e.preventDefault();
+            textarea.focus();
+            const len = textarea.value.length;
+            textarea.setSelectionRange(len, len);
+          }
+        });
+
+        // Delete button ('x'): asks confirmation if bubble has text, otherwise deletes immediately
+        deleteBtn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelBranching();
+          requestDeleteBubble(bubble.id);
+        });
+
+        textarea.addEventListener('focus', () => {
+          state.focusedBubbleId = bubble.id;
+          el.classList.add('is-focused');
+          recordWaypoint(state.workspaces.notes, bubble.log2Scale, bubble.x, bubble.y);
+        });
+
+        textarea.addEventListener('blur', () => {
+          if (state.focusedBubbleId === bubble.id) {
+            state.focusedBubbleId = null;
+          }
+          el.classList.remove('is-focused');
+        });
+
+        textarea.addEventListener('input', () => {
+          bubble.text = textarea.value;
+          fitBubbleFontSize(textarea, bubble.text);
+        });
+
+        // Plus button starts the dot-cursor -> exit-perimeter-line -> click-new-bubble flow
+        plusBtn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          stopPlayback();
+          if (document.activeElement && document.activeElement.blur) {
+            document.activeElement.blur();
+          }
+          startBranching(bubble, e.clientX, e.clientY);
+        });
+
+        entry = { el, textarea, plusBtn, deleteBtn };
+        bubbleDomMap.set(bubble.id, entry);
+        return entry;
+      }
+
+      function requestDeleteBubble(bubbleId) {
+        const b = getBubbleById(bubbleId);
+        if (!b) return;
+        if (document.activeElement && document.activeElement.blur) {
+          document.activeElement.blur();
+        }
+        if (b.text && b.text.trim().length > 0) {
+          state.pendingDeleteBubbleId = bubbleId;
+          deleteConfirmModal.classList.remove('hidden');
+        } else {
+          performDeleteBubble(bubbleId);
+        }
+      }
+
+      function closeDeleteConfirmModal() {
+        state.pendingDeleteBubbleId = null;
+        deleteConfirmModal.classList.add('hidden');
+      }
+
+      function performDeleteBubble(bubbleId) {
+        const b = getBubbleById(bubbleId);
+        if (!b) return;
+        const ws = state.workspaces.notes;
+        state.notesUndoStack.push({
+          type: 'reset',
+          bubbles: state.bubbles.map((item) => Object.assign({}, item)),
+          nextBubbleId: state.nextBubbleId,
+          cam: Object.assign({}, ws.cam),
+          waypoints: ws.waypoints.slice()
+        });
+
+        const toRemove = collectSubtreeIds(bubbleId);
+        state.bubbles = state.bubbles.filter((item) => {
+          if (toRemove.has(item.id)) {
+            removeBubbleDOM(item.id);
+            return false;
+          }
+          return true;
+        });
+
+        // If the user deleted the last bubble on screen, place a fresh empty one centered in view
+        if (state.bubbles.length === 0) {
+          const freshScale = ws.cam.z - defaultNotesStartZ();
+          state.bubbles.push({
+            id: state.nextBubbleId++,
+            parentId: null,
+            exitAngle: 0,
+            x: ws.cam.x,
+            y: ws.cam.y,
+            log2Scale: freshScale,
+            depth: 0,
+            text: ''
+          });
+        }
+        updateUndoButtons();
+      }
+
+      function removeBubbleDOM(id) {
+        const entry = bubbleDomMap.get(id);
+        if (entry) {
+          entry.el.remove();
+          bubbleDomMap.delete(id);
+        }
+      }
+
+      function getBubbleById(id) {
+        for (let i = 0; i < state.bubbles.length; i++) {
+          if (state.bubbles[i].id === id) return state.bubbles[i];
+        }
+        return null;
+      }
+
+      function computeBubbleProjectionMap(cam) {
+        // Keep ALL branching levels visible simultaneously (never disappearing),
+        // projecting every bubble from huge outer ancestors down to sub-pixel micro-branches.
+        const halfW = viewW * 0.5;
+        const halfH = viewH * 0.5;
+        const vis = new Map();
+
+        for (let i = 0; i < state.bubbles.length; i++) {
+          const b = state.bubbles[i];
+          const dz = cam.z - b.log2Scale;
+          // Only skip if shrunk far below 0.25px or > 2^18 times larger than viewport
+          if (dz < -10.5 || dz > 18) {
+            continue;
+          }
+          const rScreen = BASE_BUBBLE_RADIUS * Math.pow(2, dz);
+          const pos = worldToScreen(b.x, b.y, cam, halfW, halfH);
+          vis.set(b.id, {
+            rScreen,
+            sx: pos.x,
+            sy: pos.y
+          });
+        }
+
+        return vis;
+      }
+
+      // Ray-circle exit intersection from an interior point (x0, y0) to exterior point (x1, y1)
+      function computeCircleExitAngle(cx, cy, r, x0, y0, x1, y1) {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const fx = x0 - cx;
+        const fy = y0 - cy;
+        const a = dx * dx + dy * dy;
+        if (a < 1e-6) {
+          return Math.atan2(y1 - cy, x1 - cx);
+        }
+        const b = 2 * (fx * dx + fy * dy);
+        const c = fx * fx + fy * fy - r * r;
+        const disc = b * b - 4 * a * c;
+        if (disc >= 0) {
+          const sqrtD = Math.sqrt(disc);
+          const t2 = (-b + sqrtD) / (2 * a);
+          if (t2 >= 0 && t2 <= 1.2) {
+            const ix = x0 + t2 * dx;
+            const iy = y0 + t2 * dy;
+            return Math.atan2(iy - cy, ix - cx);
+          }
+        }
+        return Math.atan2(y1 - cy, x1 - cx);
+      }
+
+      function startBranching(parentBubble, clientX, clientY) {
+        state.branching = {
+          parentId: parentBubble.id,
+          phase: 'inside',
+          exitAngle: 0,
+          pointerX: clientX,
+          pointerY: clientY,
+          prevX: clientX,
+          prevY: clientY,
+          dragStarted: true
+        };
+        stage.classList.add('is-branching');
+        showHint('Move outside the bubble to draw a line, then click to place · Esc to cancel', 0);
+      }
+
+      function cancelBranching() {
+        if (!state.branching) return;
+        state.branching = null;
+        stage.classList.remove('is-branching');
+        hideHint();
+      }
+
+      function updateBranchingPointer(clientX, clientY) {
+        const br = state.branching;
+        if (!br) return;
+        const parent = getBubbleById(br.parentId);
+        if (!parent) {
+          cancelBranching();
+          return;
+        }
+        const cam = state.workspaces.notes.cam;
+        const pPos = worldToScreen(parent.x, parent.y, cam, viewW * 0.5, viewH * 0.5);
+        const pRadius = BASE_BUBBLE_RADIUS * Math.pow(2, cam.z - parent.log2Scale);
+
+        const dist = Math.hypot(clientX - pPos.x, clientY - pPos.y);
+        if (br.phase === 'inside' && dist >= pRadius) {
+          br.exitAngle = computeCircleExitAngle(
+            pPos.x,
+            pPos.y,
+            pRadius,
+            br.prevX,
+            br.prevY,
+            clientX,
+            clientY
+          );
+          br.phase = 'extending';
+        }
+
+        br.prevX = clientX;
+        br.prevY = clientY;
+        br.pointerX = clientX;
+        br.pointerY = clientY;
+      }
+
+      function finalizeBranchBubble(clientX, clientY) {
+        const br = state.branching;
+        if (!br) return false;
+        const parent = getBubbleById(br.parentId);
+        if (!parent) {
+          cancelBranching();
+          return false;
+        }
+
+        const ws = state.workspaces.notes;
+        const cam = ws.cam;
+        const halfW = viewW * 0.5;
+        const halfH = viewH * 0.5;
+        const pPos = worldToScreen(parent.x, parent.y, cam, halfW, halfH);
+        const pRadius = BASE_BUBBLE_RADIUS * Math.pow(2, cam.z - parent.log2Scale);
+
+        const distFromParent = Math.hypot(clientX - pPos.x, clientY - pPos.y);
+        if (distFromParent <= pRadius + 2) {
+          // Still inside parent bubble; wait for click outside
+          return false;
+        }
+
+        let exitAngle = br.exitAngle;
+        if (br.phase === 'inside') {
+          exitAngle = computeCircleExitAngle(
+            pPos.x,
+            pPos.y,
+            pRadius,
+            br.prevX,
+            br.prevY,
+            clientX,
+            clientY
+          );
+        }
+
+        const exitX = pPos.x + Math.cos(exitAngle) * pRadius;
+        const exitY = pPos.y + Math.sin(exitAngle) * pRadius;
+
+        const childLog2 = parent.log2Scale + LOG2_LAYER_STEP;
+        const childRadiusScreen = BASE_BUBBLE_RADIUS * Math.pow(2, cam.z - childLog2);
+
+        let vx = clientX - exitX;
+        let vy = clientY - exitY;
+        let vLen = Math.hypot(vx, vy);
+        let ux, uy;
+        if (vLen < 2) {
+          ux = Math.cos(exitAngle);
+          uy = Math.sin(exitAngle);
+          vLen = 12;
+        } else {
+          ux = vx / vLen;
+          uy = vy / vLen;
+        }
+
+        // Place the new smaller bubble right at the tip of the extended line
+        let childCenterX = exitX + ux * (vLen + childRadiusScreen);
+        let childCenterY = exitY + uy * (vLen + childRadiusScreen);
+
+        // Ensure child circle never overlaps parent circle even if line angled tangentially
+        const cDist = Math.hypot(childCenterX - pPos.x, childCenterY - pPos.y);
+        const minCenterDist = pRadius + childRadiusScreen + 12;
+        if (cDist < minCenterDist) {
+          const pushAngle = Math.atan2(childCenterY - pPos.y, childCenterX - pPos.x);
+          childCenterX = pPos.x + Math.cos(pushAngle) * minCenterDist;
+          childCenterY = pPos.y + Math.sin(pushAngle) * minCenterDist;
+        }
+
+        const worldCenter = screenToWorld(childCenterX, childCenterY, cam, halfW, halfH);
+        const newBubble = {
+          id: state.nextBubbleId++,
+          parentId: parent.id,
+          exitAngle: exitAngle,
+          x: worldCenter.x,
+          y: worldCenter.y,
+          log2Scale: childLog2,
+          depth: parent.depth + 1,
+          text: ''
+        };
+
+        state.bubbles.push(newBubble);
+        state.notesUndoStack.push({ type: 'add', bubbleId: newBubble.id });
+        recordWaypoint(ws, childLog2, newBubble.x, newBubble.y);
+        updateUndoButtons();
+        cancelBranching();
+        return true;
+      }
+
+      // =========================================================================
+      // Infinite Draw Ballpoint Pen (Doodles Mode)
+      // =========================================================================
+      function beginStroke(clientX, clientY) {
+        const ws = state.workspaces.doodles;
+        const origin = screenToWorld(clientX, clientY, ws.cam, viewW * 0.5, viewH * 0.5);
+        const now = performance.now();
+        const relT = state.doodleTransport === 'recording' ? now - state.recStartTime : 0;
+        const st = {
+          originX: origin.x,
+          originY: origin.y,
+          log2Scale: ws.cam.z,
+          thickness: state.penThickness,
+          opacity: state.penOpacity,
+          startX: clientX,
+          startY: clientY,
+          points: [{ x: 0, y: 0, t: relT }],
+          minX: 0,
+          minY: 0,
+          maxX: 0,
+          maxY: 0,
+          startedAt: now
+        };
+        state.activeStroke = st;
+        if (state.doodleTransport === 'recording' && state.activeRec) {
+          state.activeRec.allStrokes.push({
+            stroke: st,
+            bornMs: relT,
+            diedMs: Infinity
+          });
+        }
+      }
+
+      function appendStrokePoint(clientX, clientY) {
+        const st = state.activeStroke;
+        if (!st) return;
+        const lx = clientX - st.startX;
+        const ly = clientY - st.startY;
+        const last = st.points[st.points.length - 1];
+        if (Math.hypot(lx - last.x, ly - last.y) < 1.1) return;
+        const relT = state.doodleTransport === 'recording' ? performance.now() - state.recStartTime : 0;
+        st.points.push({ x: lx, y: ly, t: relT });
+        if (lx < st.minX) st.minX = lx;
+        if (lx > st.maxX) st.maxX = lx;
+        if (ly < st.minY) st.minY = ly;
+        if (ly > st.maxY) st.maxY = ly;
+      }
+
+      function endStroke() {
+        const st = state.activeStroke;
+        if (!st) return;
+        state.activeStroke = null;
+        const ws = state.workspaces.doodles;
+        state.strokes.push(st);
+        state.doodlesUndoStack.push({ type: 'add-stroke', stroke: st });
+        recordWaypoint(ws, ws.cam.z, ws.cam.x, ws.cam.y);
+        updateUndoButtons();
+      }
+
+      function eraseAtScreenPoint(clientX, clientY) {
+        const ws = state.workspaces.doodles;
+        const cam = ws.cam;
+        const halfW = viewW * 0.5;
+        const halfH = viewH * 0.5;
+        const hitRadius = 14;
+
+        for (let i = state.strokes.length - 1; i >= 0; i--) {
+          const st = state.strokes[i];
+          const dz = cam.z - st.log2Scale;
+          if (dz < -3.5 || dz > 3.8) continue;
+
+          const relScale = Math.pow(2, dz);
+          const orig = worldToScreen(st.originX, st.originY, cam, halfW, halfH);
+          const pad = hitRadius + st.thickness * relScale;
+
+          if (
+            clientX < orig.x + st.minX * relScale - pad ||
+            clientX > orig.x + st.maxX * relScale + pad ||
+            clientY < orig.y + st.minY * relScale - pad ||
+            clientY > orig.y + st.maxY * relScale + pad
+          ) {
+            continue;
+          }
+
+          for (let j = 0; j < st.points.length; j++) {
+            const px = orig.x + st.points[j].x * relScale;
+            const py = orig.y + st.points[j].y * relScale;
+            if (Math.hypot(clientX - px, clientY - py) <= pad) {
+              state.strokes.splice(i, 1);
+              if (state.doodleTransport === 'recording' && state.activeRec) {
+                const relT = performance.now() - state.recStartTime;
+                for (let k = 0; k < state.activeRec.allStrokes.length; k++) {
+                  if (state.activeRec.allStrokes[k].stroke === st) {
+                    state.activeRec.allStrokes[k].diedMs = relT;
+                  }
+                }
+              }
+              state.doodlesUndoStack.push({ type: 'erase-stroke', stroke: st, index: i });
+              updateUndoButtons();
+              return;
+            }
+          }
+        }
+      }
+
+      function drawBallpointStroke(ctx, st, origX, origY, relScale, alphaMul, maxPts) {
+        const pts = st.points;
+        const count = maxPts !== undefined ? Math.min(pts.length, maxPts) : pts.length;
+        if (count <= 0) return;
+        const alpha = clamp(st.opacity * alphaMul, 0, 1);
+        if (alpha <= 0.004) return;
+
+        const lw = Math.max(0.35, st.thickness * relScale);
+        ctx.strokeStyle = 'rgba(20, 24, 36, ' + alpha.toFixed(3) + ')';
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (count === 1) {
+          ctx.beginPath();
+          ctx.arc(origX + pts[0].x * relScale, origY + pts[0].y * relScale, lw * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+
+        ctx.beginPath();
+        const x0 = origX + pts[0].x * relScale;
+        const y0 = origY + pts[0].y * relScale;
+        ctx.moveTo(x0, y0);
+
+        if (count === 2) {
+          ctx.lineTo(origX + pts[1].x * relScale, origY + pts[1].y * relScale);
+        } else {
+          for (let i = 1; i < count - 1; i++) {
+            const cx = origX + pts[i].x * relScale;
+            const cy = origY + pts[i].y * relScale;
+            const nx = origX + pts[i + 1].x * relScale;
+            const ny = origY + pts[i + 1].y * relScale;
+            ctx.quadraticCurveTo(cx, cy, (cx + nx) * 0.5, (cy + ny) * 0.5);
+          }
+          const last = pts[count - 1];
+          ctx.lineTo(origX + last.x * relScale, origY + last.y * relScale);
+        }
+        ctx.stroke();
+      }
+
+      // =========================================================================
+      // Undo & Clear Handlers
+      // =========================================================================
+      function collectSubtreeIds(rootId) {
+        const ids = new Set([rootId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (let i = 0; i < state.bubbles.length; i++) {
+            const b = state.bubbles[i];
+            if (b.parentId !== null && ids.has(b.parentId) && !ids.has(b.id)) {
+              ids.add(b.id);
+              added = true;
+            }
+          }
+        }
+        return ids;
+      }
+
+      function undoNotes() {
+        cancelBranching();
+        const action = state.notesUndoStack.pop();
+        if (!action) return;
+        if (action.type === 'add') {
+          const toRemove = collectSubtreeIds(action.bubbleId);
+          state.bubbles = state.bubbles.filter((b) => {
+            if (toRemove.has(b.id)) {
+              removeBubbleDOM(b.id);
+              return false;
+            }
+            return true;
+          });
+        } else if (action.type === 'reset') {
+          clearBubbleDOM();
+          state.bubbles = action.bubbles;
+          state.nextBubbleId = action.nextBubbleId;
+          state.workspaces.notes.cam = action.cam;
+          state.workspaces.notes.waypoints = action.waypoints;
+        }
+        updateUndoButtons();
+      }
+
+      function undoDoodles() {
+        const action = state.doodlesUndoStack.pop();
+        if (!action) return;
+        if (action.type === 'add-stroke') {
+          const idx = state.strokes.lastIndexOf(action.stroke);
+          if (idx !== -1) state.strokes.splice(idx, 1);
+        } else if (action.type === 'erase-stroke') {
+          const idx = clamp(action.index, 0, state.strokes.length);
+          state.strokes.splice(idx, 0, action.stroke);
+        } else if (action.type === 'clear-all') {
+          state.strokes = action.strokes;
+          state.workspaces.doodles.waypoints = action.waypoints;
+        }
+        updateUndoButtons();
+      }
+
+      function updateUndoButtons() {
+        document.getElementById('notesUndoBtn').disabled = state.notesUndoStack.length === 0;
+        document.getElementById('doodlesUndoBtn').disabled = state.doodlesUndoStack.length === 0;
+      }
+
+      // =========================================================================
+      // Camera Zooming & Panning Helpers
+      // =========================================================================
+      function zoomAroundScreenPoint(oldAx, oldAy, newAx, newAy, newZ) {
+        const ws = currentWS();
+        const clampedZ = clamp(newZ, MIN_Z, MAX_Z);
+        const halfW = viewW * 0.5;
+        const halfH = viewH * 0.5;
+        const anchorWorld = screenToWorld(oldAx, oldAy, ws.cam, halfW, halfH);
+        ws.cam.z = clampedZ;
+        const zeroCam = { x: 0n, y: 0n, z: clampedZ };
+        const offset = screenToWorld(newAx, newAy, zeroCam, halfW, halfH);
+        ws.cam.x = anchorWorld.x - offset.x;
+        ws.cam.y = anchorWorld.y - offset.y;
+        if (clampedZ + 4 > ws.sliderMax) {
+          ws.sliderMax = Math.ceil(clampedZ + 8);
+        }
+      }
+
+      function panByScreenPixels(dxPx, dyPx) {
+        const ws = currentWS();
+        const delta = screenDeltaToWorld(-dxPx, -dyPx, ws.cam.z);
+        ws.cam.x += delta.x;
+        ws.cam.y += delta.y;
+      }
+
+      function formatZoomLabel(z) {
+        const scale = Math.pow(2, z);
+        if (scale < 0.1) {
+          return scale.toFixed(2) + '×';
+        }
+        if (z < 10) {
+          if (scale < 10) return scale.toFixed(1) + '×';
+          return Math.round(scale) + '×';
+        }
+        const log10 = z * Math.LOG10E * Math.LN2;
+        if (log10 < 6) {
+          const val = Math.pow(10, log10);
+          return (val / 1000).toFixed(1) + 'k×';
+        }
+        const exp = Math.floor(log10);
+        return '10^' + exp + '×';
+      }
+
+      function currentSliderMin(ws) {
+        let minWp = -2;
+        for (let i = 0; i < ws.waypoints.length; i++) {
+          if (ws.waypoints[i].z < minWp) minWp = Math.floor(ws.waypoints[i].z - 1);
+        }
+        return Math.max(MIN_Z, Math.min(minWp, Math.floor(ws.cam.z - 0.5)));
+      }
+
+      function renderWaypointTicks() {
+        const ws = currentWS();
+        const min = Number(zoomSlider.min);
+        const max = Number(zoomSlider.max);
+        waypointTicks.innerHTML = '';
+        if (max <= min) return;
+        for (let i = 0; i < ws.waypoints.length; i++) {
+          const z = ws.waypoints[i].z;
+          if (z < min || z > max) continue;
+          const pct = ((z - min) / (max - min)) * 100;
+          const dot = document.createElement('span');
+          dot.className = 'wp-tick';
+          dot.style.left = pct.toFixed(2) + '%';
+          waypointTicks.appendChild(dot);
+        }
+      }
+
+      function syncZoomUI() {
+        const ws = currentWS();
+        const minVal = currentSliderMin(ws);
+        const maxVal = Math.max(16, ws.sliderMax, Math.ceil(ws.cam.z + 4));
+        let changed = false;
+        if (!state.isScrubbingSlider && Number(zoomSlider.min) !== minVal) {
+          zoomSlider.min = String(minVal);
+          changed = true;
+        }
+        if (Number(zoomSlider.max) !== maxVal) {
+          zoomSlider.max = String(maxVal);
+          changed = true;
+        }
+        if (changed) renderWaypointTicks();
+        if (!state.isScrubbingSlider) {
+          zoomSlider.value = String(ws.cam.z);
+        }
+        zoomReadout.textContent = formatZoomLabel(ws.cam.z);
+      }
+
+      // =========================================================================
+      // Main Render Loop (60fps Canvas + Crisp DOM Bubble Overlay)
+      // =========================================================================
+      let lastFrameTime = performance.now();
+
+      function resizeCanvases() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        sceneCanvas.width = Math.round(viewW * dpr);
+        sceneCanvas.height = Math.round(viewH * dpr);
+        overlayCanvas.width = Math.round(viewW * dpr);
+        overlayCanvas.height = Math.round(viewH * dpr);
+      }
+
+      function circleIntersectsViewport(sx, sy, r, pad) {
+        const minX = -pad;
+        const maxX = viewW + pad;
+        const minY = -pad;
+        const maxY = viewH + pad;
+        if (sx + r < minX || sx - r > maxX || sy + r < minY || sy - r > maxY) {
+          return false;
+        }
+        return true;
+      }
+
+      function renderNotesScene() {
+        const cam = state.workspaces.notes.cam;
+        const visMap = computeBubbleProjectionMap(cam);
+
+        sceneCtx.save();
+        sceneCtx.scale(dpr, dpr);
+        sceneCtx.clearRect(0, 0, viewW, viewH);
+
+        // 1. Draw ALL connecting branch lines across every level (nothing disappears)
+        for (let i = 0; i < state.bubbles.length; i++) {
+          const child = state.bubbles[i];
+          if (child.parentId === null) continue;
+          const cVis = visMap.get(child.id);
+          const pVis = visMap.get(child.parentId);
+          if (!cVis || !pVis || cVis.rScreen < 0.3) continue;
+
+          const ex = pVis.sx + Math.cos(child.exitAngle) * pVis.rScreen;
+          const ey = pVis.sy + Math.sin(child.exitAngle) * pVis.rScreen;
+
+          const dx = ex - cVis.sx;
+          const dy = ey - cVis.sy;
+          const dist = Math.hypot(dx, dy);
+          let tx = cVis.sx;
+          let ty = cVis.sy;
+          if (dist > 1e-3) {
+            tx = cVis.sx + (dx / dist) * cVis.rScreen;
+            ty = cVis.sy + (dy / dist) * cVis.rScreen;
+          }
+
+          // Viewport bounding-box cull for the segment
+          const minLX = Math.min(ex, tx);
+          const maxLX = Math.max(ex, tx);
+          const minLY = Math.min(ey, ty);
+          const maxLY = Math.max(ey, ty);
+          if (maxLX < -20 || minLX > viewW + 20 || maxLY < -20 || minLY > viewH + 20) {
+            continue;
+          }
+
+          sceneCtx.strokeStyle = 'rgba(30, 35, 48, 0.88)';
+          sceneCtx.lineWidth = clamp((cVis.rScreen / BASE_BUBBLE_RADIUS) * 1.9, 0.75, 2.5);
+          sceneCtx.lineCap = 'round';
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(ex, ey);
+          sceneCtx.lineTo(tx, ty);
+          sceneCtx.stroke();
+        }
+
+        // 2. Draw ALL bubble circles cleanly on canvas in depth order so every level stays crisp
+        const sortedBubbles = state.bubbles.slice().sort((a, b) => a.depth - b.depth);
+        for (let i = 0; i < sortedBubbles.length; i++) {
+          const b = sortedBubbles[i];
+          const v = visMap.get(b.id);
+          if (!v || v.rScreen < 0.4) continue;
+          if (!circleIntersectsViewport(v.sx, v.sy, v.rScreen, 36)) continue;
+
+          // Skip huge circles whose interior completely encloses the entire viewport with rim off-screen
+          const distToFarthestCorner = Math.max(
+            Math.hypot(v.sx, v.sy),
+            Math.hypot(viewW - v.sx, v.sy),
+            Math.hypot(v.sx, viewH - v.sy),
+            Math.hypot(viewW - v.sx, viewH - v.sy)
+          );
+          if (v.rScreen - distToFarthestCorner > 12) continue;
+
+          const isFocused = state.focusedBubbleId === b.id;
+          const strokeW = clamp((v.rScreen / BASE_BUBBLE_RADIUS) * 2.0, 0.85, 2.6) + (isFocused ? 0.45 : 0);
+
+          if (v.rScreen >= 28 && v.rScreen <= 800) {
+            sceneCtx.save();
+            sceneCtx.shadowColor = isFocused ? 'rgba(20, 24, 36, 0.11)' : 'rgba(20, 24, 36, 0.05)';
+            sceneCtx.shadowBlur = isFocused ? 24 : 16;
+            sceneCtx.shadowOffsetY = 4;
+            sceneCtx.fillStyle = '#ffffff';
+            sceneCtx.beginPath();
+            sceneCtx.arc(v.sx, v.sy, v.rScreen, 0, Math.PI * 2);
+            sceneCtx.fill();
+            sceneCtx.restore();
+          } else {
+            sceneCtx.fillStyle = '#ffffff';
+            sceneCtx.beginPath();
+            sceneCtx.arc(v.sx, v.sy, v.rScreen, 0, Math.PI * 2);
+            sceneCtx.fill();
+          }
+
+          sceneCtx.strokeStyle = '#1e2330';
+          sceneCtx.lineWidth = strokeW;
+          sceneCtx.beginPath();
+          sceneCtx.arc(v.sx, v.sy, v.rScreen, 0, Math.PI * 2);
+          sceneCtx.stroke();
+
+          // For very tiny distant layers (< 15px radius, where DOM text isn't mounted),
+          // draw a subtle proportional ink mark inside non-empty bubbles so written notes show at every level.
+          if (v.rScreen < 15 && v.rScreen >= 2.2 && b.text && b.text.trim().length > 0) {
+            const lineW = Math.min(v.rScreen * 0.95, Math.max(1.5, b.text.trim().length * v.rScreen * 0.11));
+            sceneCtx.strokeStyle = 'rgba(20, 24, 36, 0.55)';
+            sceneCtx.lineWidth = clamp(v.rScreen * 0.14, 0.65, 1.6);
+            sceneCtx.lineCap = 'round';
+            sceneCtx.beginPath();
+            sceneCtx.moveTo(v.sx - lineW * 0.5, v.sy);
+            sceneCtx.lineTo(v.sx + lineW * 0.5, v.sy);
+            sceneCtx.stroke();
+          }
+        }
+        sceneCtx.restore();
+
+        // 3. Sync interactive DOM overlays (text + '+' button) across visible bubbles
+        for (let i = 0; i < state.bubbles.length; i++) {
+          const b = state.bubbles[i];
+          const v = visMap.get(b.id);
+          const mountDOM =
+            v &&
+            v.rScreen >= 15 &&
+            v.rScreen <= 1600 &&
+            circleIntersectsViewport(v.sx, v.sy, v.rScreen, 60);
+
+          if (!mountDOM) {
+            const existing = bubbleDomMap.get(b.id);
+            if (existing) {
+              if (state.focusedBubbleId === b.id && document.activeElement === existing.textarea) {
+                existing.textarea.blur();
+              }
+              removeBubbleDOM(b.id);
+            }
+            continue;
+          }
+
+          const entry = ensureBubbleDOM(b);
+          const scale = v.rScreen / BASE_BUBBLE_RADIUS;
+          entry.el.style.transform =
+            'translate3d(' +
+            v.sx.toFixed(2) +
+            'px, ' +
+            v.sy.toFixed(2) +
+            'px, 0) translate(-50%, -50%) scale(' +
+            scale.toFixed(4) +
+            ')';
+          entry.el.style.opacity = '1';
+          entry.el.style.pointerEvents = !state.branching && v.rScreen <= 700 ? 'auto' : 'none';
+          entry.el.classList.toggle('compact-scale', v.rScreen < 34);
+        }
+
+        // 3. Draw active branching dot cursor & extending perimeter line on overlayCanvas
+        overlayCtx.save();
+        overlayCtx.scale(dpr, dpr);
+        overlayCtx.clearRect(0, 0, viewW, viewH);
+
+        if (state.branching) {
+          const br = state.branching;
+          const parent = getBubbleById(br.parentId);
+          if (parent) {
+            const pPos = worldToScreen(parent.x, parent.y, cam, viewW * 0.5, viewH * 0.5);
+            const pRadius = BASE_BUBBLE_RADIUS * Math.pow(2, cam.z - parent.log2Scale);
+
+            if (br.phase === 'extending') {
+              const ex = pPos.x + Math.cos(br.exitAngle) * pRadius;
+              const ey = pPos.y + Math.sin(br.exitAngle) * pRadius;
+
+              // Small anchor dot at exact exit point on bubble perimeter
+              overlayCtx.fillStyle = '#141824';
+              overlayCtx.beginPath();
+              overlayCtx.arc(ex, ey, 3.2, 0, Math.PI * 2);
+              overlayCtx.fill();
+
+              // Extending line from perimeter exit point to dot cursor
+              overlayCtx.strokeStyle = '#141824';
+              overlayCtx.lineWidth = 1.85;
+              overlayCtx.lineCap = 'round';
+              overlayCtx.beginPath();
+              overlayCtx.moveTo(ex, ey);
+              overlayCtx.lineTo(br.pointerX, br.pointerY);
+              overlayCtx.stroke();
+            }
+
+            // Crisp dot cursor
+            overlayCtx.fillStyle = '#141824';
+            overlayCtx.beginPath();
+            overlayCtx.arc(br.pointerX, br.pointerY, 4.6, 0, Math.PI * 2);
+            overlayCtx.fill();
+          }
+        }
+
+        overlayCtx.restore();
+      }
+
+      function renderOneDoodleStroke(cam, halfW, halfH, st, maxPts) {
+        const dz = cam.z - st.log2Scale;
+        if (dz < -6.5 || dz > 6.2) return;
+
+        let depthAlpha = 1.0;
+        if (dz < -4.2) depthAlpha = smoothstep(-6.5, -4.2, dz);
+        else if (dz > 3.6) depthAlpha = 1 - smoothstep(3.6, 6.2, dz);
+
+        const relScale = Math.pow(2, dz);
+        const orig = worldToScreen(st.originX, st.originY, cam, halfW, halfH);
+        const pad = st.thickness * relScale + 8;
+
+        if (
+          orig.x + st.maxX * relScale + pad < 0 ||
+          orig.x + st.minX * relScale - pad > viewW ||
+          orig.y + st.maxY * relScale + pad < 0 ||
+          orig.y + st.minY * relScale - pad > viewH
+        ) {
+          return;
+        }
+
+        drawBallpointStroke(sceneCtx, st, orig.x, orig.y, relScale, depthAlpha, maxPts);
+      }
+
+      function renderDoodlesScene() {
+        const cam = state.workspaces.doodles.cam;
+        const halfW = viewW * 0.5;
+        const halfH = viewH * 0.5;
+
+        sceneCtx.save();
+        sceneCtx.scale(dpr, dpr);
+        sceneCtx.clearRect(0, 0, viewW, viewH);
+
+        if (state.doodleTransport === 'playing-rec' && state.savedRec) {
+          const tMs = state.recPlayElapsedMs;
+          const entries = state.savedRec.allStrokes;
+          for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            if (tMs < entry.bornMs || tMs >= entry.diedMs) continue;
+            const st = entry.stroke;
+            if (entry.bornMs < 0) {
+              renderOneDoodleStroke(cam, halfW, halfH, st, undefined);
+            } else {
+              let count = 0;
+              while (count < st.points.length && (st.points[count].t || 0) <= tMs) {
+                count++;
+              }
+              if (count > 0) {
+                renderOneDoodleStroke(cam, halfW, halfH, st, count);
+              }
+            }
+          }
+        } else {
+          for (let i = 0; i < state.strokes.length; i++) {
+            renderOneDoodleStroke(cam, halfW, halfH, state.strokes[i], undefined);
+          }
+
+          if (state.activeStroke) {
+            const st = state.activeStroke;
+            const dz = cam.z - st.log2Scale;
+            const relScale = Math.pow(2, dz);
+            const orig = worldToScreen(st.originX, st.originY, cam, halfW, halfH);
+            drawBallpointStroke(sceneCtx, st, orig.x, orig.y, relScale, 1.0, undefined);
+          }
+        }
+
+        sceneCtx.restore();
+
+        overlayCtx.save();
+        overlayCtx.scale(dpr, dpr);
+        overlayCtx.clearRect(0, 0, viewW, viewH);
+        overlayCtx.restore();
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.06, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+
+        // Advance smooth single-step camera glide when stepping into a deeper bubble layer
+        if (state.cameraGlide) {
+          const g = state.cameraGlide;
+          const rawT = clamp((now - g.startTime) / g.duration, 0, 1);
+          const eased = 1 - Math.pow(1 - rawT, 3);
+          const nextZ = g.startZ + (g.targetZ - g.startZ) * eased;
+          g.ws.cam.z = nextZ;
+          if (Math.abs(g.targetZ - g.startZ) > 0.02) {
+            const pos = interpHyperbolic(
+              { x: g.startX, y: g.startY },
+              g.startZ,
+              { x: g.targetX, y: g.targetY },
+              g.targetZ,
+              nextZ
+            );
+            g.ws.cam.x = pos.x;
+            g.ws.cam.y = pos.y;
+          } else {
+            const mul = BigInt(Math.round(eased * 1048576));
+            g.ws.cam.x = g.startX + (((g.targetX - g.startX) * mul) >> 20n);
+            g.ws.cam.y = g.startY + (((g.targetY - g.startY) * mul) >> 20n);
+          }
+          if (rawT >= 1) {
+            g.ws.cam.x = g.targetX;
+            g.ws.cam.y = g.targetY;
+            g.ws.cam.z = g.targetZ;
+            state.cameraGlide = null;
+          }
+        }
+
+        // Record live doodle camera trajectory while recording
+        if (state.mode === 'doodles' && state.doodleTransport === 'recording' && state.activeRec) {
+          const ws = state.workspaces.doodles;
+          const elapsed = now - state.recStartTime;
+          const frames = state.activeRec.frames;
+          const lastF = frames[frames.length - 1];
+          if (elapsed - lastF.t >= 16) {
+            frames.push({ t: elapsed, x: ws.cam.x, y: ws.cam.y, z: ws.cam.z });
+          }
+          recTimer.textContent = formatRecClock(elapsed);
+        }
+
+        // Advance recorded doodle playback
+        if (state.mode === 'doodles' && state.doodleTransport === 'playing-rec' && state.savedRec) {
+          const ws = state.workspaces.doodles;
+          state.recPlayElapsedMs += dt * 1000 * state.playSpeed;
+          if (state.recPlayElapsedMs >= state.savedRec.durationMs) {
+            const endF = state.savedRec.frames[state.savedRec.frames.length - 1];
+            ws.cam.x = endF.x;
+            ws.cam.y = endF.y;
+            ws.cam.z = endF.z;
+            stopPlayback();
+          } else {
+            const sampled = sampleRecordedCamera(state.savedRec, state.recPlayElapsedMs);
+            ws.cam.x = sampled.x;
+            ws.cam.y = sampled.y;
+            ws.cam.z = sampled.z;
+          }
+        }
+
+        // Advance auto-zoom doodle tour when no custom recording was made yet
+        if (state.mode === 'doodles' && state.doodleTransport === 'playing-auto') {
+          const ws = state.workspaces.doodles;
+          const octavesPerSec = 1.35 * state.playSpeed;
+          const nextZ = clamp(ws.cam.z + octavesPerSec * dt, MIN_Z, MAX_Z);
+
+          if (state.autoPlayMaxZ !== null && nextZ >= state.autoPlayMaxZ) {
+            ws.cam.z = state.autoPlayMaxZ;
+            const pos = sampleFlightPath(state.flightPath, state.autoPlayMaxZ);
+            ws.cam.x = pos.x;
+            ws.cam.y = pos.y;
+            stopPlayback();
+          } else if (nextZ >= MAX_Z) {
+            ws.cam.z = nextZ;
+            stopPlayback();
+          } else {
+            ws.cam.z = nextZ;
+            const pos = sampleFlightPath(state.flightPath, nextZ);
+            ws.cam.x = pos.x;
+            ws.cam.y = pos.y;
+          }
+        }
+
+        syncZoomUI();
+
+        if (state.mode === 'notes') {
+          bubblesLayer.classList.remove('hidden');
+          renderNotesScene();
+        } else {
+          bubblesLayer.classList.add('hidden');
+          renderDoodlesScene();
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      // =========================================================================
+      // Event Listeners: Mode, Tools, Pinch/Scroll Zoom, Touch & Mouse
+      // =========================================================================
+      function setMode(newMode) {
+        if (state.mode === newMode) return;
+        if (state.doodleTransport === 'recording') {
+          finalizeDoodleRecording();
+        }
+        stopPlayback();
+        closeDeleteConfirmModal();
+        cancelBranching();
+        if (state.activeStroke) endStroke();
+        if (document.activeElement && document.activeElement.blur) {
+          document.activeElement.blur();
+        }
+
+        state.mode = newMode;
+        const isNotes = newMode === 'notes';
+
+        document.getElementById('modeNotesBtn').classList.toggle('active', isNotes);
+        document.getElementById('modeNotesBtn').setAttribute('aria-selected', String(isNotes));
+        document.getElementById('modeDoodlesBtn').classList.toggle('active', !isNotes);
+        document.getElementById('modeDoodlesBtn').setAttribute('aria-selected', String(!isNotes));
+
+        document.getElementById('notesToolbar').classList.toggle('hidden', !isNotes);
+        document.getElementById('doodlesToolbar').classList.toggle('hidden', isNotes);
+
+        // Brainstorm (Notes) has no play/record transport; Doodles shows Record, Play, Stop & Speed
+        doodleTransportGroup.classList.toggle('hidden', isNotes);
+        doodleSpeedGroup.classList.toggle('hidden', isNotes);
+
+        stage.classList.toggle('mode-notes', isNotes);
+        stage.classList.toggle('mode-doodles', !isNotes);
+        updateDoodleCursorClasses();
+        renderWaypointTicks();
+        syncZoomUI();
+      }
+
+      function updateDoodleCursorClasses() {
+        stage.classList.toggle('tool-pen', state.doodleTool === 'pen' && !state.spacePressed);
+        stage.classList.toggle('tool-eraser', state.doodleTool === 'eraser' && !state.spacePressed);
+        stage.classList.toggle('tool-pan', state.doodleTool === 'pan' || state.spacePressed);
+      }
+
+      function setDoodleTool(tool) {
+        state.doodleTool = tool;
+        document.getElementById('toolPenBtn').classList.toggle('active', tool === 'pen');
+        document.getElementById('toolEraserBtn').classList.toggle('active', tool === 'eraser');
+        document.getElementById('toolPanBtn').classList.toggle('active', tool === 'pan');
+        updateDoodleCursorClasses();
+      }
+
+      // Pointer handling on stage (1-finger pan/draw/branch + 2-finger pinch-zoom & pan)
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.target !== stage && e.target !== sceneCanvas && e.target !== overlayCanvas && e.target !== bubblesLayer) {
+          return;
+        }
+
+        stopPlayback();
+
+        // Handle active bubble branching click
+        if (state.mode === 'notes' && state.branching) {
+          e.preventDefault();
+          updateBranchingPointer(e.clientX, e.clientY);
+          finalizeBranchBubble(e.clientX, e.clientY);
+          return;
+        }
+
+        if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('bubble-input')) {
+          document.activeElement.blur();
+        }
+
+        stage.setPointerCapture(e.pointerId);
+        state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // 2-finger pinch zoom & simultaneous pan
+        if (state.pointers.size >= 2) {
+          // Cancel accidental tiny 1-finger ink dot if user just placed 2 fingers to pinch
+          if (state.activeStroke && state.activeStroke.points.length <= 5 && performance.now() - state.activeStroke.startedAt < 140) {
+            state.activeStroke = null;
+          } else if (state.activeStroke) {
+            endStroke();
+          }
+          state.panDrag = null;
+          stage.classList.remove('is-panning');
+          const pts = Array.from(state.pointers.values());
+          state.pinchPrev = {
+            mx: (pts[0].x + pts[1].x) * 0.5,
+            my: (pts[0].y + pts[1].y) * 0.5,
+            dist: Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y))
+          };
+          return;
+        }
+
+        // Single pointer down
+        const wantsPan =
+          state.mode === 'notes' ||
+          state.doodleTool === 'pan' ||
+          state.spacePressed ||
+          e.button === 1 ||
+          e.button === 2;
+
+        if (wantsPan) {
+          state.panDrag = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+          stage.classList.add('is-panning');
+        } else if (state.mode === 'doodles') {
+          if (state.doodleTool === 'pen') {
+            beginStroke(e.clientX, e.clientY);
+          } else if (state.doodleTool === 'eraser') {
+            eraseAtScreenPoint(e.clientX, e.clientY);
+          }
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (state.mode === 'notes' && state.branching) {
+          updateBranchingPointer(e.clientX, e.clientY);
+        }
+
+        if (!state.pointers.has(e.pointerId)) return;
+        state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (state.pointers.size >= 2 && state.pinchPrev) {
+          const pts = Array.from(state.pointers.values());
+          const mx = (pts[0].x + pts[1].x) * 0.5;
+          const my = (pts[0].y + pts[1].y) * 0.5;
+          const dist = Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          const deltaZ = Math.log2(dist / state.pinchPrev.dist);
+          const ws = currentWS();
+
+          zoomAroundScreenPoint(state.pinchPrev.mx, state.pinchPrev.my, mx, my, ws.cam.z + deltaZ);
+          state.pinchPrev = { mx, my, dist };
+          return;
+        }
+
+        if (state.panDrag && state.panDrag.pointerId === e.pointerId) {
+          const dx = e.clientX - state.panDrag.lastX;
+          const dy = e.clientY - state.panDrag.lastY;
+          state.panDrag.lastX = e.clientX;
+          state.panDrag.lastY = e.clientY;
+          panByScreenPixels(dx, dy);
+          return;
+        }
+
+        if (state.mode === 'doodles' && state.pointers.size === 1) {
+          if (state.activeStroke && state.doodleTool === 'pen') {
+            appendStrokePoint(e.clientX, e.clientY);
+          } else if (state.doodleTool === 'eraser') {
+            eraseAtScreenPoint(e.clientX, e.clientY);
+          }
+        }
+      });
+
+      function handlePointerUp(e) {
+        if (state.mode === 'notes' && state.branching) {
+          const br = state.branching;
+          if (br.dragStarted) {
+            br.dragStarted = false;
+            if (br.phase === 'extending') {
+              finalizeBranchBubble(e.clientX, e.clientY);
+            }
+          }
+        }
+
+        if (state.pointers.has(e.pointerId)) {
+          state.pointers.delete(e.pointerId);
+        }
+
+        if (state.pointers.size < 2) {
+          state.pinchPrev = null;
+        }
+
+        if (state.panDrag && state.panDrag.pointerId === e.pointerId) {
+          state.panDrag = null;
+          stage.classList.remove('is-panning');
+        }
+
+        if (state.activeStroke && state.pointers.size === 0) {
+          endStroke();
+        }
+      }
+
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+
+      stage.addEventListener('contextmenu', (e) => {
+        if (state.branching) {
+          e.preventDefault();
+          cancelBranching();
+        }
+      });
+
+      // Trackpad Pinch & Smooth Cursor-Centered Wheel Zoom
+      window.addEventListener(
+        'wheel',
+        (e) => {
+          // Allow interacting normally with top/bottom controls without hijacking
+          if (e.target.closest && (e.target.closest('.top-bar') || e.target.closest('.bottom-bar'))) {
+            return;
+          }
+          e.preventDefault();
+          stopPlayback();
+
+          const ws = currentWS();
+          let sensitivity = 0.0022;
+          if (e.ctrlKey) {
+            sensitivity = 0.011; // Trackpad pinch gesture
+          } else if (e.deltaMode === 1) {
+            sensitivity = 0.055; // Line-mode mouse wheel
+          }
+          const deltaZ = clamp(-e.deltaY * sensitivity, -1.2, 1.2);
+          zoomAroundScreenPoint(e.clientX, e.clientY, e.clientX, e.clientY, ws.cam.z + deltaZ);
+        },
+        { passive: false }
+      );
+
+      // Safari Gesture Events fallback for smooth pinch-zoom
+      let safariGestureBaseZ = null;
+      window.addEventListener('gesturestart', (e) => {
+        e.preventDefault();
+        stopPlayback();
+        safariGestureBaseZ = currentWS().cam.z;
+      });
+      window.addEventListener('gesturechange', (e) => {
+        e.preventDefault();
+        if (safariGestureBaseZ === null) return;
+        const targetZ = safariGestureBaseZ + Math.log2(Math.max(0.05, e.scale));
+        zoomAroundScreenPoint(e.clientX, e.clientY, e.clientX, e.clientY, targetZ);
+      });
+      window.addEventListener('gestureend', () => {
+        safariGestureBaseZ = null;
+      });
+
+      // Keyboard Shortcuts (Esc cancels branching, Space pans in Doodles, Ctrl/Cmd+Z undoes)
+      window.addEventListener('keydown', (e) => {
+        const isTyping =
+          document.activeElement &&
+          document.activeElement.classList &&
+          document.activeElement.classList.contains('bubble-input');
+
+        if (!deleteConfirmModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeDeleteConfirmModal();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const id = state.pendingDeleteBubbleId;
+            closeDeleteConfirmModal();
+            if (id !== null) performDeleteBubble(id);
+          }
+          return;
+        }
+
+        if (e.key === 'Escape') {
+          if (state.branching) {
+            e.preventDefault();
+            cancelBranching();
+          } else if (isTyping) {
+            document.activeElement.blur();
+          } else if (state.pseudoFullscreen) {
+            state.pseudoFullscreen = false;
+            syncFullscreenUI();
+          }
+          return;
+        }
+
+        if (isTyping) return;
+
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          toggleFullscreen();
+          return;
+        }
+
+        if (e.code === 'Space' && !state.spacePressed) {
+          state.spacePressed = true;
+          updateDoodleCursorClasses();
+        }
+
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (state.mode === 'notes') undoNotes();
+          else undoDoodles();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          state.spacePressed = false;
+          updateDoodleCursorClasses();
+        }
+      });
+
+      // =========================================================================
+      // Toolbar & Zoom Bar Controls Wiring
+      // =========================================================================
+      function isNativeFullscreen() {
+        return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      }
+
+      function syncFullscreenUI() {
+        const active = isNativeFullscreen() || state.pseudoFullscreen;
+        document.body.classList.toggle('pseudo-fullscreen', state.pseudoFullscreen);
+        fullscreenBtn.classList.toggle('active', active);
+        fsExpandIcon.classList.toggle('hidden', active);
+        fsShrinkIcon.classList.toggle('hidden', !active);
+        fullscreenBtn.title = active ? 'Exit full screen (F)' : 'Full screen (F)';
+        resizeCanvases();
+      }
+
+      function toggleFullscreen() {
+        if (isNativeFullscreen()) {
+          state.pseudoFullscreen = false;
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          }
+          syncFullscreenUI();
+          return;
+        }
+
+        if (state.pseudoFullscreen) {
+          state.pseudoFullscreen = false;
+          syncFullscreenUI();
+          return;
+        }
+
+        const docEl = document.documentElement;
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (req) {
+          try {
+            const res = req.call(docEl, { navigationUI: 'hide' });
+            if (res && typeof res.then === 'function') {
+              res.then(() => {
+                syncFullscreenUI();
+              }).catch(() => {
+                state.pseudoFullscreen = true;
+                syncFullscreenUI();
+              });
+            } else {
+              setTimeout(() => {
+                if (!isNativeFullscreen()) {
+                  state.pseudoFullscreen = true;
+                }
+                syncFullscreenUI();
+              }, 120);
+            }
+          } catch (err) {
+            state.pseudoFullscreen = true;
+            syncFullscreenUI();
+          }
+        } else {
+          // iPhone Safari / standalone fallback: clean edge-to-edge distraction-free full screen
+          state.pseudoFullscreen = true;
+          syncFullscreenUI();
+        }
+      }
+
+      fullscreenBtn.addEventListener('click', toggleFullscreen);
+      document.addEventListener('fullscreenchange', syncFullscreenUI);
+      document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+      document.getElementById('modeNotesBtn').addEventListener('click', () => setMode('notes'));
+      document.getElementById('modeDoodlesBtn').addEventListener('click', () => setMode('doodles'));
+
+      document.getElementById('toolPenBtn').addEventListener('click', () => setDoodleTool('pen'));
+      document.getElementById('toolEraserBtn').addEventListener('click', () => setDoodleTool('eraser'));
+      document.getElementById('toolPanBtn').addEventListener('click', () => setDoodleTool('pan'));
+
+      function syncPenSlidersUI() {
+        const previewPx = clamp(state.penThickness, 2, 14);
+        penSizePreview.style.width = previewPx.toFixed(1) + 'px';
+        penSizePreview.style.height = previewPx.toFixed(1) + 'px';
+        penSizePreview.style.opacity = state.penOpacity.toFixed(2);
+        penOpacityVal.textContent = Math.round(state.penOpacity * 100) + '%';
+      }
+
+      penSizeSlider.addEventListener('input', () => {
+        state.penThickness = parseFloat(penSizeSlider.value);
+        syncPenSlidersUI();
+        if (state.doodleTool !== 'pen') setDoodleTool('pen');
+      });
+
+      penOpacitySlider.addEventListener('input', () => {
+        state.penOpacity = parseFloat(penOpacitySlider.value);
+        syncPenSlidersUI();
+        if (state.doodleTool !== 'pen') setDoodleTool('pen');
+      });
+
+      document.getElementById('cancelDeleteBtn').addEventListener('click', closeDeleteConfirmModal);
+      document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+        const id = state.pendingDeleteBubbleId;
+        closeDeleteConfirmModal();
+        if (id !== null) performDeleteBubble(id);
+      });
+      deleteConfirmModal.addEventListener('pointerdown', (e) => {
+        if (e.target === deleteConfirmModal) {
+          closeDeleteConfirmModal();
+        }
+      });
+
+      document.getElementById('notesUndoBtn').addEventListener('click', undoNotes);
+      document.getElementById('doodlesUndoBtn').addEventListener('click', undoDoodles);
+
+      // Two-tap inline confirmation for Reset / Clear (and undoable!)
+      const notesClearBtn = document.getElementById('notesClearBtn');
+      notesClearBtn.addEventListener('click', () => {
+        const now = performance.now();
+        if (now < state.confirmNotesClearUntil) {
+          state.confirmNotesClearUntil = 0;
+          notesClearBtn.textContent = 'Reset';
+          notesClearBtn.classList.remove('danger-confirm');
+          cancelBranching();
+          const prevSnapshot = {
+            type: 'reset',
+            bubbles: state.bubbles.map((b) => Object.assign({}, b)),
+            nextBubbleId: state.nextBubbleId,
+            cam: Object.assign({}, state.workspaces.notes.cam),
+            waypoints: state.workspaces.notes.waypoints.slice()
+          };
+          createInitialBubble();
+          state.notesUndoStack.push(prevSnapshot);
+          updateUndoButtons();
+          renderWaypointTicks();
+        } else {
+          state.confirmNotesClearUntil = now + 2800;
+          notesClearBtn.textContent = 'Confirm?';
+          notesClearBtn.classList.add('danger-confirm');
+          setTimeout(() => {
+            if (performance.now() >= state.confirmNotesClearUntil) {
+              notesClearBtn.textContent = 'Reset';
+              notesClearBtn.classList.remove('danger-confirm');
+            }
+          }, 2850);
+        }
+      });
+
+      const doodlesClearBtn = document.getElementById('doodlesClearBtn');
+      doodlesClearBtn.addEventListener('click', () => {
+        if (state.strokes.length === 0 && !state.savedRec) return;
+        const now = performance.now();
+        if (now < state.confirmDoodlesClearUntil) {
+          if (state.doodleTransport === 'recording') finalizeDoodleRecording();
+          stopPlayback();
+          state.confirmDoodlesClearUntil = 0;
+          doodlesClearBtn.textContent = 'Clear';
+          doodlesClearBtn.classList.remove('danger-confirm');
+          state.doodlesUndoStack.push({
+            type: 'clear-all',
+            strokes: state.strokes.slice(),
+            waypoints: state.workspaces.doodles.waypoints.slice()
+          });
+          state.strokes = [];
+          state.savedRec = null;
+          state.workspaces.doodles.cam = { x: 0n, y: 0n, z: 0 };
+          state.workspaces.doodles.waypoints = [{ z: 0, x: 0n, y: 0n }];
+          state.workspaces.doodles.sliderMax = 16;
+          updateUndoButtons();
+          renderWaypointTicks();
+        } else {
+          state.confirmDoodlesClearUntil = now + 2800;
+          doodlesClearBtn.textContent = 'Confirm?';
+          doodlesClearBtn.classList.add('danger-confirm');
+          setTimeout(() => {
+            if (performance.now() >= state.confirmDoodlesClearUntil) {
+              doodlesClearBtn.textContent = 'Clear';
+              doodlesClearBtn.classList.remove('danger-confirm');
+            }
+          }, 2850);
+        }
+      });
+
+      // Bottom Zoom & Playback Bar
+      document.getElementById('homeZoomBtn').addEventListener('click', () => {
+        stopPlayback();
+        cancelBranching();
+        const ws = currentWS();
+        const homeZ = state.mode === 'notes' ? defaultNotesStartZ() : 0;
+        ws.cam.x = 0n;
+        ws.cam.y = 0n;
+        ws.cam.z = homeZ;
+      });
+
+      recBtn.addEventListener('click', startDoodleRecording);
+      playBtn.addEventListener('click', playDoodleTransport);
+      stopBtn.addEventListener('click', stopDoodleTransport);
+
+      document.querySelectorAll('.speed-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.playSpeed = parseFloat(btn.getAttribute('data-speed'));
+          document.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+        });
+      });
+
+      zoomSlider.addEventListener('pointerdown', () => {
+        stopPlayback();
+        cancelBranching();
+        state.isScrubbingSlider = true;
+        state.flightPath = buildFlightPath(currentWS());
+      });
+
+      zoomSlider.addEventListener('input', () => {
+        const ws = currentWS();
+        if (!state.flightPath) {
+          state.flightPath = buildFlightPath(ws);
+        }
+        const targetZ = clamp(parseFloat(zoomSlider.value), MIN_Z, MAX_Z);
+        ws.cam.z = targetZ;
+        const pos = sampleFlightPath(state.flightPath, targetZ);
+        ws.cam.x = pos.x;
+        ws.cam.y = pos.y;
+      });
+
+      function endSliderScrub() {
+        if (state.isScrubbingSlider) {
+          state.isScrubbingSlider = false;
+          state.flightPath = null;
+        }
+      }
+
+      window.addEventListener('pointerup', endSliderScrub);
+      window.addEventListener('pointercancel', endSliderScrub);
+      window.addEventListener('resize', resizeCanvases);
+      // Prevent iOS Safari keyboard focus from scrolling the fixed canvas out of frame
+      window.addEventListener('scroll', () => {
+        if (window.scrollX !== 0 || window.scrollY !== 0) {
+          window.scrollTo(0, 0);
+        }
+      });
+
+      // =========================================================================
+      // Safe LocalStorage Persistence (BigInt-safe for Home Screen PWA)
+      // =========================================================================
+      const STORAGE_KEY = 'infinite_brainstorm_v1';
+      let saveTimer = null;
+
+      function scheduleSaveState() {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveStateNow, 350);
+      }
+
+      function saveStateNow() {
+        try {
+          const payload = {
+            v: 1,
+            nextBubbleId: state.nextBubbleId,
+            bubbles: state.bubbles.map((b) => ({
+              id: b.id,
+              parentId: b.parentId,
+              exitAngle: b.exitAngle,
+              x: b.x.toString(),
+              y: b.y.toString(),
+              log2Scale: b.log2Scale,
+              depth: b.depth,
+              text: b.text
+            })),
+            strokes: state.strokes.map((st) => ({
+              originX: st.originX.toString(),
+              originY: st.originY.toString(),
+              log2Scale: st.log2Scale,
+              thickness: st.thickness,
+              opacity: st.opacity,
+              points: st.points.map((p) => [
+                Math.round(p.x * 10) / 10,
+                Math.round(p.y * 10) / 10
+              ]),
+              minX: st.minX,
+              minY: st.minY,
+              maxX: st.maxX,
+              maxY: st.maxY
+            })),
+            notesWaypoints: state.workspaces.notes.waypoints.map((w) => ({
+              z: w.z,
+              x: w.x.toString(),
+              y: w.y.toString()
+            })),
+            doodlesWaypoints: state.workspaces.doodles.waypoints.map((w) => ({
+              z: w.z,
+              x: w.x.toString(),
+              y: w.y.toString()
+            }))
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ type: 'BACKROOM_BRAINSTORM_UPDATED', payload: payload }, '*'); } catch (_pe) {}
+          }
+        } catch (err) {
+          // Ignore storage quota or sandboxed iframe blocks silently
+        }
+      }
+
+      function loadSavedState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const data = JSON.parse(raw);
+          if (!data || !Array.isArray(data.bubbles) || data.bubbles.length === 0) return false;
+
+          state.bubbles = data.bubbles.map((b) => ({
+            id: Number(b.id),
+            parentId: b.parentId === null ? null : Number(b.parentId),
+            exitAngle: Number(b.exitAngle) || 0,
+            x: BigInt(b.x),
+            y: BigInt(b.y),
+            log2Scale: Number(b.log2Scale) || 0,
+            depth: Number(b.depth) || 0,
+            text: String(b.text || '')
+          }));
+          state.nextBubbleId = Number(data.nextBubbleId) || (state.bubbles.length + 2);
+
+          if (Array.isArray(data.strokes)) {
+            state.strokes = data.strokes.map((st) => ({
+              originX: BigInt(st.originX),
+              originY: BigInt(st.originY),
+              log2Scale: Number(st.log2Scale) || 0,
+              thickness: Number(st.thickness) || 2.3,
+              opacity: Number(st.opacity) || 0.95,
+              startX: 0,
+              startY: 0,
+              points: (st.points || []).map((pt) => ({ x: Number(pt[0]) || 0, y: Number(pt[1]) || 0, t: 0 })),
+              minX: Number(st.minX) || 0,
+              minY: Number(st.minY) || 0,
+              maxX: Number(st.maxX) || 0,
+              maxY: Number(st.maxY) || 0,
+              startedAt: 0
+            })).filter((st) => st.points.length > 0);
+          }
+
+          if (Array.isArray(data.notesWaypoints) && data.notesWaypoints.length > 0) {
+            state.workspaces.notes.waypoints = data.notesWaypoints.map((w) => ({
+              z: Number(w.z) || 0,
+              x: BigInt(w.x),
+              y: BigInt(w.y)
+            }));
+          }
+          if (Array.isArray(data.doodlesWaypoints) && data.doodlesWaypoints.length > 0) {
+            state.workspaces.doodles.waypoints = data.doodlesWaypoints.map((w) => ({
+              z: Number(w.z) || 0,
+              x: BigInt(w.x),
+              y: BigInt(w.y)
+            }));
+          }
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      window.addEventListener('pointerup', scheduleSaveState);
+      window.addEventListener('keyup', scheduleSaveState);
+
+      // =========================================================================
+      // Initialize App
+      // =========================================================================
+      resizeCanvases();
+      syncPenSlidersUI();
+      createInitialBubble();
+      loadSavedState();
+      renderWaypointTicks();
+      syncZoomUI();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+
+<script id="br-embed-bridge-js">
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  if (inFrame) {
+    document.documentElement.classList.add('in-br-frame');
+  }
+  function closeToTreehouse(e) {
+    if (inFrame) {
+      if (e) e.preventDefault();
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"]') : null;
+    if (a && inFrame) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToTreehouse(e);
+    }
+  }, true);
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'doodle') {
+        var db = document.querySelector('[id="modeDoodlesBtn"]');
+        if (db) db.click();
+      } else if (ev.data.subtab === 'notes') {
+        var nb = document.querySelector('[id="modeNotesBtn"]');
+        if (nb) nb.click();
+      } else if (ev.data.subtab === 'rack') {
+        var rb = document.querySelector('[data-tab="rack"]');
+        if (rb) rb.click();
+      }
+    }
+  });
+  function applyHashSubtab() {
+    var b = document.getElementById('modeNotesBtn');
+    if (b) b.click();
+  }
+  setTimeout(applyHashSubtab, 0);
+  document.addEventListener('DOMContentLoaded', applyHashSubtab);
+  window.addEventListener('load', applyHashSubtab);
+})();
+</script>
+</body>
+</html>

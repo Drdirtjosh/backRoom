@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+
+<style>
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131c33 0%, #060a14 72%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(6, 10, 20, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(38px, env(safe-area-inset-bottom, 38px)) 16px;
+  }
+  .br-room-wrap {
+    max-width: 600px;
+    margin: 0 auto;
+    display: block;
+  }
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child { margin-bottom: 0; }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active { transform: scale(0.92); }
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active { transform: scale(0.96); }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea, .br-select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus, .br-select:focus {
+    border-color: #fbbf24;
+  }
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  #fp-cork-canvas {
+    width: 100%;
+    height: 225px;
+    border-radius: 22px;
+    background: radial-gradient(circle at 50% 45%, #2a1c11 0%, #160f09 88%);
+    border: 2px solid rgba(217, 119, 6, 0.48);
+    box-shadow: inset 0 0 28px rgba(0,0,0,0.65), 0 14px 32px rgba(0,0,0,0.5);
+    display: block;
+    margin-bottom: 12px;
+  }
+  .fp-school-card {
+    padding: 13px 15px;
+    border-radius: 16px;
+    background: rgba(15,23,42,0.84);
+    border: 1px solid rgba(251,191,36,0.28);
+    margin-bottom: 9px;
+  }
+
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Future & Scholarships</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+
+    <div id="fp-view" class="br-room-wrap">
+      <canvas id="fp-cork-canvas" width="640" height="240"></canvas>
+
+      <div class="br-q-box">
+        <div id="fp-ask" class="br-q-ask"></div>
+        <div id="fp-chips" class="br-q-chips"></div>
+        <div class="br-q-bar">
+          <input id="fp-school-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Pin any school, trade, or apprenticeship...">
+          <button id="fp-add-school" class="br-q-send" type="button" aria-label="Pin">📌</button>
+        </div>
+      </div>
+
+      <div id="fp-next-step-card"></div>
+      <div id="fp-schools-list"></div>
+    </div>
+
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom \u00b7 Future, Trade & College Planner";
+
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  function closeToTreehouse(e) {
+    if (window.__brKillAllAudio) window.__brKillAllAudio(true);
+    if (inFrame) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"], [data-br-back]') : null;
+    if (a && inFrame) {
+      closeToTreehouse(e);
+    }
+  }, true);
+
+  if (!window.BackroomShared) {
+    var ac = null;
+    function getAC() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        if (!ac || ac.state === 'closed') ac = new C();
+        if (ac.state === 'suspended') ac.resume();
+        return ac;
+      } catch (_e) { return null; }
+    }
+    window.BackroomShared = {
+      readJSON: function (k, fb) {
+        try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_e) { return fb; }
+      },
+      writeJSON: function (k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) {}
+      },
+      sfxClick: function (freq) {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'triangle'; o.frequency.value = freq || 760;
+          g.gain.setValueAtTime(0.05, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.045);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.05);
+        } catch (_e) {}
+      },
+      sfxTypekey: function () { this.sfxClick(640 + Math.random() * 160); },
+      sfxBell: function () {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = 1046.5;
+          g.gain.setValueAtTime(0.08, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + 0.32);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.34);
+        } catch (_e) {}
+      },
+      copyText: function (txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function () {});
+        }
+      },
+      toast: function (msg) {
+        var el = document.getElementById('prop-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      }
+    };
+  } else {
+    var origToast = window.BackroomShared.toast;
+    window.BackroomShared.toast = function (msg) {
+      var el = document.getElementById('prop-toast');
+      if (el) {
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      } else if (origToast) {
+        origToast(msg);
+      }
+    };
+  }
+})();
+
+
+(function () {
+  const DIRECTORY = [
+    { name: 'UH Mānoa', kind: '4-Year', region: 'Stay Local', lat: 21.3, lon: -157.8, cost: '$11,304 in-state', rate: '73% accept', due: 'Jan 5 Priority · Oct 1 FAFSA' },
+    { name: 'UH Hilo', kind: '4-Year', region: 'Stay Local', lat: 19.7, lon: -155.1, cost: '$7,344 in-state', rate: '90% accept', due: 'Rolling / Mar 1 Priority' },
+    { name: 'Honolulu CC · Trades & Marine Tech', kind: 'Trade', region: 'Stay Local', lat: 21.32, lon: -157.87, cost: '$3,144/yr · Welding, Aero, Elec', rate: 'Open Enrollment', due: 'Aug 1 Fall' },
+    { name: 'IBEW / Carpenters Paid Apprenticeship', kind: 'Trade', region: 'Stay Local', lat: 21.35, lon: -157.9, cost: '$0 Tuition · Earn $22–$38/hr', rate: 'Aptitude + Interview', due: 'Quarterly Intake' },
+    { name: 'Kapiʻolani Community College', kind: '2-Year', region: 'Stay Local', lat: 21.27, lon: -157.8, cost: '$3,144/yr + Auto UH Transfer', rate: 'Open Enrollment', due: 'Aug 1 Fall · Oct 1 FAFSA' },
+    { name: 'Oregon State University (WUE)', kind: '4-Year', region: 'West Coast', lat: 44.56, lon: -123.28, cost: '~$18,900 WUE Tuition Discount', rate: '79% accept', due: 'Nov 1 Early · Feb 1 Reg' },
+    { name: 'San Diego State University', kind: '4-Year', region: 'West Coast', lat: 32.77, lon: -117.07, cost: '$20,170 Cal State', rate: '34% accept', due: 'Nov 30 CSU Deadline' },
+    { name: 'University of Washington', kind: '4-Year', region: 'West Coast', lat: 47.65, lon: -122.3, cost: 'Strong Merit + Financial Aid', rate: '43% accept', due: 'Nov 15 Common App' },
+    { name: 'Northwest Lineworker / Auto Tech', kind: 'Trade', region: 'West Coast', lat: 38.58, lon: -121.49, cost: '9–15 mo Cert · High Placement', rate: 'Hands-On', due: 'Rolling Starts' },
+    { name: 'Santa Barbara City College', kind: '2-Year', region: 'West Coast', lat: 34.4, lon: -119.7, cost: 'UC TAG Transfer Guarantee', rate: 'Open Enrollment', due: 'Aug 15 Fall' },
+    { name: 'NYU / East Coast Metro', kind: '4-Year', region: 'Big City', lat: 40.73, lon: -73.99, cost: 'Meets 100% Need', rate: '9%–25% accept', due: 'Nov 1 ED · Jan 5 RD' },
+    { name: 'AmeriCorps / Conservation Crew', kind: 'Work', region: 'Anywhere Warm', lat: 20.8, lon: -156.3, cost: 'Stipend + $7,395 Ed Award', rate: 'Ages 17–25', due: 'Spring & Summer' }
+  ];
+
+  let fState = window.BackroomShared.readJSON('br_future_pro_v3', { step: 0, vibe: '', region: '', grade: '', pins: [] });
+  function saveF() { window.BackroomShared.writeJSON('br_future_pro_v3', fState); }
+
+  const cCanv = document.getElementById('fp-cork-canvas');
+  const cCtx = cCanv.getContext('2d');
+
+  function mapLonLatToBoard(lon, lat, w, h) {
+    // Clean Pacific + Mainland US Corkboard Map projection (-162..-70 lon, 18..50 lat)
+    const clampedLon = Math.max(-162, Math.min(-70, Number(lon) || -157.8));
+    const clampedLat = Math.max(18, Math.min(50, Number(lat) || 21.3));
+    const x = 36 + ((clampedLon - (-162)) / 92) * (w - 72);
+    const y = (h - 32) - ((clampedLat - 18) / 32) * (h - 68);
+    return { x, y };
+  }
+
+  function drawCorkboard() {
+    const w = cCanv.width, h = cCanv.height;
+    cCtx.clearRect(0, 0, w, h);
+    // Cork grain & pinned blueprint grid
+    cCtx.strokeStyle = 'rgba(251, 191, 36, 0.11)';
+    cCtx.lineWidth = 1;
+    for (let gx = 32; gx < w; gx += 40) { cCtx.beginPath(); cCtx.moveTo(gx, 14); cCtx.lineTo(gx, h - 14); cCtx.stroke(); }
+    for (let gy = 24; gy < h; gy += 36) { cCtx.beginPath(); cCtx.moveTo(14, gy); cCtx.lineTo(w - 14, gy); cCtx.stroke(); }
+
+    // Subtle stylized Hawaiian Islands + Mainland US coastline silhouettes
+    cCtx.strokeStyle = 'rgba(251, 191, 36, 0.34)';
+    cCtx.fillStyle = 'rgba(251, 191, 36, 0.07)';
+    cCtx.lineWidth = 1.5;
+    // Hawai'i archipelago box
+    [[ -159.5, 22.1, 5 ], [ -157.9, 21.4, 6 ], [ -156.3, 20.8, 6 ], [ -155.5, 19.6, 8.5 ]].forEach(([lo, la, r]) => {
+      const p = mapLonLatToBoard(lo, la, w, h);
+      cCtx.beginPath(); cCtx.arc(p.x, p.y, r, 0, Math.PI * 2); cCtx.fill(); cCtx.stroke();
+    });
+    // Mainland outline
+    const usOutline = [[-124,48],[-123,38],[-118,33],[-106,31],[-97,27],[-82,26],[-80,32],[-74,41],[-70,44],[-84,46],[-104,49],[-124,48]];
+    cCtx.beginPath();
+    usOutline.forEach(([lo, la], idx) => {
+      const p = mapLonLatToBoard(lo, la, w, h);
+      if (idx === 0) cCtx.moveTo(p.x, p.y); else cCtx.lineTo(p.x, p.y);
+    });
+    cCtx.fill(); cCtx.stroke();
+
+    const pins = fState.pins.length ? fState.pins : DIRECTORY.slice(0, 4);
+    const home = mapLonLatToBoard(-155.5, 19.7, w, h);
+
+    // Red yarn connection lines from home pin to target pins
+    cCtx.strokeStyle = 'rgba(244, 63, 94, 0.62)';
+    cCtx.lineWidth = 1.6;
+    cCtx.setLineDash([5, 4]);
+    pins.slice(0, 6).forEach((pin) => {
+      const pt = mapLonLatToBoard(pin.lon, pin.lat, w, h);
+      cCtx.beginPath();
+      cCtx.moveTo(home.x, home.y);
+      cCtx.quadraticCurveTo((home.x + pt.x) * 0.5, Math.min(home.y, pt.y) - 22, pt.x, pt.y);
+      cCtx.stroke();
+    });
+    cCtx.setLineDash([]);
+
+    // Draw brass/neon pushpins + sticky tags
+    pins.slice(0, 6).forEach((pin, idx) => {
+      const pt = mapLonLatToBoard(pin.lon, pin.lat, w, h);
+      const oy = (idx % 2 === 0 ? -12 : 14);
+      cCtx.fillStyle = '#39ff14';
+      cCtx.beginPath(); cCtx.arc(pt.x, pt.y, 5.2, 0, Math.PI * 2); cCtx.fill();
+      cCtx.strokeStyle = '#052e16'; cCtx.lineWidth = 1.4; cCtx.stroke();
+      cCtx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      const label = pin.name.slice(0, 20);
+      const tw = cCtx.measureText(label).width;
+      const lx = Math.min(w - tw - 16, Math.max(10, pt.x + 8));
+      const ly = Math.min(h - 10, Math.max(18, pt.y + oy));
+      cCtx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      cCtx.fillRect(lx - 4, ly - 11, tw + 8, 15);
+      cCtx.fillStyle = '#fef3c7';
+      cCtx.fillText(label, lx, ly);
+    });
+  }
+
+  function renderFutureGuided() {
+    const ask = document.getElementById('fp-ask');
+    const chips = document.getElementById('fp-chips');
+    const stepCard = document.getElementById('fp-next-step-card');
+    const box = document.getElementById('fp-schools-list');
+    chips.innerHTML = '';
+
+    let list = [];
+    if (fState.step === 0) {
+      ask.textContent = 'Which path sounds most like you after high school?';
+      list = [['🔧 Paid Trade', 'Trade'], ['🎓 4-Year College', '4-Year'], ['🌊 2-Year College', '2-Year'], ['🧭 Work / Gap Year', 'Work']];
+    } else if (fState.step === 1) {
+      ask.textContent = 'Where do you want to be?';
+      list = [['🏝 Stay Local', 'Stay Local'], ['🌲 West Coast', 'West Coast'], ['🏙 Big City', 'Big City'], ['☀️ Anywhere', 'Any']];
+    } else if (fState.step === 2) {
+      ask.textContent = 'What grade are you in right now?';
+      list = [['9th–10th', '10'], ['11th Junior', '11'], ['12th Senior', '12']];
+    } else {
+      ask.textContent = 'Want to pin financial aid or try another path?';
+      list = [['+ Pin FAFSA (Oct 1)', 'fafsa'], ['+ Pin Local Scholarship', 'hcf'], ['↺ Try Another Path', 'reset']];
+    }
+
+    list.forEach(([lbl, val]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+      b.addEventListener('click', () => {
+        window.BackroomShared.sfxClick(840);
+        if (val === 'reset') { fState.step = 0; saveF(); renderFutureGuided(); return; }
+        if (val === 'fafsa') {
+          if (!fState.pins.some(p => p.name === 'FAFSA Financial Aid')) {
+            fState.pins.unshift({ id: Date.now(), name: 'FAFSA Financial Aid', cost: 'Free Federal Grants', rate: 'Opens Oct 1', due: 'Priority Mar 1', lat: 38.9, lon: -77.0 });
+          }
+          saveF(); renderFutureGuided(); return;
+        }
+        if (val === 'hcf') {
+          if (!fState.pins.some(p => p.name.indexOf('Hawaiʻi Community Foundation') !== -1)) {
+            fState.pins.unshift({ id: Date.now(), name: 'Hawaiʻi Community Foundation Scholarship', cost: '1 App → 200+ Funds', rate: '$1k–$5k', due: 'Due mid-Feb', lat: 21.3, lon: -157.8 });
+          }
+          saveF(); renderFutureGuided(); return;
+        }
+        if (fState.step === 0) { fState.vibe = val; fState.step = 1; }
+        else if (fState.step === 1) {
+          fState.region = val;
+          const matches = DIRECTORY.filter(d => (d.kind === fState.vibe) && (val === 'Any' || d.region === val || d.region === 'Stay Local'));
+          (matches.length ? matches : DIRECTORY.filter(d => d.kind === fState.vibe)).slice(0, 3).forEach(m => {
+            if (!fState.pins.some(p => p.name === m.name)) fState.pins.push(Object.assign({ id: Date.now() + Math.random() }, m));
+          });
+          fState.step = 2;
+        } else if (fState.step === 2) {
+          fState.grade = val; fState.step = 3; window.BackroomShared.sfxBell();
+        }
+        saveF(); renderFutureGuided();
+      });
+      chips.appendChild(b);
+    });
+
+    if (fState.grade) {
+      const advice = fState.grade === '10'
+        ? 'Next Move: Zero rush — try 1 hands-on class or summer job you enjoy.'
+        : (fState.grade === '11'
+          ? 'Next Move: Tour 1 local campus or trade shop this spring · Common App opens Aug 1 · FAFSA opens Oct 1.'
+          : 'Next Move: Aug 1 Common App → Oct 1 FAFSA → Nov 1 Early → Jan 15 Regular → May 1 Decision Day.');
+      stepCard.innerHTML = `<div class="br-card" style="border-color:rgba(57,255,20,0.35);font-size:13.5px;color:#dcfce7;"><strong>✓ ${advice}</strong></div>`;
+    } else stepCard.innerHTML = '';
+
+    box.innerHTML = '';
+    fState.pins.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'fp-school-card';
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <div style="font-size:15px;font-weight:820;color:#fef3c7;">📌 ${String(s.name || '').replace(/</g,'&lt;')}</div>
+            <div style="font-size:12.5px;color:#39ff14;margin-top:3px;">${String(s.cost || 'Pinned').replace(/</g,'&lt;')} · ${String(s.rate || '').replace(/</g,'&lt;')}</div>
+            ${s.due ? `<div style="font-size:12px;color:#94a3b8;margin-top:2px;">Deadlines: ${String(s.due).replace(/</g,'&lt;')}</div>` : ''}
+          </div>
+          <button class="br-icon-x" type="button" aria-label="Remove">✕</button>
+        </div>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        fState.pins = fState.pins.filter(x => x.id !== s.id);
+        saveF(); renderFutureGuided();
+      });
+      box.appendChild(card);
+    });
+    drawCorkboard();
+  }
+
+  function pinCustomSchool() {
+    const inp = document.getElementById('fp-school-in');
+    const q = inp.value.trim(); if (!q) return; inp.value = '';
+    const found = DIRECTORY.find(d => d.name.toLowerCase().includes(q.toLowerCase()));
+    if (found) fState.pins.unshift(Object.assign({ id: Date.now() }, found));
+    else fState.pins.unshift({ id: Date.now(), name: q, cost: 'Custom Pin', rate: 'Target Program', due: 'Check Program Deadlines', lat: 34.0, lon: -118.2 });
+    saveF(); window.BackroomShared.sfxBell(); renderFutureGuided();
+  }
+  document.getElementById('fp-add-school').addEventListener('click', pinCustomSchool);
+  document.getElementById('fp-school-in').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); pinCustomSchool(); }
+  });
+
+  renderFutureGuided();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: #0c0705; color: #fef3c7;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #cellarCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .hud-top {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 14px; right: 14px;
+    display: flex; justify-content: space-between; align-items: center; z-index: 6; pointer-events: none;
+  }
+  .smash-badge {
+    pointer-events: auto;
+    background: rgba(20, 12, 8, 0.82); border: 1.5px solid rgba(245, 158, 11, 0.5);
+    backdrop-filter: blur(8px); padding: 7px 15px; border-radius: 999px;
+    font-size: 13px; font-weight: 900; color: #fde68a;
+  }
+  .restock-btn {
+    pointer-events: auto;
+    border: 1.5px solid #fbbf24; background: linear-gradient(135deg, #78350f, #451a03);
+    color: #fef3c7; font-size: 13px; font-weight: 900;
+    padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  }
+
+  .hud-bottom {
+    position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; z-index: 6;
+    background: rgba(17, 10, 7, 0.85); border: 1.5px solid rgba(245, 158, 11, 0.4);
+    padding: 6px; border-radius: 999px; backdrop-filter: blur(8px);
+  }
+  .tool-pill {
+    border: none; background: transparent; color: #d6c3a5;
+    font-size: 13px; font-weight: 900; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  }
+  .tool-pill.active {
+    background: linear-gradient(135deg, #f59e0b, #b45309); color: #1c0f02;
+  }
+</style>
+
+<style id="br-embed-bridge-css">
+  html.in-br-frame .topbar,
+  html.in-br-frame header.top,
+  html.in-br-frame header.h-12,
+  html.in-br-frame header.top-bar,
+  html.in-br-frame #hudBar,
+  html.in-br-frame #topBar,
+  html.in-br-frame .hud-top,
+  html.in-br-frame .top-bar {
+    padding-left: 52px !important;
+  }
+</style>
+</head>
+<body>
+  <canvas id="cellarCanvas"></canvas>
+
+  <div class="hud-top">
+    <div class="smash-badge" id="smashScore">Tap bottles, CRTs &amp; crates • 0 Smashed</div>
+    <button type="button" class="restock-btn" id="restockBtn">Restock Shelf</button>
+  </div>
+
+  <div class="hud-bottom" id="toolPicker">
+    <button type="button" class="tool-pill active" data-tool="bat">Alloy Bat</button>
+    <button type="button" class="tool-pill" data-tool="crowbar">Crowbar</button>
+    <button type="button" class="tool-pill" data-tool="brick">Throw Brick</button>
+  </div>
+
+<script>
+document.title = "3D Rage Cellar";
+window.addEventListener("load", function () {
+  "use strict";
+  if (typeof THREE === "undefined") return;
+
+  var canvas = document.getElementById("cellarCanvas");
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x120a07);
+  scene.fog = new THREE.FogExp2(0x120a07, 0.065);
+
+  var camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 60);
+  var baseCamPos = new THREE.Vector3(0, 1.85, 5.4);
+  camera.position.copy(baseCamPos);
+  camera.lookAt(0, 1.45, -1.2);
+
+  // Procedural brick wall texture
+  function makeBrickTex() {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    var g = c.getContext("2d");
+    g.fillStyle = "#241712"; g.fillRect(0, 0, 256, 256);
+    for (var row = 0; row < 8; row++) {
+      var off = (row % 2) * 32;
+      for (var col = -1; col < 5; col++) {
+        g.fillStyle = row % 3 === 0 ? "#4c2218" : (col % 2 ? "#59281c" : "#3f1c14");
+        g.fillRect(col * 64 + off + 3, row * 32 + 3, 58, 26);
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 2.5);
+    return tex;
+  }
+
+  var brickMat = new THREE.MeshStandardMaterial({ map: makeBrickTex(), roughness: 0.88 });
+  var backWall = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), brickMat);
+  backWall.position.set(0, 3.2, -3.4);
+  backWall.receiveShadow = true;
+  scene.add(backWall);
+
+  var sideL = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), brickMat);
+  sideL.rotation.y = Math.PI / 2; sideL.position.set(-5.6, 3.2, 1.2);
+  scene.add(sideL);
+
+  var sideR = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), brickMat);
+  sideR.rotation.y = -Math.PI / 2; sideR.position.set(5.6, 3.2, 1.2);
+  scene.add(sideR);
+
+  var floorMat = new THREE.MeshStandardMaterial({ color: 0x1d1816, roughness: 0.92 });
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Heavy wooden workbench & upper shelf
+  var woodMat = new THREE.MeshStandardMaterial({ color: 0x4f3019, roughness: 0.78 });
+  var benchTop = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.16, 1.4), woodMat);
+  benchTop.position.set(0, 0.95, -1.5);
+  benchTop.castShadow = benchTop.receiveShadow = true;
+  scene.add(benchTop);
+
+  [-2.9, 2.9].forEach(function (lx) {
+    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 1.2), woodMat);
+    leg.position.set(lx, 0.475, -1.5);
+    scene.add(leg);
+  });
+
+  var upperShelf = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.12, 0.95), woodMat);
+  upperShelf.position.set(0, 2.25, -2.1);
+  upperShelf.castShadow = upperShelf.receiveShadow = true;
+  scene.add(upperShelf);
+
+  // Swinging industrial cage light
+  var hemi = new THREE.HemisphereLight(0xffdcb0, 0x1b110c, 0.42);
+  scene.add(hemi);
+
+  var cageGroup = new THREE.Group();
+  cageGroup.position.set(0, 4.3, -0.8);
+  var cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+  cord.position.y = -0.55;
+  cageGroup.add(cord);
+  var bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffe49e }));
+  bulbMesh.position.y = -1.12;
+  cageGroup.add(bulbMesh);
+  var spot = new THREE.PointLight(0xffbf66, 1.85, 16, 1.6);
+  spot.position.y = -1.18;
+  spot.castShadow = true;
+  cageGroup.add(spot);
+  scene.add(cageGroup);
+
+  var targets = [];
+  var shards = [];
+  var projectiles = [];
+  var smashedCount = 0;
+  var shakePower = 0;
+  var currentTool = "bat";
+  var audioCtx = null;
+
+  function playSmashSound(kind) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var now = audioCtx.currentTime;
+      var dur = kind === "crt" ? 0.52 : 0.36;
+      var len = Math.floor(audioCtx.sampleRate * dur);
+      var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) {
+        var decay = Math.exp(-i / (audioCtx.sampleRate * (kind === "wood" ? 0.08 : 0.11)));
+        var tinkle = Math.sin(i * (0.28 + (i % 7) * 0.05)) * 0.35;
+        d[i] = ((Math.random() * 2 - 1) * 0.75 + (kind === "glass" ? tinkle : 0)) * decay;
+      }
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      var flt = audioCtx.createBiquadFilter();
+      flt.type = kind === "wood" ? "lowpass" : "highpass";
+      flt.frequency.value = kind === "wood" ? 680 : 1250;
+      var g = audioCtx.createGain();
+      g.gain.value = 0.42;
+      src.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
+      src.start(now);
+
+      if (kind === "crt") {
+        var osc = audioCtx.createOscillator();
+        var og = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+        og.gain.setValueAtTime(0.22, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.connect(og); og.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.35);
+      }
+    } catch (_e) {}
+  }
+
+  function makeBottle(colorHex, x, y, z) {
+    var g = new THREE.Group();
+    var mat = new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.12, transmission: 0.55, transparent: true, opacity: 0.86 });
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.42, 16), mat);
+    body.position.y = 0.21;
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 0.22, 14), mat);
+    neck.position.y = 0.52;
+    g.add(body); g.add(neck);
+    g.position.set(x, y, z);
+    g.userData = { kind: "glass", color: colorHex, yFloor: y };
+    scene.add(g);
+    targets.push(g);
+  }
+
+  function makeCRT(x, y, z) {
+    var g = new THREE.Group();
+    var caseMat = new THREE.MeshStandardMaterial({ color: 0x8a8275, roughness: 0.65 });
+    var box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.62, 0.58), caseMat);
+    box.position.y = 0.31;
+    var scrMat = new THREE.MeshStandardMaterial({ color: 0x0b2918, emissive: 0x16a34a, emissiveIntensity: 0.65, roughness: 0.2 });
+    var scr = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.44), scrMat);
+    scr.position.set(0, 0.33, 0.295);
+    g.add(box); g.add(scr);
+    g.position.set(x, y, z);
+    g.userData = { kind: "crt", color: 0x34d399, yFloor: y };
+    scene.add(g);
+    targets.push(g);
+  }
+
+  function makePlateStack(x, y, z) {
+    var g = new THREE.Group();
+    var pMat = new THREE.MeshStandardMaterial({ color: 0xf1ece1, roughness: 0.25 });
+    for (var i = 0; i < 3; i++) {
+      var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.045, 18), pMat);
+      pl.position.y = 0.03 + i * 0.055;
+      g.add(pl);
+    }
+    g.position.set(x, y, z);
+    g.userData = { kind: "glass", color: 0xf1ece1, yFloor: y };
+    scene.add(g);
+    targets.push(g);
+  }
+
+  function makeCrate(x, y, z) {
+    var g = new THREE.Group();
+    var cMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
+    var box = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), cMat);
+    box.position.y = 0.34;
+    g.add(box);
+    g.position.set(x, y, z);
+    g.userData = { kind: "wood", color: 0x8c582b, yFloor: y };
+    scene.add(g);
+    targets.push(g);
+  }
+
+  function stockRoom() {
+    targets.forEach(function (t) { scene.remove(t); });
+    targets = [];
+    // Upper shelf bottles & plates
+    [-2.4, -1.7, -1.0, 1.0, 1.7, 2.4].forEach(function (x, i) {
+      makeBottle(i % 2 ? 0x22c55e : 0xd97706, x, 2.31, -2.05);
+    });
+    makePlateStack(-0.3, 2.31, -2.05);
+    makePlateStack(0.35, 2.31, -2.05);
+
+    // Workbench CRTs, bottles & plates
+    makeCRT(-1.85, 1.03, -1.45);
+    makeCRT(0.0, 1.03, -1.45);
+    makeCRT(1.85, 1.03, -1.45);
+    makeBottle(0x38bdf8, -0.95, 1.03, -1.35);
+    makeBottle(0x16a34a, 0.95, 1.03, -1.35);
+    makePlateStack(-2.75, 1.03, -1.4);
+    makePlateStack(2.75, 1.03, -1.4);
+
+    // Floor crates
+    makeCrate(-1.7, 0, -0.35);
+    makeCrate(0.0, 0, -0.35);
+    makeCrate(1.7, 0, -0.35);
+  }
+  stockRoom();
+
+  function shatterTarget(obj) {
+    var idx = targets.indexOf(obj);
+    if (idx === -1) return;
+    targets.splice(idx, 1);
+
+    var center = new THREE.Vector3();
+    obj.getWorldPosition(center);
+    center.y += 0.25;
+    var kind = obj.userData.kind;
+    var col = obj.userData.color;
+    scene.remove(obj);
+
+    playSmashSound(kind);
+    shakePower = kind === "crt" ? 0.22 : 0.14;
+    cageSwingVel += (Math.random() > 0.5 ? 1 : -1) * 0.045;
+    smashedCount++;
+    document.getElementById("smashScore").textContent = "Smashed: " + smashedCount + (targets.length === 0 ? " • Tap Restock!" : "");
+
+    var count = kind === "crt" ? 30 : 22;
+    for (var i = 0; i < count; i++) {
+      var geo = kind === "wood"
+        ? new THREE.BoxGeometry(0.08, 0.04, 0.24)
+        : new THREE.TetrahedronGeometry(0.055 + Math.random() * 0.06);
+      var shardColor = (kind === "crt" && i % 3 === 0) ? 0xfacc15 : col;
+      var mat = new THREE.MeshStandardMaterial({ color: shardColor, roughness: 0.25 });
+      var m = new THREE.Mesh(geo, mat);
+      m.position.copy(center);
+      m.userData = {
+        vx: (Math.random() - 0.5) * 5.2,
+        vy: 1.4 + Math.random() * 4.2,
+        vz: (Math.random() - 0.3) * 4.5,
+        rx: (Math.random() - 0.5) * 10,
+        ry: (Math.random() - 0.5) * 10,
+        life: 2.4 + Math.random() * 1.2
+      };
+      scene.add(m);
+      shards.push(m);
+    }
+  }
+
+  var raycaster = new THREE.Raycaster();
+  var pointer = new THREE.Vector2();
+
+  function onHitPointer(clientX, clientY) {
+    var rect = canvas.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+
+    // Collect all meshes inside targets
+    var meshes = [];
+    targets.forEach(function (g) {
+      g.children.forEach(function (ch) { ch.userData._parentTarget = g; meshes.push(ch); });
+    });
+
+    var hits = raycaster.intersectObjects(meshes, false);
+    if (currentTool === "brick") {
+      var brick = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.11, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.85 })
+      );
+      brick.position.copy(camera.position).add(new THREE.Vector3(0, -0.25, -0.4));
+      var dir = raycaster.ray.direction.clone().normalize();
+      brick.userData = { vel: dir.multiplyScalar(17), hitTarget: hits.length ? hits[0].object.userData._parentTarget : null, life: 1.2 };
+      scene.add(brick);
+      projectiles.push(brick);
+    } else if (hits.length) {
+      shatterTarget(hits[0].object.userData._parentTarget);
+    } else if (targets.length) {
+      // Near-miss swing still clips closest target near ray
+      var best = null, bestDist = 0.85;
+      targets.forEach(function (t) {
+        var p = t.position.clone().add(new THREE.Vector3(0, 0.25, 0));
+        var d = raycaster.ray.distanceToPoint(p);
+        if (d < bestDist) { bestDist = d; best = t; }
+      });
+      if (best) shatterTarget(best);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", function (e) { onHitPointer(e.clientX, e.clientY); });
+
+  document.getElementById("toolPicker").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-tool]");
+    if (!b) return;
+    currentTool = b.getAttribute("data-tool");
+    document.querySelectorAll(".tool-pill").forEach(function (p) { p.classList.toggle("active", p === b); });
+  });
+
+  document.getElementById("restockBtn").addEventListener("click", function () {
+    stockRoom();
+    document.getElementById("smashScore").textContent = "Fresh shelf stocked • Smashed: " + smashedCount;
+  });
+
+  window.addEventListener("resize", function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  var cageAngle = 0.08, cageSwingVel = 0;
+  var prev = performance.now();
+
+  function animate(now) {
+    var dt = Math.min(0.05, (now - prev) / 1000);
+    prev = now;
+
+    // Swinging overhead cage lamp
+    cageSwingVel += -2.8 * cageAngle * dt;
+    cageSwingVel *= 0.988;
+    cageAngle += cageSwingVel;
+    cageGroup.rotation.z = cageAngle;
+
+    // Projectiles (thrown bricks)
+    for (var p = projectiles.length - 1; p >= 0; p--) {
+      var pr = projectiles[p];
+      pr.position.addScaledVector(pr.userData.vel, dt);
+      pr.userData.vel.y -= 9.8 * dt;
+      pr.rotation.x += 8 * dt;
+      pr.userData.life -= dt;
+      var hitNow = null;
+      for (var ti = 0; ti < targets.length; ti++) {
+        if (pr.position.distanceTo(targets[ti].position.clone().add(new THREE.Vector3(0, 0.25, 0))) < 0.55) {
+          hitNow = targets[ti]; break;
+        }
+      }
+      if (hitNow) {
+        shatterTarget(hitNow);
+        scene.remove(pr); projectiles.splice(p, 1);
+      } else if (pr.userData.life <= 0 || pr.position.y < 0.05) {
+        scene.remove(pr); projectiles.splice(p, 1);
+      }
+    }
+
+    // Falling bouncing shards
+    for (var i = shards.length - 1; i >= 0; i--) {
+      var s = shards[i];
+      var u = s.userData;
+      s.position.x += u.vx * dt;
+      s.position.y += u.vy * dt;
+      s.position.z += u.vz * dt;
+      u.vy -= 11.5 * dt;
+      s.rotation.x += u.rx * dt;
+      s.rotation.y += u.ry * dt;
+      if (s.position.y < 0.04) {
+        s.position.y = 0.04;
+        u.vy = Math.abs(u.vy) * 0.36;
+        u.vx *= 0.72; u.vz *= 0.72;
+      }
+      u.life -= dt;
+      if (u.life <= 0) { scene.remove(s); shards.splice(i, 1); }
+    }
+
+    if (shakePower > 0.002) {
+      camera.position.set(
+        baseCamPos.x + (Math.random() - 0.5) * shakePower,
+        baseCamPos.y + (Math.random() - 0.5) * shakePower,
+        baseCamPos.z
+      );
+      shakePower *= 0.84;
+    } else {
+      camera.position.copy(baseCamPos);
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+});
+</script>
+
+<script id="br-embed-bridge-js">
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  if (inFrame) {
+    document.documentElement.classList.add('in-br-frame');
+  }
+  function closeToTreehouse(e) {
+    if (inFrame) {
+      if (e) e.preventDefault();
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"]') : null;
+    if (a && inFrame) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToTreehouse(e);
+    }
+  }, true);
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'doodle') {
+        var db = document.querySelector('[id="modeDoodlesBtn"]');
+        if (db) db.click();
+      } else if (ev.data.subtab === 'notes') {
+        var nb = document.querySelector('[id="modeNotesBtn"]');
+        if (nb) nb.click();
+      } else if (ev.data.subtab === 'rack') {
+        var rb = document.querySelector('[data-tab="rack"]');
+        if (rb) rb.click();
+      }
+    }
+  });
+  window.addEventListener('load', function () {
+    var h = (window.location.hash || '').replace(/^#/, '');
+    if (h === 'doodle') {
+      var db = document.querySelector('[id="modeDoodlesBtn"]');
+      if (db) db.click();
+    } else if (h === 'rack') {
+      var rb = document.querySelector('[data-tab="rack"]');
+      if (rb) rb.click();
+    }
+  });
+})();
+</script>
+</body>
+</html>

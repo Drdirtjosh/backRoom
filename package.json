@@ -1,0 +1,9 @@
+{
+  "name": "backroom",
+  "version": "16.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "printf 'worker.js\\n_worker.js\\nwrangler.jsonc\\npackage.json\\n.assetsignore\\n' > .assetsignore"
+  }
+}

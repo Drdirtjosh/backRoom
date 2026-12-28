@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+<style>
+  /* Built directly on Joshua's The Boss (/work/ work.css) visual & functional standard */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 17px; line-height: 1.45;
+    background: #14110c; color: #f1e9d8;
+    min-height: 100dvh;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  [hidden] { display: none !important; }
+  button, input, select, textarea { font: inherit; color: inherit; font-size: 16px; }
+  button { cursor: pointer; }
+  h1, h2, h3 { font-family: Georgia, "Palatino Linotype", serif; font-weight: 400; margin: 0; line-height: 1.15; }
+
+  .top {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    background: #1d1810; border-bottom: 1px solid #3a3020;
+  }
+  .brand h1 { font-size: 1.38rem; color: #f7cf6a; }
+  .brand span { display: block; font-size: .82rem; color: #b6a98c; font-weight: 700; }
+  .add-top-btn {
+    border: 1px solid #f7cf6a; background: #2b2214; color: #f7cf6a;
+    border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: .86rem;
+  }
+
+  main { max-width: 760px; margin: 0 auto; padding: 14px 14px 28px; }
+
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: #1d1810; border-top: 1px solid #3a3020;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabs button {
+    border: 0; background: transparent; padding: 8px 0 9px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 19px; color: #b6a98c;
+  }
+  .tabs button span { font-size: .72rem; font-weight: 800; }
+  .tabs button.on { color: #f7cf6a; }
+
+  /* Day header & daily time-cap meter */
+  .dayhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .dayhead .nav {
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid #5a4a30; background: #221c13; font-size: 20px;
+  }
+  .dayhead .what { flex: 1; text-align: center; }
+  .dayhead h2 { font-size: 1.35rem; color: #f1e9d8; }
+  .dayhead .when { color: #b6a98c; font-weight: 700; font-size: .9rem; }
+  .to-today {
+    display: block; margin: 0 auto 10px;
+    border: 1px solid #f7cf6a; color: #f7cf6a; background: transparent;
+    border-radius: 999px; padding: 6px 16px; font-weight: 800; font-size: .88rem;
+  }
+  .meter {
+    background: #221c13; border: 1px solid #3a3020; border-radius: 14px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .meter .row { display: flex; justify-content: space-between; font-weight: 800; font-size: .92rem; }
+  .meter .bar { height: 10px; border-radius: 999px; background: #3a3020; overflow: hidden; margin-top: 6px; }
+  .meter .bar div { height: 100%; background: linear-gradient(90deg, #6fbf7a, #f7cf6a); width: 0; transition: width .28s; }
+  .meter.over { border-color: #d9a066; }
+  .meter.over .row span:last-child { color: #f6a04d; }
+
+  .win {
+    text-align: center; background: #1f3322; border: 1px solid #4f8f5a;
+    color: #cdeccf; border-radius: 14px; padding: 12px; font-weight: 800; margin-bottom: 12px;
+  }
+  .late {
+    border: 2px solid #c8553d; background: #2a1712; border-radius: 16px;
+    padding: 10px 12px 4px; margin-bottom: 14px;
+  }
+  .late h3 { color: #ffb4a3; font-size: 1.05rem; margin-bottom: 4px; }
+  .late p { margin: 0 0 8px; color: #e9c3b8; font-size: .88rem; }
+
+  /* Color-striped task cards */
+  .task {
+    --c: #f7cf6a;
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 12px;
+    background: #221c13; border: 1px solid #3a3020; border-left: 6px solid var(--c);
+    border-radius: 14px; padding: 12px; margin-bottom: 10px;
+  }
+  .task.done { opacity: .62; }
+  .task.done .title { text-decoration: line-through; }
+  .check {
+    width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--c);
+    background: transparent; display: grid; place-items: center;
+    font-size: 20px; font-weight: 900; color: #14110c; margin-top: 2px;
+  }
+  .task.done .check, .sub.done .box { background: var(--c); }
+  .task .info { min-width: 0; }
+  .task .tag { display: inline-block; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--c); }
+  .task .mins { float: right; font-size: .8rem; font-weight: 800; color: #b6a98c; background: #2d2518; border-radius: 999px; padding: 1px 9px; }
+  .task .title { font-weight: 800; font-size: 1.05rem; margin: 2px 0; }
+  .task .line { color: #d5c9ae; font-size: .92rem; margin: 0; }
+  .task .from { color: #ffb4a3; font-size: .8rem; font-weight: 800; margin-left: 6px; }
+  .task .from.moved { color: #9fb7d6; }
+  .task-btns { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .how { border: 1px solid var(--c); color: var(--c); background: transparent; border-radius: 999px; padding: 4px 13px; font-weight: 800; font-size: .85rem; }
+  .move { border: 1px solid #5a4a30; color: #d5c9ae; background: transparent; border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: .83rem; }
+  .subs { grid-column: 1 / -1; list-style: none; margin: 6px 0 0; padding: 0; }
+  .sub { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed #3a3020; font-size: .93rem; cursor: pointer; }
+  .sub .box { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--c); display: grid; place-items: center; font-size: 14px; font-weight: 900; color: #14110c; }
+  .sub.done span:last-child { text-decoration: line-through; opacity: .6; }
+  .rest { text-align: center; color: #b6a98c; padding: 20px; }
+
+  /* Calendar */
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cal-head h2 { font-size: 1.3rem; }
+  .cal-head button { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #5a4a30; background: #221c13; font-size: 20px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal .dow { text-align: center; font-size: .72rem; font-weight: 800; color: #b6a98c; }
+  .cal .cell {
+    min-height: 58px; border-radius: 10px; background: #221c13; border: 1px solid #3a3020;
+    padding: 5px; text-align: left; display: flex; flex-direction: column; gap: 3px;
+  }
+  .cal .cell.off { background: transparent; border-color: transparent; }
+  .cal .cell .n { font-weight: 800; font-size: .84rem; }
+  .cal .cell .dots { display: flex; flex-wrap: wrap; gap: 3px; }
+  .cal .cell .dots i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+  .cal .cell.today { border-color: #f7cf6a; box-shadow: 0 0 0 1px #f7cf6a; }
+  .cal .cell.all { background: #1f3322; border-color: #4f8f5a; }
+  .cal .cell.missed { background: #2a1712; border-color: #c8553d; }
+  .cal .cell .tick { font-size: .68rem; font-weight: 800; color: #9fd9a6; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: .84rem; color: #d5c9ae; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+
+  /* Panels, Needs, Guides & Slide-over Sheet */
+  .panel { background: #221c13; border: 1px solid #3a3020; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .panel h2 { font-size: 1.15rem; margin-bottom: 8px; color: #f7cf6a; }
+  .panel p { margin: 0 0 8px; color: #d5c9ae; font-size: .93rem; }
+  .need { display: flex; gap: 10px; padding: 8px 0; border-top: 1px dashed #3a3020; cursor: pointer; }
+  .need:first-of-type { border-top: 0; }
+  .need .box { --c: #6fbf7a; flex: none; width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--c); display: grid; place-items: center; font-weight: 900; color: #14110c; }
+  .need.done .box { background: var(--c); }
+  .need .name { font-weight: 800; }
+  .need .note { display: block; color: #b6a98c; font-size: .86rem; }
+  .guide-link { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; border: 0; border-top: 1px dashed #3a3020; background: transparent; padding: 10px 0; }
+  .guide-link:first-of-type { border-top: 0; }
+  .guide-link i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .guide-link b { flex: 1; }
+  .field { display: block; font-weight: 800; margin: 8px 0; font-size: .92rem; }
+  .field input, .field select, .field textarea {
+    display: block; width: 100%; margin-top: 4px; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid #5a4a30; background: #14110c; color: #f1e9d8;
+  }
+  .btn { border: 0; border-radius: 999px; padding: 11px 18px; font-weight: 800; background: #f7cf6a; color: #2b2111; }
+  .btn.ghost { background: transparent; border: 1px solid #c8553d; color: #ffb4a3; }
+
+  .sheet { position: fixed; inset: 0; z-index: 20; background: #14110c; overflow-y: auto; }
+  .sheet-bar {
+    position: sticky; top: 0; background: #1d1810; border-bottom: 1px solid #3a3020;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .sheet-bar .close { border: 1px solid #5a4a30; background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 800; }
+  .sheet-body { --c: #f7cf6a; max-width: 760px; margin: 0 auto; padding: 14px 16px 60px; }
+  .sheet-body .tag { color: var(--c); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: .8rem; }
+  .sheet-body h2 { font-size: 1.5rem; margin: 4px 0 6px; }
+  .sheet-body .meta { color: #b6a98c; font-weight: 700; margin-bottom: 12px; }
+  .sheet-body h3 { font-size: 1.08rem; color: var(--c); margin: 16px 0 6px; }
+  .sheet-body ol, .sheet-body ul { padding-left: 1.3em; margin: 0; }
+  .sheet-body li { margin: 6px 0; }
+  .sheet-body .why { background: #221c13; border-left: 4px solid var(--c); border-radius: 8px; padding: 10px 12px; }
+</style>
+
+<style id="br-embed-bridge-css">
+  html.in-br-frame .topbar,
+  html.in-br-frame header.top,
+  html.in-br-frame header.h-12,
+  html.in-br-frame header.top-bar,
+  html.in-br-frame #hudBar,
+  html.in-br-frame #topBar,
+  html.in-br-frame .hud-top,
+  html.in-br-frame .top-bar {
+    padding-left: 52px !important;
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>The Boss</h1>
+    <span id="sub">Your work, one day at a time</span>
+  </div>
+  <button type="button" class="add-top-btn" id="openAddJobBtn">+ Add job</button>
+</header>
+
+<main id="main"></main>
+
+<nav class="tabs" aria-label="Sections">
+  <button type="button" data-tab="today" class="on">&#9745;<span>Today</span></button>
+  <button type="button" data-tab="calendar">&#128197;<span>Calendar</span></button>
+  <button type="button" data-tab="needs">&#128230;<span>Needs</span></button>
+  <button type="button" data-tab="guides">&#128214;<span>Guides</span></button>
+  <button type="button" data-tab="settings">&#9881;<span>Settings</span></button>
+</nav>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="sheet-bar"><button type="button" class="close" id="sheet-close">&#8249; Back</button></div>
+  <article class="sheet-body" id="sheet-body"></article>
+</div>
+
+<script>
+document.title = "The Boss";
+(function () {
+  "use strict";
+  var KEY = "backroom-boss-v2";
+  var $ = function (id) { return document.getElementById(id); };
+  var main = $("main");
+
+  var PROCS = {
+    outside: { name: "Outside & Skill", color: "#6fbf7a" },
+    work:    { name: "Work & Shift",    color: "#f7cf6a" },
+    school:  { name: "School & Study",  color: "#4fd1c5" },
+    create:  { name: "Build & Create",  color: "#f6a04d" },
+    gear:    { name: "Room & Gear",     color: "#9fb7d6" },
+    future:  { name: "Future Move",     color: "#e58ad6" }
+  };
+
+  var GUIDES = {
+    "outside-30": {
+      proc: "outside", title: "30 minutes outside with real gear", time: "30 min • zero scroll",
+      why: "Real balance, footwork, and fresh air reset your head faster than another hour in a lobby.",
+      need: ["Board, kendama, yo-yo, hacky sack, soccer ball, or sneakers", "Phone left in pocket or filming one real clip"],
+      steps: ["Pick one specific trick or drill before stepping out.", "Work that single move for 20 straight minutes.", "Take 5 calm minutes stretching or walking home."],
+      good: ["Sweat broke and shoulders dropped.", "Landed one cleaner rep than yesterday."],
+      stop: ["Checking feeds between tries — leave notifications off."]
+    },
+    "launchpad": {
+      proc: "gear", title: "5-minute night-before launchpad", time: "10 min • by the door",
+      why: "Morning rush brains drop keys, chargers, and signed slips. Night-you fixes morning-you in five minutes.",
+      need: ["Backpack or work bag", "Charger, keys, ID, water bottle"],
+      steps: ["Clear one spot right beside the door.", "Pack tomorrow's homework, uniform/apron, or skate tool now.", "Fill water bottle and set shoes together."],
+      good: ["Zero morning couch-flipping.", "Out the door calm with 5 minutes to spare."],
+      stop: ["Leaving wet clothes or loose cash crumpled at the bottom of the bag."]
+    },
+    "focus-sprint": {
+      proc: "school", title: "25-minute hard-homework sprint", time: "25 min • hardest page first",
+      why: "Knocking out the single hardest assignment first makes the rest of the night yours.",
+      need: ["Open notebook or assignment page", "Phone face-down across the room"],
+      steps: ["Write down the exact problem set or paragraph you are finishing.", "Go 25 minutes straight without switching tabs.", "Mark where you stopped so tomorrow picks right up."],
+      good: ["One real assignment completely done and packed."],
+      stop: ["Half-studying with videos playing over it."]
+    },
+    "create-block": {
+      proc: "create", title: "Make one real page, panel, or build", time: "25 min • mental outside",
+      why: "Drawing a comic panel, editing a chapter, or fixing something with your hands puts you in the creator seat instead of the consumer seat.",
+      need: ["Sketchpad, chapter draft, or workbench project"],
+      steps: ["Open straight to the next unfinished panel or paragraph.", "Finish one concrete piece before judging it."],
+      good: ["One new page or physical piece exists that did not exist this morning."]
+    },
+    "pay-check": {
+      proc: "work", title: "Check shifts, hours & cash tin", time: "15 min • weekly rhythm",
+      why: "Knowing your exact hours and upcoming shifts keeps bosses honest and stops surprise overdrafts.",
+      need: ["Work schedule photo or shift notes", "Last paystub"],
+      steps: ["Write every scheduled shift onto your week.", "Compare hours worked against gross pay on your stub.", "Set aside your save-cut first before spending."],
+      good: ["Every worked hour accounted for."]
+    }
+  };
+
+  var NEEDS = [
+    { group: "Daily launchpad (by your door)", items: [
+      { id: "n-bag", name: "Go-bag / backpack cleared out", note: "Dump old receipts and wrappers once a week." },
+      { id: "n-keys", name: "Keys, ID & charger hook", note: "One fixed spot so you never hunt at 7 AM." },
+      { id: "n-bottle", name: " sturdy water bottle", note: "Filled in the fridge the night before." }
+    ]},
+    { group: "Work & money basics", items: [
+      { id: "n-id", name: "Photo ID + Social Security or work permit copy", note: "Needed for any first W-2 job onboarding." },
+      { id: "n-tin", name: "Paystub & shift folder or cash tin", note: "Snap every schedule and paystub before tossing paper." },
+      { id: "n-resume", name: "1-page typed resume sheet", note: "Saved cleanly as a PNG/PDF on your phone." }
+    ]},
+    { group: "Outside & hands-on kit", items: [
+      { id: "n-skill", name: "One physical skill prop within reach", note: "Skateboard, kendama, yo-yo, hacky sack, or ball." },
+      { id: "n-tool", name: "Skate T-tool / multi-bit screwdriver", note: "Keep bearings, trucks, and loose hardware tight." }
+    ]}
+  ];
+
+  function iso(d) {
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+  function parse(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function today() {
+    var d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function load() {
+    var s = {};
+    try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_e) { s = {}; }
+    if (!s.start || !parse(s.start)) s.start = iso(today());
+    s.cap = Number(s.cap) || 90;
+    s.done = s.done || {};
+    s.needs = s.needs || {};
+    s.moved = s.moved || {};
+    s.removed = s.removed || {};
+    s.custom = Array.isArray(s.custom) ? s.custom : [];
+    return s;
+  }
+  var state = load();
+  var tab = "today";
+  var viewDay = null;
+  var calMonth = null;
+  var pendingConfirm = "";
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_e) {}
+  }
+
+  function dayNumber(d) { return Math.round((d - parse(state.start)) / 86400000) + 1; }
+  function dateOf(n) { return addDays(parse(state.start), n - 1); }
+  function longDate(d) { return d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); }
+
+  function baseTasksFor(n) {
+    if (n < 1) return [];
+    var cycle = ((n - 1) % 7) + 1;
+    var out = [
+      { key: "outside", proc: "outside", guide: "outside-30", title: "30 min real-world skill or outside session", minutes: 30, line: "Skate, kendama, footbag, ball, or brisk walk — no scroll feed.", subs: ["Pick one move or route", "20+ min active reps"] },
+      { key: "launchpad", proc: "gear", guide: "launchpad", title: "Set tomorrow's door launchpad", minutes: 10, line: "Bag packed, charger, keys, water filled." }
+    ];
+    if (cycle <= 5) {
+      out.splice(1, 0, { key: "focus", proc: "school", guide: "focus-sprint", title: "Hardest homework or study block first", minutes: 25, line: "25 focused minutes with phone across the room." });
+    }
+    if (cycle === 2 || cycle === 4 || cycle === 6) {
+      out.push({ key: "create", proc: "create", guide: "create-block", title: "Create one real page, panel, or fix-it", minutes: 20, line: "Comic panel, novel chapter edit, or hands-on build." });
+    }
+    if (cycle === 6) {
+      out.push({ key: "paycheck", proc: "work", guide: "pay-check", title: "Check work shifts & paystub tin", minutes: 15, line: "Verify hours worked and next week's shifts." });
+    }
+    if (cycle === 7) {
+      out.push({ key: "future", proc: "future", guide: "", title: "Check one college, trade, or resume step", minutes: 15, line: "Move one pin forward on your corkboard or resume." });
+    }
+
+    state.custom.forEach(function (c) {
+      if (c.repeat === "daily" || Number(c.day) === n) {
+        out.push({
+          key: c.key, proc: c.proc || "work", guide: "",
+          title: c.title, minutes: Number(c.minutes) || 15,
+          line: c.line || "", subs: c.subs || [], isCustom: true
+        });
+      }
+    });
+
+    return out.filter(function (t) { return !state.removed[n + ":" + t.key]; });
+  }
+
+  function entries(n) {
+    var out = [];
+    baseTasksFor(n).forEach(function (t) {
+      if (state.moved[n + ":" + t.key] === undefined) out.push({ n: n, t: t });
+    });
+    Object.keys(state.moved).forEach(function (k) {
+      if (state.moved[k] !== n) return;
+      var at = k.indexOf(":");
+      var from = +k.slice(0, at);
+      var key = k.slice(at + 1);
+      var found = baseTasksFor(from).filter(function (x) { return x.key === key; })[0];
+      if (found) out.push({ n: from, t: found, moved: true });
+    });
+    return out;
+  }
+
+  function doneKey(n, t) { return n + ":" + t.key; }
+  function isDone(n, t) { return !!state.done[doneKey(n, t)]; }
+
+  function lateWork(upTo) {
+    var out = [];
+    for (var n = Math.max(1, upTo - 30); n < upTo; n++) {
+      entries(n).forEach(function (e) {
+        if (!isDone(e.n, e.t)) out.push(e);
+      });
+    }
+    return out;
+  }
+
+  function procOf(t) { return PROCS[t.proc] || { name: "Work", color: "#f7cf6a" }; }
+
+  function taskCard(n, t, late, movedFrom, showDay) {
+    var proc = procOf(t);
+    var key = doneKey(n, t);
+    var done = isDone(n, t);
+    var subs = (t.subs || []).map(function (s, i) {
+      var sk = key + ":" + i;
+      var sd = !!state.done[sk];
+      return '<li class="sub' + (sd ? ' done' : '') + '" data-key="' + esc(sk) + '"><span class="box">' + (sd ? '&#10003;' : '') + '</span><span>' + esc(s) + '</span></li>';
+    }).join("");
+    return '<div class="task' + (done ? ' done' : '') + '" style="--c:' + proc.color + '">' +
+      '<button type="button" class="check" data-key="' + esc(key) + '" aria-label="Check off ' + esc(t.title) + '">' + (done ? '&#10003;' : '') + '</button>' +
+      '<div class="info">' +
+        '<span class="mins">' + t.minutes + ' min</span>' +
+        '<span class="tag">' + esc(proc.name) + '</span>' +
+        (late ? '<span class="from">from ' + esc(dateOf(n).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })) + '</span>' : '') +
+        (movedFrom && !late ? '<span class="from moved">moved from ' + esc(dateOf(n).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })) + '</span>' : '') +
+        '<p class="title">' + esc(t.title) + '</p>' +
+        (t.line ? '<p class="line">' + esc(t.line) + '</p>' : '') +
+      '</div>' +
+      '<div class="task-btns">' +
+        (t.guide ? '<button type="button" class="how" data-guide="' + esc(t.guide) + '">How to do it &#9656;</button>' : '') +
+        (!done ? '<button type="button" class="move" data-move="' + n + ':' + esc(t.key) + '" data-to="' + (showDay + 1) + '">Move to tomorrow &#8618;</button>' : '') +
+        '<button type="button" class="move" data-drop="' + n + ':' + esc(t.key) + '">Skip today</button>' +
+      '</div>' +
+      (subs ? '<ul class="subs">' + subs + '</ul>' : '') +
+    '</div>';
+  }
+
+  function viewToday() {
+    var now = dayNumber(today());
+    var n = viewDay || now;
+    var d = dateOf(n);
+    var list = entries(n);
+    var total = list.reduce(function (m, e) { return m + e.t.minutes; }, 0);
+    var did = list.reduce(function (m, e) { return m + (isDone(e.n, e.t) ? e.t.minutes : 0); }, 0);
+    var cap = state.cap;
+
+    var html = '<div class="dayhead">' +
+      '<button type="button" class="nav" data-go="' + (n - 1) + '" aria-label="Day before">&#8249;</button>' +
+      '<div class="what"><h2>' + (n < 1 ? 'Before Day 1' : 'Day ' + n) + '</h2><div class="when">' + esc(longDate(d)) + '</div></div>' +
+      '<button type="button" class="nav" data-go="' + (n + 1) + '" aria-label="Day after">&#8250;</button>' +
+    '</div>';
+    if (n !== now) html += '<button type="button" class="to-today" data-go="' + now + '">Back to today</button>';
+
+    if (n < 1) {
+      html += '<div class="panel"><h2>Plan starts ' + esc(longDate(dateOf(1))) + '</h2><p>Check your Needs list before Day 1.</p></div>';
+      main.innerHTML = html;
+      return;
+    }
+
+    html += '<div class="meter' + (total > cap ? ' over' : '') + '"><div class="row"><span>' + did + ' of ' + total + ' min done</span><span>' +
+      (total > cap ? (total - cap) + ' min over ' + cap + 'm cap' : total + ' / ' + cap + ' min cap') + '</span></div>' +
+      '<div class="bar"><div style="width:' + (total ? Math.round(did / total * 100) : 0) + '%"></div></div></div>';
+
+    if (n === now) {
+      var late = lateWork(n);
+      if (late.length) {
+        html += '<section class="late"><h3>Unfinished. Do these first.</h3><p>Check them off when they are done; they wait here until then.</p>' +
+          late.map(function (x) { return taskCard(x.n, x.t, true, x.moved, n); }).join("") + '</section>';
+      }
+    }
+    if (list.length && did === total) {
+      html += '<div class="win">All done for today. That is how you win.</div>';
+    }
+    html += list.map(function (e) { return taskCard(e.n, e.t, false, e.moved, n); }).join("");
+    if (!list.length) html += '<p class="rest">Nothing left on the board today. Tap + Add job above if you want one.</p>';
+    main.innerHTML = html;
+  }
+
+  function viewCalendar() {
+    var now = today();
+    var first = calMonth || new Date(now.getFullYear(), now.getMonth(), 1);
+    calMonth = first;
+    var startDow = first.getDay();
+    var days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    var nowN = dayNumber(now);
+    var html = '<div class="cal-head"><button type="button" data-month="-1" aria-label="Previous month">&#8249;</button>' +
+      '<h2>' + esc(first.toLocaleDateString(undefined, { month: "long", year: "numeric" })) + '</h2>' +
+      '<button type="button" data-month="1" aria-label="Next month">&#8250;</button></div><div class="cal">';
+    ["S", "M", "T", "W", "T", "F", "S"].forEach(function (dw) { html += '<div class="dow">' + dw + '</div>'; });
+    for (var i = 0; i < startDow; i++) html += '<div class="cell off"></div>';
+    for (var day = 1; day <= days; day++) {
+      var date = new Date(first.getFullYear(), first.getMonth(), day);
+      var n = dayNumber(date);
+      var list = entries(n);
+      var cls = "cell";
+      var done = list.length && list.every(function (e) { return isDone(e.n, e.t); });
+      if (n < 1) cls += " off";
+      else if (done) cls += " all";
+      else if (n < nowN && list.some(function (e) { return !isDone(e.n, e.t); })) cls += " missed";
+      if (n === nowN) cls += " today";
+      var seen = {};
+      var dots = list.filter(function (e) { if (seen[e.t.proc]) return false; seen[e.t.proc] = 1; return true; })
+        .map(function (e) { return '<i style="background:' + procOf(e.t).color + '"></i>'; }).join("");
+      html += n < 1
+        ? '<div class="' + cls + '"><span class="n">' + day + '</span></div>'
+        : '<button type="button" class="' + cls + '" data-day="' + n + '"><span class="n">' + day + '</span><span class="dots">' + dots + '</span>' + (done ? '<span class="tick">&#10003; done</span>' : '') + '</button>';
+    }
+    html += '</div><div class="legend">' + Object.keys(PROCS).map(function (id) {
+      return '<span><i style="background:' + PROCS[id].color + '"></i>' + esc(PROCS[id].name) + '</span>';
+    }).join("") + '</div>';
+    main.innerHTML = html;
+  }
+
+  function viewNeeds() {
+    var total = 0, have = 0, html = "";
+    NEEDS.forEach(function (g) {
+      html += '<div class="panel"><h2>' + esc(g.group) + '</h2>' + g.items.map(function (item) {
+        total++;
+        var got = !!state.needs[item.id];
+        if (got) have++;
+        return '<div class="need' + (got ? ' done' : '') + '" data-need="' + esc(item.id) + '"><span class="box">' + (got ? '&#10003;' : '') + '</span><span><span class="name">' + esc(item.name) + '</span>' + (item.note ? '<span class="note">' + esc(item.note) + '</span>' : '') + '</span></div>';
+      }).join("") + '</div>';
+    });
+    main.innerHTML = '<p style="margin:0 0 10px;color:#d5c9ae;"><b>' + have + ' of ' + total + '</b> ready</p>' + html;
+  }
+
+  function viewGuides() {
+    var byProc = {};
+    Object.keys(GUIDES).forEach(function (id) {
+      var g = GUIDES[id];
+      (byProc[g.proc] = byProc[g.proc] || []).push(id);
+    });
+    main.innerHTML = Object.keys(PROCS).filter(function (p) { return byProc[p]; }).map(function (p) {
+      var proc = PROCS[p];
+      return '<div class="panel"><h2 style="color:' + proc.color + '">' + esc(proc.name) + '</h2>' + byProc[p].map(function (id) {
+        return '<button type="button" class="guide-link" data-guide="' + esc(id) + '"><i style="background:' + proc.color + '"></i><b>' + esc(GUIDES[id].title) + '</b><span>&#9656;</span></button>';
+      }).join("") + '</div>';
+    }).join("");
+  }
+
+  function viewSettings() {
+    main.innerHTML =
+      '<div class="panel"><h2>Daily time cap</h2><p>Keep every day realistic so you finish what you start.</p>' +
+      '<label class="field">Minutes per day<select id="capSelect">' +
+      [60, 90, 120, 150].map(function (m) { return '<option value="' + m + '"' + (state.cap === m ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join("") +
+      '</select></label><button type="button" class="btn" id="save-cap">Save daily cap</button></div>' +
+      '<div class="panel"><h2>Day 1 start date</h2><p>Shift Day 1 without losing your checked boxes.</p>' +
+      '<label class="field">Day 1<input type="date" id="startInput" value="' + esc(state.start) + '"></label>' +
+      '<button type="button" class="btn" id="save-start">Save start date</button></div>' +
+      '<div class="panel"><h2>Fresh start</h2><p>Make today Day 1 and clear old checkmarks and skipped items.</p>' +
+      (pendingConfirm === "reset"
+        ? '<button type="button" class="btn ghost" id="confirm-reset">Tap again to confirm fresh start</button>'
+        : '<button type="button" class="btn ghost" id="ask-reset">Start fresh from today</button>') +
+      '</div>';
+  }
+
+  function render() {
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
+    if (tab === "today") viewToday();
+    else if (tab === "calendar") viewCalendar();
+    else if (tab === "needs") viewNeeds();
+    else if (tab === "guides") viewGuides();
+    else viewSettings();
+  }
+
+  function openGuide(id) {
+    var g = GUIDES[id];
+    if (!g) return;
+    var proc = PROCS[g.proc] || { name: "Guide", color: "#f7cf6a" };
+    var body = $("sheet-body");
+    body.style.setProperty("--c", proc.color);
+    var mkList = function (arr, ordered) {
+      var tg = ordered ? "ol" : "ul";
+      return "<" + tg + ">" + arr.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</" + tg + ">";
+    };
+    body.innerHTML =
+      '<span class="tag">' + esc(proc.name) + '</span><h2>' + esc(g.title) + '</h2>' +
+      '<div class="meta">' + esc(g.time || "") + '</div>' +
+      (g.why ? '<div class="why">' + esc(g.why) + '</div>' : '') +
+      (g.need ? '<h3>You need</h3>' + mkList(g.need, false) : '') +
+      (g.steps ? '<h3>Do it</h3>' + mkList(g.steps, true) : '') +
+      (g.good ? '<h3>Good signs</h3>' + mkList(g.good, false) : '') +
+      (g.stop ? '<h3>Stop signs</h3>' + mkList(g.stop, false) : '');
+    $("sheet").hidden = false;
+  }
+
+  $("openAddJobBtn").addEventListener("click", function () {
+    var nowN = viewDay || dayNumber(today());
+    var body = $("sheet-body");
+    body.style.setProperty("--c", "#f7cf6a");
+    body.innerHTML =
+      '<span class="tag">Do Things</span><h2>Add a job to your board</h2>' +
+      '<label class="field">What needs doing?<input id="njTitle" placeholder="e.g. Clean carb on generator / Finish chapter 4" /></label>' +
+      '<label class="field">Minutes<input type="number" id="njMins" value="20" min="5" max="180" /></label>' +
+      '<label class="field">Area<select id="njProc">' +
+        Object.keys(PROCS).map(function (k) { return '<option value="' + k + '">' + esc(PROCS[k].name) + '</option>'; }).join("") +
+      '</select></label>' +
+      '<label class="field">When<select id="njRepeat"><option value="once">Day ' + nowN + ' only</option><option value="daily">Every day</option></select></label>' +
+      '<label class="field">Short note (optional)<input id="njLine" placeholder="One plain sentence on how to finish it" /></label>' +
+      '<label class="field">Quick sub-steps (optional, one per line)<textarea id="njSubs" rows="3" placeholder="Step 1&#10;Step 2"></textarea></label>' +
+      '<div style="margin-top:14px;"><button type="button" class="btn" id="saveNewJobBtn">Put on board</button></div>';
+    $("sheet").hidden = false;
+  });
+
+  $("sheet-body").addEventListener("click", function (e) {
+    if (e.target && e.target.id === "saveNewJobBtn") {
+      var title = ($("njTitle").value || "").trim();
+      if (!title) { $("njTitle").focus(); return; }
+      var nowN = viewDay || dayNumber(today());
+      var subs = ($("njSubs").value || "").split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      state.custom.push({
+        key: "c-" + Date.now().toString(36),
+        title: title,
+        minutes: Math.max(5, Number($("njMins").value) || 15),
+        proc: $("njProc").value,
+        repeat: $("njRepeat").value,
+        day: nowN,
+        line: ($("njLine").value || "").trim(),
+        subs: subs
+      });
+      save();
+      $("sheet").hidden = true;
+      tab = "today";
+      render();
+    }
+  });
+
+  $("sheet-close").addEventListener("click", function () { $("sheet").hidden = true; });
+
+  document.querySelector(".tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    tab = b.dataset.tab;
+    pendingConfirm = "";
+    if (tab === "today") viewDay = null;
+    render();
+    window.scrollTo(0, 0);
+  });
+
+  main.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-key],[data-guide],[data-go],[data-day],[data-month],[data-need],[data-move],[data-drop],#save-cap,#save-start,#ask-reset,#confirm-reset");
+    if (!t) return;
+    if (t.dataset.guide) { openGuide(t.dataset.guide); return; }
+    if (t.dataset.key) {
+      var k = t.dataset.key;
+      if (state.done[k]) delete state.done[k]; else state.done[k] = Date.now();
+      save(); render(); return;
+    }
+    if (t.dataset.move) {
+      var at = t.dataset.move.indexOf(":");
+      var fromD = +t.dataset.move.slice(0, at);
+      var mKey = t.dataset.move.slice(at + 1);
+      state.moved[fromD + ":" + mKey] = +t.dataset.to;
+      save(); render(); return;
+    }
+    if (t.dataset.drop) {
+      state.removed[t.dataset.drop] = true;
+      save(); render(); return;
+    }
+    if (t.dataset.go) {
+      var n = +t.dataset.go;
+      viewDay = n === dayNumber(today()) ? null : n;
+      render(); return;
+    }
+    if (t.dataset.day) { viewDay = +t.dataset.day; tab = "today"; render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.month) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + (+t.dataset.month), 1); render(); return; }
+    if (t.dataset.need) {
+      if (state.needs[t.dataset.need]) delete state.needs[t.dataset.need]; else state.needs[t.dataset.need] = true;
+      save(); render(); return;
+    }
+    if (t.id === "save-cap") {
+      state.cap = Number($("capSelect").value) || 90;
+      save(); tab = "today"; render(); return;
+    }
+    if (t.id === "save-start") {
+      var v = $("startInput").value;
+      if (parse(v)) { state.start = v; save(); tab = "today"; viewDay = null; render(); }
+      return;
+    }
+    if (t.id === "ask-reset") { pendingConfirm = "reset"; render(); return; }
+    if (t.id === "confirm-reset") {
+      state.start = iso(today());
+      state.done = {}; state.moved = {}; state.removed = {};
+      pendingConfirm = "";
+      save(); tab = "today"; viewDay = null; render();
+    }
+  });
+
+  render();
+})();
+</script>
+
+<script id="br-embed-bridge-js">
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  if (inFrame) {
+    document.documentElement.classList.add('in-br-frame');
+  }
+  function closeToTreehouse(e) {
+    if (inFrame) {
+      if (e) e.preventDefault();
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"]') : null;
+    if (a && inFrame) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToTreehouse(e);
+    }
+  }, true);
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'doodle') {
+        var db = document.querySelector('[id="modeDoodlesBtn"]');
+        if (db) db.click();
+      } else if (ev.data.subtab === 'notes') {
+        var nb = document.querySelector('[id="modeNotesBtn"]');
+        if (nb) nb.click();
+      } else if (ev.data.subtab === 'rack') {
+        var rb = document.querySelector('[data-tab="rack"]');
+        if (rb) rb.click();
+      }
+    }
+  });
+  window.addEventListener('load', function () {
+    var h = (window.location.hash || '').replace(/^#/, '');
+    if (h === 'doodle') {
+      var db = document.querySelector('[id="modeDoodlesBtn"]');
+      if (db) db.click();
+    } else if (h === 'rack') {
+      var rb = document.querySelector('[data-tab="rack"]');
+      if (rb) rb.click();
+    }
+  });
+})();
+</script>
+</body>
+</html>

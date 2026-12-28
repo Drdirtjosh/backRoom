@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+
+<style>
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131c33 0%, #060a14 72%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(6, 10, 20, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(38px, env(safe-area-inset-bottom, 38px)) 16px;
+  }
+  .br-room-wrap {
+    max-width: 600px;
+    margin: 0 auto;
+    display: block;
+  }
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child { margin-bottom: 0; }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active { transform: scale(0.92); }
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active { transform: scale(0.96); }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea, .br-select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus, .br-select:focus {
+    border-color: #fbbf24;
+  }
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  #cc-graph-stage {
+    position: relative;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #050a14;
+    border: 1.5px solid rgba(57, 255, 20, 0.34);
+    margin-bottom: 12px;
+    box-shadow: 0 16px 38px rgba(0,0,0,0.55);
+  }
+  #cc-graph-canvas {
+    width: 100%;
+    height: 290px;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .cc-zoom-overlay {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 6px;
+  }
+  .cc-legend-overlay {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    pointer-events: none;
+    font-size: 12px;
+    font-weight: 750;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .cc-keypad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .cc-keypad.closed { display: none; }
+  .cc-key {
+    padding: 12px 4px;
+    border-radius: 13px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: #162036;
+    box-shadow: 0 3px 0 #080d1a;
+    color: #f8fafc;
+    font-weight: 780;
+    font-size: 15px;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .cc-key:active { transform: translateY(2px); box-shadow: 0 1px 0 #080d1a; }
+  .cc-key.op { color: #38bdf8; }
+  .cc-key.fn { color: #fef3c7; font-size: 13.5px; }
+  .cc-key.eq { background: linear-gradient(135deg, #fbbf24, #d97706); color: #1c1917; }
+
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Graphing Calculator</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+
+    <div id="cc-view" class="br-room-wrap">
+      <div id="cc-graph-stage">
+        <canvas id="cc-graph-canvas" width="680" height="340"></canvas>
+        <div class="cc-legend-overlay" id="cc-legend"></div>
+        <div class="cc-zoom-overlay">
+          <button id="cc-z-in" class="br-pill" type="button" style="padding:5px 11px;">＋</button>
+          <button id="cc-z-out" class="br-pill" type="button" style="padding:5px 11px;">－</button>
+          <button id="cc-z-home" class="br-pill" type="button" style="padding:5px 11px;" title="Reset View">⌂</button>
+        </div>
+      </div>
+
+      <div class="br-q-box">
+        <div id="cc-math-ans" class="br-q-ask">What equation or math problem do you want to plot?</div>
+        <div class="br-q-chips" id="cc-fn-chips">
+          <button class="br-q-chip" data-fn="x^2 - 4" type="button">x² - 4</button>
+          <button class="br-q-chip" data-fn="sin(x) * 3" type="button">3·sin(x)</button>
+          <button class="br-q-chip" data-fn="2*x + 1" type="button">2x + 1</button>
+          <button class="br-q-chip" data-fn="sqrt(x + 4)" type="button">√(x + 4)</button>
+          <button class="br-q-chip" id="cc-add-y2" type="button">+ Compare 2nd Line</button>
+          <button class="br-q-chip active" id="cc-kp-toggle" type="button">⌨ Keypad</button>
+        </div>
+        <div class="br-q-bar">
+          <input id="cc-fn1" class="br-input" style="margin:0;flex:1;" type="text" value="x^2 - 4" placeholder="Type equation (e.g. x^2 - 4) or math...">
+          <button id="cc-plot-btn" class="br-q-send" type="button" aria-label="Plot">↑</button>
+        </div>
+        <div class="cc-keypad" id="cc-keypad"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom \u00b7 Desmos-Style Graphing Calculator";
+
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  function closeToTreehouse(e) {
+    if (window.__brKillAllAudio) window.__brKillAllAudio(true);
+    if (inFrame) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"], [data-br-back]') : null;
+    if (a && inFrame) {
+      closeToTreehouse(e);
+    }
+  }, true);
+
+  if (!window.BackroomShared) {
+    var ac = null;
+    function getAC() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        if (!ac || ac.state === 'closed') ac = new C();
+        if (ac.state === 'suspended') ac.resume();
+        return ac;
+      } catch (_e) { return null; }
+    }
+    window.BackroomShared = {
+      readJSON: function (k, fb) {
+        try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_e) { return fb; }
+      },
+      writeJSON: function (k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) {}
+      },
+      sfxClick: function (freq) {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'triangle'; o.frequency.value = freq || 760;
+          g.gain.setValueAtTime(0.05, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.045);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.05);
+        } catch (_e) {}
+      },
+      sfxTypekey: function () { this.sfxClick(640 + Math.random() * 160); },
+      sfxBell: function () {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = 1046.5;
+          g.gain.setValueAtTime(0.08, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + 0.32);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.34);
+        } catch (_e) {}
+      },
+      copyText: function (txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function () {});
+        }
+      },
+      toast: function (msg) {
+        var el = document.getElementById('prop-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      }
+    };
+  } else {
+    var origToast = window.BackroomShared.toast;
+    window.BackroomShared.toast = function (msg) {
+      var el = document.getElementById('prop-toast');
+      if (el) {
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      } else if (origToast) {
+        origToast(msg);
+      }
+    };
+  }
+})();
+
+
+(function () {
+  function safeMathEval(exprStr, xVal) {
+    let s = String(exprStr || '').trim().toLowerCase();
+    if (!s) return NaN;
+    s = s.replace(/^y\s*=\s*/, '');
+    // support implicit multiplication like 2x, 3sin(x), (x+1)(x-1)
+    s = s.replace(/(\d)(x|π|pi|sin\(|cos\(|tan\(|sqrt\(|abs\(|log\(|ln\(|\()/g, '$1*$2');
+    s = s.replace(/(\))(\d|x|\()/g, '$1*$2');
+    s = s.replace(/π|pi/g, '(Math.PI)')
+         .replace(/\bsin\(/g, 'Math.sin(')
+         .replace(/\bcos\(/g, 'Math.cos(')
+         .replace(/\btan\(/g, 'Math.tan(')
+         .replace(/\blog\(/g, 'Math.log10(')
+         .replace(/\bln\(/g, 'Math.log(')
+         .replace(/\babs\(/g, 'Math.abs(')
+         .replace(/\bsqrt\(|√\(/g, 'Math.sqrt(')
+         .replace(/\^/g, '**');
+    s = s.replace(/\bx\b/g, `(${Number(xVal || 0)})`);
+    const stripped = s.replace(/Math\.(sin|cos|tan|log10|log|abs|sqrt|PI)/g, '');
+    if (/[^0-9+\-*/().\s*]/.test(stripped)) return NaN;
+    try {
+      const val = Function('"use strict"; return (' + s + ');')();
+      return typeof val === 'number' ? val : NaN;
+    } catch (_e) { return NaN; }
+  }
+
+  const gCanv = document.getElementById('cc-graph-canvas');
+  const gCtx = gCanv.getContext('2d');
+  const legendEl = document.getElementById('cc-legend');
+  let traceX = null, xSpan = 10, fn1Str = 'x^2 - 4', fn2Str = '', askingY2 = false, tracing = false;
+
+  function syncCanvasRes() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = gCanv.getBoundingClientRect();
+    const w = Math.max(320, Math.round((rect.width || 600) * dpr));
+    const h = Math.max(220, Math.round((rect.height || 290) * dpr));
+    if (gCanv.width !== w || gCanv.height !== h) {
+      gCanv.width = w;
+      gCanv.height = h;
+    }
+  }
+
+  document.getElementById('cc-z-in').addEventListener('click', () => { window.BackroomShared.sfxClick(820); xSpan = Math.max(2, xSpan * 0.65); plotGraph(); });
+  document.getElementById('cc-z-out').addEventListener('click', () => { window.BackroomShared.sfxClick(720); xSpan = Math.min(50, xSpan * 1.5); plotGraph(); });
+  document.getElementById('cc-z-home').addEventListener('click', () => { window.BackroomShared.sfxClick(780); xSpan = 10; traceX = null; plotGraph(); });
+
+  document.getElementById('cc-add-y2').addEventListener('click', (e) => {
+    window.BackroomShared.sfxClick(840);
+    if (fn2Str) {
+      fn2Str = ''; askingY2 = false; e.currentTarget.textContent = '+ Compare 2nd Line';
+      plotGraph();
+    } else {
+      askingY2 = true;
+      document.getElementById('cc-math-ans').textContent = 'What second equation should we compare against it?';
+      const inp = document.getElementById('cc-fn1');
+      inp.value = 'x + 2';
+      inp.focus();
+    }
+  });
+
+  function plotGraph() {
+    syncCanvasRes();
+    const w = gCanv.width, h = gCanv.height, ySpan = xSpan * (h / w);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    gCtx.clearRect(0, 0, w, h);
+    const toSX = (x) => ((x / (xSpan * 2)) + 0.5) * w;
+    const toSY = (y) => (0.5 - (y / (ySpan * 2))) * h;
+
+    const step = xSpan <= 5 ? 1 : (xSpan <= 15 ? 2 : 5);
+    gCtx.strokeStyle = 'rgba(148,163,184,0.13)';
+    gCtx.lineWidth = 1 * dpr;
+    for (let gx = -Math.floor(xSpan); gx <= Math.floor(xSpan); gx += step) {
+      const px = toSX(gx); gCtx.beginPath(); gCtx.moveTo(px, 0); gCtx.lineTo(px, h); gCtx.stroke();
+    }
+    for (let gy = -Math.floor(ySpan); gy <= Math.floor(ySpan); gy += step) {
+      const py = toSY(gy); gCtx.beginPath(); gCtx.moveTo(0, py); gCtx.lineTo(w, py); gCtx.stroke();
+    }
+    gCtx.strokeStyle = 'rgba(56,189,248,0.45)';
+    gCtx.lineWidth = 1.4 * dpr;
+    gCtx.beginPath(); gCtx.moveTo(0, h / 2); gCtx.lineTo(w, h / 2); gCtx.moveTo(w / 2, 0); gCtx.lineTo(w / 2, h); gCtx.stroke();
+
+    legendEl.innerHTML = `<span style="color:#39ff14;background:rgba(5,10,20,0.8);padding:3px 8px;border-radius:8px;">y₁ = ${fn1Str}</span>` +
+      (fn2Str ? `<span style="color:#38bdf8;background:rgba(5,10,20,0.8);padding:3px 8px;border-radius:8px;">y₂ = ${fn2Str}</span>` : '');
+
+    if (!/\bx\b/i.test(fn1Str) && !fn2Str) {
+      const ans = safeMathEval(fn1Str, 0);
+      if (Number.isFinite(ans)) {
+        document.getElementById('cc-math-ans').textContent = `${fn1Str}  =  ${Number(ans.toFixed(6))}`;
+      }
+    }
+
+    const drawCurve = (fn, col) => {
+      gCtx.strokeStyle = col;
+      gCtx.lineWidth = 2.6 * dpr;
+      gCtx.beginPath();
+      let down = false;
+      for (let px = 0; px <= w; px += 2) {
+        const x = ((px / w) - 0.5) * xSpan * 2;
+        const y = safeMathEval(fn, x);
+        if (Number.isFinite(y) && Math.abs(y) < ySpan * 4) {
+          const sy = toSY(y);
+          if (!down) { gCtx.moveTo(px, sy); down = true; } else gCtx.lineTo(px, sy);
+        } else down = false;
+      }
+      gCtx.stroke();
+    };
+    drawCurve(fn1Str, '#39ff14');
+    if (fn2Str) drawCurve(fn2Str, '#38bdf8');
+
+    const specialPts = [];
+    let prevX = -xSpan;
+    let prevD = safeMathEval(fn1Str, prevX) - (fn2Str ? safeMathEval(fn2Str, prevX) : 0);
+    for (let i = 1; i <= 300; i++) {
+      const cx = -xSpan + (i / 300) * xSpan * 2;
+      const cd = safeMathEval(fn1Str, cx) - (fn2Str ? safeMathEval(fn2Str, cx) : 0);
+      if (Number.isFinite(prevD) && Number.isFinite(cd) && prevD * cd <= 0 && Math.abs(cd - prevD) < ySpan * 2) {
+        const rx = prevX - prevD * (cx - prevX) / ((cd - prevD) || 1e-9);
+        const ry = safeMathEval(fn1Str, rx);
+        if (Number.isFinite(ry) && specialPts.length < 6) specialPts.push([rx, ry]);
+      }
+      prevX = cx; prevD = cd;
+    }
+    specialPts.forEach(([rx, ry]) => {
+      gCtx.fillStyle = '#f472b6';
+      gCtx.beginPath(); gCtx.arc(toSX(rx), toSY(ry), 4.8 * dpr, 0, Math.PI * 2); gCtx.fill();
+    });
+
+    if (/\bx\b/i.test(fn1Str) && !askingY2) {
+      const label = specialPts.length
+        ? `${fn2Str ? 'Crosses at' : 'Zero at'} (${specialPts[0][0].toFixed(2)}, ${specialPts[0][1].toFixed(2)})`
+        : `y-intercept: (0, ${Number(safeMathEval(fn1Str, 0).toFixed(2))})`;
+      document.getElementById('cc-math-ans').textContent = label + ' · Drag graph to trace';
+    }
+
+    if (traceX !== null) {
+      const px = toSX(traceX), y1 = safeMathEval(fn1Str, traceX);
+      if (Number.isFinite(y1)) {
+        gCtx.strokeStyle = 'rgba(251,191,36,0.3)';
+        gCtx.lineWidth = 1 * dpr;
+        gCtx.beginPath(); gCtx.moveTo(px, 0); gCtx.lineTo(px, h); gCtx.stroke();
+        gCtx.fillStyle = '#fbbf24';
+        gCtx.beginPath(); gCtx.arc(px, toSY(y1), 5.5 * dpr, 0, Math.PI * 2); gCtx.fill();
+        gCtx.font = `bold ${Math.round(12.5 * dpr)}px ui-monospace, monospace`;
+        const lbl = `(${traceX.toFixed(2)}, ${y1.toFixed(2)})`;
+        gCtx.fillText(lbl, Math.min(w - 145 * dpr, Math.max(10 * dpr, px + 8 * dpr)), 36 * dpr);
+      }
+    }
+  }
+
+  document.querySelectorAll('#cc-fn-chips [data-fn]').forEach(b => {
+    b.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(800);
+      fn1Str = b.dataset.fn; fn2Str = ''; askingY2 = false;
+      document.getElementById('cc-add-y2').textContent = '+ Compare 2nd Line';
+      document.getElementById('cc-fn1').value = fn1Str;
+      traceX = null;
+      plotGraph();
+    });
+  });
+
+  const kpToggle = document.getElementById('cc-kp-toggle');
+  const kp = document.getElementById('cc-keypad');
+  kpToggle.addEventListener('click', () => {
+    kp.classList.toggle('closed');
+    kpToggle.classList.toggle('active', !kp.classList.contains('closed'));
+  });
+
+  [
+    ['sin(', 'fn'], ['cos(', 'fn'], ['tan(', 'fn'], ['sqrt(', 'fn'],
+    ['x', 'fn'], ['x^2', 'fn'], ['^', 'op'], ['C', 'op'],
+    ['7', ''], ['8', ''], ['9', ''], ['/', 'op'],
+    ['4', ''], ['5', ''], ['6', ''], ['*', 'op'],
+    ['1', ''], ['2', ''], ['3', ''], ['-', 'op'],
+    ['0', ''], ['.', ''], ['π', 'fn'], ['+', 'op'],
+    ['(', 'op'], [')', 'op'], ['⌫', 'op'], ['=', 'eq']
+  ].forEach(([k, cls], idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cc-key' + (cls ? ' ' + cls : '');
+    btn.textContent = k;
+    btn.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(520 + (idx % 12) * 22);
+      const inp = document.getElementById('cc-fn1');
+      if (k === 'C') inp.value = '';
+      else if (k === '⌫') inp.value = inp.value.slice(0, -1);
+      else if (k === '=') document.getElementById('cc-plot-btn').click();
+      else inp.value += k;
+    });
+    kp.appendChild(btn);
+  });
+
+  function runPlotInput() {
+    const v = document.getElementById('cc-fn1').value.trim();
+    if (!v) return;
+    window.BackroomShared.sfxClick(860);
+    if (askingY2) {
+      fn2Str = v; askingY2 = false;
+      document.getElementById('cc-add-y2').textContent = '✕ Hide 2nd Line';
+    } else {
+      fn1Str = v;
+    }
+    plotGraph();
+  }
+  document.getElementById('cc-plot-btn').addEventListener('click', runPlotInput);
+  document.getElementById('cc-fn1').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runPlotInput(); }
+  });
+
+  function updateTrace(e) {
+    const r = gCanv.getBoundingClientRect();
+    if (!r.width) return;
+    traceX = (((e.clientX - r.left) / r.width) - 0.5) * xSpan * 2;
+    plotGraph();
+  }
+  gCanv.addEventListener('pointerdown', (e) => { tracing = true; updateTrace(e); });
+  gCanv.addEventListener('pointermove', (e) => { if (tracing) updateTrace(e); });
+  window.addEventListener('pointerup', () => { tracing = false; });
+  window.addEventListener('resize', plotGraph);
+  plotGraph();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #131c33 0%, #050811 80%);
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  }
+  input, button { font-size: 16px; font-family: inherit; }
+  #globeCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .top-search {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 58px; right: 14px; z-index: 20;
+    max-width: 520px; margin: 0 auto; display: flex; gap: 7px;
+  }
+  .inp {
+    flex: 1; min-width: 0; padding: 9px 13px; border-radius: 999px;
+    border: 1px solid rgba(251,191,36,0.42);
+    background: rgba(9, 13, 24, 0.88); backdrop-filter: blur(10px);
+    color: #fff; outline: none;
+  }
+  .go-btn {
+    padding: 0 16px; border-radius: 999px; border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917; font-weight: 850; cursor: pointer;
+  }
+  .atlas-card {
+    position: fixed; left: 14px; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 20;
+    max-width: 540px; margin: 0 auto;
+    background: rgba(9, 14, 26, 0.92); backdrop-filter: blur(12px);
+    border: 1px solid rgba(251,191,36,0.38); border-radius: 20px;
+    padding: 13px 15px; box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+  }
+  .atlas-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .atlas-title { font-size: 16.5px; font-weight: 850; color: #fef3c7; }
+  .atlas-coords { font-size: 11.5px; font-weight: 760; color: #38bdf8; font-family: monospace; }
+  .atlas-desc { font-size: 13.5px; line-height: 1.45; color: #cbd5e1; max-height: 92px; overflow-y: auto; }
+  .spot-chips { display: flex; gap: 6px; overflow-x: auto; padding-top: 9px; scrollbar-width: none; }
+  .spot-chips::-webkit-scrollbar { display: none; }
+  .spot-chip {
+    flex-shrink: 0; padding: 5px 11px; border-radius: 999px;
+    border: 1px solid rgba(251,191,36,0.3); background: rgba(251,191,36,0.1);
+    color: #fde68a; font-size: 12px; font-weight: 750; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="globeCanvas"></canvas>
+
+<div class="top-search">
+  <input id="placeSearchIn" class="inp" type="text" placeholder="Explore any country, city, island, or ocean..." />
+  <button id="placeSearchBtn" class="go-btn" type="button">Spin</button>
+</div>
+
+<div class="atlas-card">
+  <div class="atlas-head">
+    <div class="atlas-title" id="atlasTitle">🌍 World Atlas Globe</div>
+    <div class="atlas-coords" id="atlasCoords">1-Finger Flick to Spin</div>
+  </div>
+  <div class="atlas-desc" id="atlasDesc">Flick the matte-black &amp; gold globe, tap any glowing world marker, or search any place on Earth for live Wikipedia Atlas facts.</div>
+  <div class="spot-chips" id="spotChips"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+document.title = "backRoom · World Atlas Globe";
+(function () {
+  "use strict";
+  var PLACES = [
+    { name: "Hawaiʻi (Big Island)", wiki: "Hawaii_(island)", lat: 19.5429, lon: -155.6659, blurb: "Volcanic Pacific archipelago anchored by Mauna Kea and Mauna Loa, the tallest mountain on Earth from seafloor base to summit." },
+    { name: "Tokyo, Japan", wiki: "Tokyo", lat: 35.6762, lon: 139.6503, blurb: "World's most populous metropolitan area blending centuries-old shrines, neon rail districts, anime studios, and Tokyo Bay." },
+    { name: "Reykjavík, Iceland", wiki: "Reykjavik", lat: 64.1466, lon: -21.9426, blurb: "World's northernmost capital of a sovereign state, powered by geothermal energy beneath the Arctic aurora oval." },
+    { name: "Cairo & Giza, Egypt", wiki: "Giza_pyramid_complex", lat: 29.9792, lon: 31.1342, blurb: "Home to the Nile Delta and the 4,500-year-old Great Pyramid of Giza along the edge of the Sahara Desert." },
+    { name: "Cusco & Machu Picchu, Peru", wiki: "Machu_Picchu", lat: -13.1631, lon: -72.5450, blurb: "High-Andean dry-stone citadel built by the Inca Empire 7,970 feet above sea level above the Sacred Valley." },
+    { name: "Nairobi, Kenya", wiki: "Nairobi", lat: -1.2921, lon: 36.8219, blurb: "East African highlands hub bordering Nairobi National Park and the Great Rift Valley." },
+    { name: "Sydney, Australia", wiki: "Sydney", lat: -33.8688, lon: 151.2093, blurb: "Tasman Sea harbor city famed for coastal surf breaks, Sydney Harbour, and the Blue Mountains." },
+    { name: "Athens, Greece", wiki: "Athens", lat: 37.9838, lon: 23.7275, blurb: "Aegean cradle of classical philosophy, theater, and democracy crowned by the Acropolis." },
+    { name: "Rio de Janeiro, Brazil", wiki: "Rio_de_Janeiro", lat: -22.9068, lon: -43.1729, blurb: "Atlantic coastal metropolis framed by granite peaks, Guanabara Bay, and Tijuca urban rainforest." },
+    { name: "Mariana Trench", wiki: "Mariana_Trench", lat: 11.3493, lon: 142.1996, blurb: "Deepest oceanic trench on Earth, plunging nearly 36,000 feet (10,984 m) at Challenger Deep in the western Pacific." }
+  ];
+
+  var canv = document.getElementById("globeCanvas");
+  var renderer = new THREE.WebGLRenderer({ canvas: canv, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 100);
+  camera.position.set(0, 0.12, 3.45);
+  camera.lookAt(0, -0.1, 0);
+
+  scene.add(new THREE.AmbientLight(0xfff4d6, 0.7));
+  var keyLight = new THREE.DirectionalLight(0xffd27d, 1.18);
+  keyLight.position.set(3, 2.5, 4);
+  scene.add(keyLight);
+
+  var globeGroup = new THREE.Group();
+  globeGroup.rotation.y = 2.35;
+  globeGroup.rotation.x = 0.24;
+  scene.add(globeGroup);
+
+  var texCanv = document.createElement("canvas");
+  texCanv.width = 1024; texCanv.height = 512;
+  var tctx = texCanv.getContext("2d");
+  var globeTex = new THREE.CanvasTexture(texCanv);
+
+  function paintBaseMap(countriesGeo) {
+    tctx.fillStyle = "#090f1f";
+    tctx.fillRect(0, 0, 1024, 512);
+    tctx.strokeStyle = "rgba(251,191,36,0.14)";
+    tctx.lineWidth = 1;
+    for (var lon = -180; lon <= 180; lon += 30) {
+      var x = ((lon + 180) / 360) * 1024;
+      tctx.beginPath(); tctx.moveTo(x, 0); tctx.lineTo(x, 512); tctx.stroke();
+    }
+    for (var lat = -60; lat <= 60; lat += 30) {
+      var y = ((90 - lat) / 180) * 512;
+      tctx.beginPath(); tctx.moveTo(0, y); tctx.lineTo(1024, y); tctx.stroke();
+    }
+    if (countriesGeo && countriesGeo.features) {
+      tctx.fillStyle = "#1c2844";
+      tctx.strokeStyle = "#fbbf24";
+      tctx.lineWidth = 1.25;
+      countriesGeo.features.forEach(function (feat) {
+        var geom = feat.geometry;
+        if (!geom) return;
+        var polys = geom.type === "Polygon" ? [geom.coordinates] : (geom.type === "MultiPolygon" ? geom.coordinates : []);
+        polys.forEach(function (rings) {
+          rings.forEach(function (ring) {
+            tctx.beginPath();
+            for (var i = 0; i < ring.length; i++) {
+              var px = ((ring[i][0] + 180) / 360) * 1024;
+              var py = ((90 - ring[i][1]) / 180) * 512;
+              if (i === 0) tctx.moveTo(px, py);
+              else if (Math.abs(ring[i][0] - ring[i - 1][0]) < 180) tctx.lineTo(px, py);
+              else tctx.moveTo(px, py);
+            }
+            tctx.fill();
+            tctx.stroke();
+          });
+        });
+      });
+    }
+    globeTex.needsUpdate = true;
+  }
+  paintBaseMap(null);
+
+  var sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 48, 36),
+    new THREE.MeshStandardMaterial({ map: globeTex, roughness: 0.52, metalness: 0.24 })
+  );
+  globeGroup.add(sphere);
+
+  var ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.17, 0.022, 12, 64),
+    new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.28, metalness: 0.85 })
+  );
+  ring.rotation.y = 0.35;
+  scene.add(ring);
+
+  function latLonToVec3(lat, lon, r) {
+    var phi = (90 - lat) * (Math.PI / 180);
+    var theta = (lon + 180) * (Math.PI / 180);
+    return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+  }
+
+  var pinMeshes = [];
+  function addMarkerMesh(p, colorHex) {
+    var m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.036, 12, 12),
+      new THREE.MeshBasicMaterial({ color: colorHex || 0x38bdf8 })
+    );
+    m.position.copy(latLonToVec3(p.lat, p.lon, 1.076));
+    m.userData.place = p;
+    globeGroup.add(m);
+    pinMeshes.push(m);
+    return m;
+  }
+  PLACES.forEach(function (p) { addMarkerMesh(p, 0x39ff14); });
+
+  fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json")
+    .then(function (r) { return r.json(); })
+    .then(function (topo) {
+      if (window.topojson && topo && topo.objects && topo.objects.countries) {
+        paintBaseMap(window.topojson.feature(topo, topo.objects.countries));
+      }
+    }).catch(function () {});
+
+  function fmtCoord(lat, lon) {
+    if (typeof lat !== "number" || typeof lon !== "number") return "World Atlas";
+    return Math.abs(lat).toFixed(2) + "°" + (lat >= 0 ? "N" : "S") + " · " + Math.abs(lon).toFixed(2) + "°" + (lon >= 0 ? "E" : "W");
+  }
+
+  function selectPlace(p) {
+    if (!p) return;
+    document.getElementById("atlasTitle").textContent = "🌍 " + p.name;
+    document.getElementById("atlasCoords").textContent = fmtCoord(p.lat, p.lon);
+    document.getElementById("atlasDesc").textContent = p.blurb || "Loading Wikipedia World Atlas summary...";
+    if (typeof p.lon === "number" && typeof p.lat === "number") {
+      globeGroup.rotation.y = -((p.lon + 90) * Math.PI / 180);
+      globeGroup.rotation.x = Math.max(-0.85, Math.min(0.85, (p.lat - 10) * Math.PI / 180));
+      vx = 0.0008;
+    }
+    var wikiSlug = p.wiki || encodeURIComponent(p.name.replace(/\s+/g, "_"));
+    fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + wikiSlug)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        if (d.coordinates && typeof p.lat !== "number") {
+          p.lat = d.coordinates.lat; p.lon = d.coordinates.lon;
+          addMarkerMesh(p, 0xfbbf24);
+          globeGroup.rotation.y = -((p.lon + 90) * Math.PI / 180);
+          globeGroup.rotation.x = Math.max(-0.85, Math.min(0.85, (p.lat - 10) * Math.PI / 180));
+          document.getElementById("atlasCoords").textContent = fmtCoord(p.lat, p.lon);
+        }
+        if (d.extract) {
+          document.getElementById("atlasTitle").textContent = "🌍 " + (d.title || p.name);
+          document.getElementById("atlasDesc").textContent = d.extract;
+        }
+      }).catch(function () {});
+  }
+
+  var chipsWrap = document.getElementById("spotChips");
+  PLACES.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "spot-chip"; b.textContent = p.name;
+    b.addEventListener("click", function () { selectPlace(p); });
+    chipsWrap.appendChild(b);
+  });
+
+  function runSearch() {
+    var q = document.getElementById("placeSearchIn").value.trim();
+    if (!q) return;
+    var local = PLACES.find(function (p) { return p.name.toLowerCase().indexOf(q.toLowerCase()) !== -1; });
+    if (local) { selectPlace(local); return; }
+    selectPlace({ name: q, wiki: encodeURIComponent(q.replace(/\s+/g, "_")), blurb: "Searching World Atlas..." });
+  }
+  document.getElementById("placeSearchBtn").addEventListener("click", runSearch);
+  document.getElementById("placeSearchIn").addEventListener("keydown", function (e) { if (e.key === "Enter") runSearch(); });
+
+  var dragging = false, lastX = 0, lastY = 0, vx = 0.0024, vy = 0, downX = 0, downY = 0;
+  var raycaster = new THREE.Raycaster();
+  var pointer = new THREE.Vector2();
+
+  canv.addEventListener("pointerdown", function (e) {
+    dragging = true; lastX = downX = e.clientX; lastY = downY = e.clientY;
+    try { canv.setPointerCapture(e.pointerId); } catch (_e) {}
+  });
+  canv.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    globeGroup.rotation.y += dx * 0.008;
+    globeGroup.rotation.x = Math.max(-1.1, Math.min(1.1, globeGroup.rotation.x + dy * 0.006));
+    vx = dx * 0.004; vy = dy * 0.002;
+  });
+  canv.addEventListener("pointerup", function (e) {
+    dragging = false;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) < 8) {
+      pointer.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      pointer.y = -(e.clientY / Math.max(1, window.innerHeight)) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      var hits = raycaster.intersectObjects(pinMeshes);
+      if (hits.length) selectPlace(hits[0].object.userData.place);
+    }
+  });
+
+  function resize() {
+    var w = Math.max(100, window.innerWidth), h = Math.max(100, window.innerHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function loop() {
+    requestAnimationFrame(loop);
+    if (!dragging) {
+      globeGroup.rotation.y += vx;
+      globeGroup.rotation.x = Math.max(-1.0, Math.min(1.0, globeGroup.rotation.x + vy));
+      vx *= 0.968; vy *= 0.92;
+      if (Math.abs(vx) < 0.0005) vx = 0.0005;
+    }
+    renderer.render(scene, camera);
+  }
+  loop();
+})();
+</script>
+<script id="br-embed-bridge-js">
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  if (inFrame) {
+    document.documentElement.classList.add('in-br-frame');
+  }
+  function closeToTreehouse(e) {
+    if (inFrame) {
+      if (e) e.preventDefault();
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"]') : null;
+    if (a && inFrame) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToTreehouse(e);
+    }
+  }, true);
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'doodle') {
+        var db = document.querySelector('[id="modeDoodlesBtn"]');
+        if (db) db.click();
+      } else if (ev.data.subtab === 'notes') {
+        var nb = document.querySelector('[id="modeNotesBtn"]');
+        if (nb) nb.click();
+      } else if (ev.data.subtab === 'rack') {
+        var rb = document.querySelector('[data-tab="rack"]');
+        if (rb) rb.click();
+      }
+    }
+  });
+  window.addEventListener('load', function () {
+    var h = (window.location.hash || '').replace(/^#/, '');
+    if (h === 'doodle') {
+      var db = document.querySelector('[id="modeDoodlesBtn"]');
+      if (db) db.click();
+    } else if (h === 'rack') {
+      var rb = document.querySelector('[data-tab="rack"]');
+      if (rb) rb.click();
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+
+<style>
+  :root {
+    --fx-accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131e36 0%, #060a14 74%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay select {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+    font-size: 16px !important;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(6, 10, 20, 0.82);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 820;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.78);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 14px max(42px, env(safe-area-inset-bottom, 42px)) 14px;
+  }
+  .fx-wrap {
+    max-width: 660px;
+    margin: 0 auto;
+  }
+
+  /* Search & Category Navigation */
+  .fx-search-row {
+    position: relative;
+    margin-bottom: 11px;
+  }
+  .fx-search-in {
+    width: 100%;
+    padding: 11px 40px 11px 38px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(10, 15, 28, 0.9);
+    color: #f8fafc;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.16s ease;
+  }
+  .fx-search-in:focus {
+    border-color: var(--fx-accent);
+  }
+  .fx-search-ico {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 15px;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+  .fx-search-clr {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.1);
+    color: #cbd5e1;
+    font-size: 13px;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .fx-cat-strip {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+    scrollbar-width: none;
+  }
+  .fx-cat-strip::-webkit-scrollbar { display: none; }
+  .fx-cat-btn {
+    flex-shrink: 0;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(15, 23, 42, 0.78);
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  .fx-cat-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: var(--fx-accent);
+    color: #fffbeb;
+  }
+
+  /* Browse Cards Grid */
+  .fx-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+    gap: 10px;
+  }
+  .fx-card {
+    text-align: left;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 18px;
+    padding: 14px 15px;
+    color: #f1f5f9;
+    font-family: inherit;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    touch-action: manipulation;
+  }
+  .fx-card:active {
+    transform: scale(0.985);
+    border-color: var(--fx-accent);
+  }
+  .fx-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .fx-card-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #fffbeb;
+    line-height: 1.32;
+  }
+  .fx-card-arrow {
+    color: var(--fx-accent);
+    font-size: 16px;
+    font-weight: 850;
+    flex-shrink: 0;
+  }
+  .fx-card-sub {
+    font-size: 12.8px;
+    color: #94a3b8;
+    line-height: 1.42;
+  }
+  .fx-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .fx-badge {
+    font-size: 11.5px;
+    font-weight: 740;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+  }
+  .fx-badge.time { color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
+  .fx-badge.done { color: #4ade80; background: rgba(74, 222, 128, 0.15); border: 1px solid rgba(74, 222, 128, 0.35); }
+
+  /* Walkthrough View */
+  .fx-nav-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .fx-back-guides {
+    padding: 9px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(15, 23, 42, 0.88);
+    color: #fef3c7;
+    font-size: 13px;
+    font-weight: 780;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .fx-back-guides:active { transform: scale(0.96); }
+  .fx-jump-select {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 11px;
+    border-radius: 13px;
+    border: 1px solid rgba(251, 191, 36, 0.32);
+    background: rgba(10, 15, 28, 0.92);
+    color: #f8fafc;
+    font-weight: 730;
+    font-family: inherit;
+    outline: none;
+  }
+
+  .fx-hero {
+    background: radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.14), rgba(15, 23, 42, 0.94) 76%);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .fx-hero-title {
+    font-size: 18px;
+    font-weight: 840;
+    color: #fffbeb;
+    line-height: 1.3;
+    margin-bottom: 6px;
+  }
+  .fx-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .fx-prog-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .fx-prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    border-radius: 999px;
+    transition: width 0.22s ease;
+  }
+
+  .fx-warn {
+    font-size: 12.8px;
+    line-height: 1.44;
+    color: #fde68a;
+    background: rgba(217, 119, 6, 0.15);
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    padding: 10px 12px;
+    border-radius: 13px;
+    margin-top: 10px;
+  }
+
+  /* Collapsible Tools Drawer */
+  .fx-tools-drawer {
+    background: rgba(9, 14, 26, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .fx-tools-drawer summary {
+    list-style: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 780;
+    color: #38bdf8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fx-tools-drawer summary::-webkit-details-marker { display: none; }
+  .fx-tool-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 10px;
+  }
+  .fx-tool-chip {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: rgba(56, 189, 248, 0.08);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    font-weight: 720;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fx-tool-chip.checked {
+    border-color: rgba(74, 222, 128, 0.55);
+    background: rgba(74, 222, 128, 0.16);
+    color: #dcfce7;
+  }
+
+  /* Steps Header Controls */
+  .fx-steps-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 12px 2px 9px 2px;
+  }
+  .fx-steps-hint {
+    font-size: 12.5px;
+    font-weight: 740;
+    color: #94a3b8;
+  }
+  .fx-mini-btn {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(15, 23, 42, 0.8);
+    color: #cbd5e1;
+    font-size: 11.8px;
+    font-weight: 750;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  /* Interactive Expandable Step Card */
+  .fx-step-card {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 18px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+  .fx-step-card.open {
+    border-color: rgba(251, 191, 36, 0.48);
+    background: rgba(17, 26, 48, 0.95);
+  }
+  .fx-step-card.done {
+    border-color: rgba(74, 222, 128, 0.35);
+  }
+  .fx-step-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 13px 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fx-step-check {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    background: rgba(6, 10, 20, 0.7);
+    color: transparent;
+    font-size: 14px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .fx-step-card.done .fx-step-check {
+    border-color: #4ade80;
+    background: #22c55e;
+    color: #052e16;
+  }
+  .fx-step-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .fx-step-kicker {
+    font-size: 11px;
+    font-weight: 820;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--fx-accent);
+    margin-bottom: 2px;
+  }
+  .fx-step-card.done .fx-step-kicker {
+    color: #4ade80;
+  }
+  .fx-step-title {
+    font-size: 15px;
+    font-weight: 780;
+    color: #f8fafc;
+    line-height: 1.36;
+  }
+  .fx-step-chev {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #fef3c7;
+    font-size: 11.5px;
+    font-weight: 760;
+    flex-shrink: 0;
+  }
+
+  /* Expanded Step Body */
+  .fx-step-body {
+    display: none;
+    padding: 0 15px 15px 15px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .fx-step-card.open .fx-step-body {
+    display: block;
+  }
+  .fx-diag-box {
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 14px;
+    background: rgba(6, 10, 20, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    text-align: center;
+  }
+  .fx-diag-box svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+  }
+  .fx-howto-list {
+    margin: 12px 0 10px 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .fx-howto-list li {
+    font-size: 14px;
+    line-height: 1.48;
+    color: #e2e8f0;
+  }
+  .fx-howto-list li strong {
+    color: #fffbeb;
+  }
+  .fx-right-check {
+    font-size: 13px;
+    line-height: 1.42;
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    padding: 9px 12px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+  }
+
+  /* Nested Dropdowns inside a Step */
+  .fx-sub-drop {
+    background: rgba(8, 13, 25, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 13px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .fx-sub-drop summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 760;
+    color: #fde68a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    user-select: none;
+  }
+  .fx-sub-drop summary::-webkit-details-marker { display: none; }
+  .fx-sub-drop summary::after {
+    content: "▾";
+    font-size: 13px;
+    color: #fbbf24;
+    transition: transform 0.16s ease;
+  }
+  .fx-sub-drop[open] summary::after {
+    transform: rotate(180deg);
+  }
+  .fx-sub-drop-body {
+    padding: 0 12px 11px 12px;
+    font-size: 13.2px;
+    line-height: 1.48;
+    color: #cbd5e1;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding-top: 9px;
+  }
+
+  .fx-step-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 11px;
+  }
+  .fx-next-btn {
+    flex: 1;
+    padding: 11px 15px;
+    border-radius: 13px;
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.3));
+    color: #fffbeb;
+    font-size: 13.5px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fx-next-btn:active { transform: scale(0.98); }
+
+  .fx-empty {
+    text-align: center;
+    padding: 28px 16px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 18px;
+    color: #94a3b8;
+    font-size: 14px;
+  }
+
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Skate, Bike & Ride Fixes</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body" id="fx-scroll-body">
+    <div class="fx-wrap">
+      <!-- VIEW 1: BROWSE GUIDES -->
+      <div id="fx-browse-view">
+        <div class="fx-search-row">
+          <span class="fx-search-ico">🔎</span>
+          <input id="fx-search" class="fx-search-in" type="text" autocomplete="off" placeholder="Search skate, bearings, bike chain, flat tire, scooter...">
+          <button id="fx-search-clr" class="fx-search-clr" type="button" aria-label="Clear search">✕</button>
+        </div>
+        <div id="fx-cats" class="fx-cat-strip"></div>
+        <div id="fx-grid" class="fx-grid"></div>
+      </div>
+
+      <!-- VIEW 2: STEP-BY-STEP WALKTHROUGH -->
+      <div id="fx-detail-view" style="display:none;">
+        <div class="fx-nav-bar">
+          <button id="fx-back-list" class="fx-back-guides" type="button">← All Guides</button>
+          <select id="fx-jump-select" class="fx-jump-select" aria-label="Switch fix guide"></select>
+        </div>
+        <div id="fx-hero-mount"></div>
+        <div class="fx-steps-bar">
+          <span class="fx-steps-hint">Tap any step for detailed how-to &amp; dropdowns</span>
+          <div style="display:flex;gap:6px;">
+            <button id="fx-expand-toggle" class="fx-mini-btn" type="button">Expand All</button>
+            <button id="fx-reset-progress" class="fx-mini-btn" type="button">↺ Reset</button>
+          </div>
+        </div>
+        <div id="fx-steps-mount"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom \u00b7 Skate, Bike & Ride Fixes";
+
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  function closeToTreehouse(e) {
+    if (window.__brKillAllAudio) window.__brKillAllAudio(true);
+    if (inFrame) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"], [data-br-back]') : null;
+    if (a && inFrame) closeToTreehouse(e);
+  }, true);
+
+  if (!window.BackroomShared) {
+    window.BackroomShared = {
+      readJSON: function (k, fb) { try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_e) { return fb; } },
+      writeJSON: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) {} },
+      sfxClick: function () {},
+      sfxBell: function () {},
+      toast: function () {}
+    };
+  }
+  window.fxToast = function (msg) {
+    var el = document.getElementById('prop-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el.__t);
+    el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  };
+})();
+
+(function () {
+  const STORAGE_KEY = "backroom_skate_bike_fixes_v13";
+  const CATEGORIES = [{"id": "all", "label": "All Rides"}, {"id": "skate", "label": "\ud83d\udef9 Skate & Bearings"}, {"id": "chain", "label": "\ud83d\udeb2 Bike Chain & Gears"}, {"id": "tires", "label": "\ud83d\udede Tires, Brakes & Scooters"}];
+  const GUIDES = [{"id": "bearings-clean", "cat": "skate", "icon": "🛹", "title": "Clean & Oil Dirty Skate Bearings", "sub": "Fix slow, crunchy, or gritty wheels and get full free-spin back.", "time": "12 min", "level": "Easy", "tools": ["1/2\" Skate Tool (or 1/2\" Wrench)", "91% Isopropyl Alcohol + Small Jar", "Safety Pin / Tack", "Real Skate Bearing Oil (Bones Speed Cream / Tri-Flow)", "Paper Towels"], "warn": "Never spray WD-40 or use cooking/motor oil — WD-40 strips grease and attracts street dust until bearings lock up solid.", "keywords": "crunchy noisy slow wheel spin bones reds abec rust sand dirt lube wash", "steps": [{"title": "Take off the 1/2\" axle nut and save both tiny speed washers", "diagram": "bearings_stack", "details": ["Flip your board grip-side down and fit the <strong>1/2\" socket</strong> of your skate T-tool over the outer wheel nut.", "Turn <strong>counter-clockwise (lefty-loosey)</strong> to remove the nut.", "Slide off the outer tiny flat metal ring (<strong>speed washer</strong>), lift the wheel off, and catch the inner speed washer sitting against the truck hanger."], "verify": "You have 4 axle nuts and 8 tiny speed washers set inside an upside-down cap or cup so none roll away.", "dropdowns": [{"q": "Don't have a skate T-tool? (Exact wrench sizes)", "a": "Use any regular <strong>1/2\" socket or wrench</strong> for axle nuts, a <strong>9/16\" wrench</strong> for the center kingpin nut, and a <strong>3/8\" wrench</strong> for the 8 deck mounting bolts."}, {"q": "Missing a tiny speed washer?", "a": "You can still ride temporarily, just leave 1 tiny hair more slack on that axle nut so the nut doesn't rub the rubber bearing shield."}]}, {"title": "Use the bare truck axle tip to pry both bearings out of each wheel", "details": ["Slide the wheel <strong>just 1/4 inch</strong> onto the tip of the bare truck axle — only deep enough to hook the inner metal ring of the top bearing.", "Tilt the wheel downward firmly like popping a bottle cap off the axle tip until the first bearing pops out.", "Flip the wheel over, catch any loose metal cylinder (<strong>bearing spacer</strong>) inside, and pry the second bearing out the same way."], "verify": "All 8 bearings are out on a clean paper towel without denting the colored rubber shields.", "dropdowns": [{"q": "Bearing stuck tight inside a hard street wheel?", "a": "Rotate the wheel 90° and pry gently around 3–4 spots on the inner steel ring rather than forcing one side all at once."}]}, {"title": "Pop the rubber shields off with a safety pin", "details": ["Look closely at the colored rubber shield: slide the tip of a <strong>safety pin or sewing needle</strong> gently along the <strong>inner steel ring</strong> (not the outer rim, or you can nick the lip).", "Lift upward gently and the flexible rubber disk pops right out to expose the 7 steel balls.", "If the other side of the bearing is open nylon/ball retainer (like Bones Reds), you only have 1 shield per bearing to pop."], "verify": "You can see the steel balls and nylon retainer clearly on all 8 bearings, and the rubber shields are wiped clean with a damp towel (don't soak rubber in harsh acetone).", "dropdowns": [{"q": "My bearings have solid silver metal shields with a tiny C-clip or no gap!", "a": "Crimped metal shields aren't meant to go back on once pried. Either swish them whole in 91% alcohol and spin dry longer, or pry ONE metal shield off and install that open side facing <strong>inward</strong> inside the wheel core."}]}, {"title": "Swish bearings in 91% isopropyl alcohol and spin totally dry", "details": ["Drop the open bearings into a small pill bottle or jar with 1 inch of <strong>91% or 99% isopropyl rubbing alcohol</strong>.", "Cap tightly and shake/swirl for 45 seconds until black grit washes out into the liquid.", "Take each bearing out, tap it onto a clean paper towel, and flick-spin the outer ring until 100% dry (zero alcohol or water moisture left inside)."], "verify": "Spinning a dry clean bearing in your fingers feels smooth and free with zero crunching or sand noise.", "dropdowns": [{"q": "Only have 70% rubbing alcohol or dish soap?", "a": "70% alcohol has 30% water — if you must use it, blow-dry each bearing immediately with a hairdryer for 60 seconds and oil right away so steel balls don't flash-rust."}]}, {"title": "Add 2 small drops of skate oil, snap shields flush, and press back in", "diagram": "bearings_stack", "details": ["Drop <strong>only 1 to 2 tiny drops</strong> of skate bearing oil onto the balls of each bearing (more oil just leaks out and collects dirt!).", "Press the clean rubber shields back down with your thumbs until flush all around.", "Stack onto the axle to press straight in: <strong>Inner Speed Washer → Bearing #1 → Wheel pushed down hard with both palms → Spacer → Bearing #2 → Outer Speed Washer → Nut</strong>.", "Tighten the 1/2\" axle nut until snug, then back off <strong>1/8 turn</strong>."], "verify": "Grab the wheel and rock it side-to-side: you feel a tiny microscopic 'tick' (1 hair of play) and the wheel spins silently for 15+ seconds.", "dropdowns": [{"q": "Wheel stops spinning after 2 seconds even after cleaning?", "a": "90% of the time either (1) one bearing isn't pressed all the way flat into the wheel seat — push the wheel down harder onto the truck hanger with body weight — or (2) the axle nut is 1/8 turn too tight."}]}]}, {"id": "bearings-install", "cat": "skate", "icon": "🔄", "title": "Install New Bearings, Spacers & Speed Rings", "sub": "Press fresh 608 bearings straight into new wheels without crushing shields.", "time": "8 min", "level": "Easy", "tools": ["1/2\" Skate Tool", "8 Bearings (608 Size)", "4 Spacers + 8 Speed Washers"], "warn": "Always press on the bearing face using flat palm weight over the truck axle — never hammer directly on the colored rubber shield.", "keywords": "new wheels press bearing crooked stuck spacer washer 608", "steps": [{"title": "Drop inner speed washer + Bearing #1 (colored shield facing OUT) onto axle", "diagram": "bearings_stack", "details": ["Stand one truck vertical or lay the board sideways on carpet so it doesn't roll.", "Slide 1 tiny speed washer onto the axle against the metal hanger.", "Slide 1 bearing onto the axle with its <strong>colored/printed shield facing down toward the hanger</strong> (so once pressed in, the shield faces outward protecting against dirt)."], "verify": "Colored shield will face the outside of the wheel once pressed on.", "dropdowns": [{"q": "Both sides of my bearing look identical — which side faces out?", "a": "Dual-shielded bearings work identically either way! Only single-shielded bearings (like Bones Reds) have an open white nylon ball side — always face that open ball side <strong>INWARD</strong> inside the dark center of the wheel."}]}, {"title": "Press the wheel straight down with both palms until it seats flat", "details": ["Center the empty wheel hole directly over the bearing on the axle.", "Lean straight down with both palms on the wheel tire until you feel the bearing bottom out firmly against the inner plastic core lip."], "verify": "Run your finger over the bearing: it sits slightly recessed and completely level all the way around.", "dropdowns": [{"q": "New urethane wheel core is super tight and bearing won't go all the way in!", "a": "Put 1 tiny drop of skate oil around the outer steel rim of the bearing, stand on carpet, and lean straight upper-body weight onto the wheel over the truck axle."}]}, {"title": "Drop spacer inside, press Bearing #2, and set the 1-hair nut play", "details": ["Lift the wheel off, drop the metal cylinder <strong>spacer</strong> onto the axle, then place Bearing #2 on the axle (colored shield facing down) and press the other side of the wheel onto it.", "Add the outer speed washer and thread the 1/2\" nylon-insert locknut on (nylon ring facing outward).", "Snug the nut until the wheel slows, then back off <strong>1/8 turn</strong>."], "verify": "Wheel spins fast and silent with just a paper-thin click of side-to-side play.", "dropdowns": [{"q": "Axle nut won't catch threads because wheel + bearings seem too wide?", "a": "At least one bearing isn't seated all the way against the inner wheel lip! Remove the nut, flip the wheel both ways, and press straight down harder on the hanger shoulder until 2+ threads show past the locknut."}]}]}, {"id": "wheel-bite-trucks", "cat": "skate", "icon": "🔩", "title": "Fix Wheel Bite, Speed Wobbles & Tune Trucks", "sub": "Dial your 9/16\" kingpin nut and bushings so hard turns never throw you.", "time": "4 min", "level": "Easy", "tools": ["9/16\" Skate Tool Kingpin Socket (or 9/16\" Wrench)", "Optional: Bar of Candle/Curb Wax"], "warn": "Never crank a kingpin nut past 2–3 exposed threads — over-tightening crushes and splits the rubber bushings instead of making trucks stiffer.", "keywords": "trucks too loose too tight turning crooked squeaky bushings risers", "steps": [{"title": "Adjust the center 9/16\" kingpin nut in 1/4-turn increments", "diagram": "kingpin_tune", "details": ["Fit your <strong>9/16\" socket</strong> onto the large center nut inside each truck.", "Turn <strong>clockwise (right)</strong> 1/4 to 1/2 turn to stiffen trucks and reduce wheel bite, or <strong>counter-clockwise (left)</strong> to carve looser.", "Match front and back trucks evenly (or keep your back truck 1/4 turn tighter for pop & high-speed stability)."], "verify": "Nut nylon ring fully grips the kingpin threads with no more than 2–3 threads sticking out above the nut.", "dropdowns": [{"q": "My trucks make a loud rubbery SQUEAK every time I lean!", "a": "Unscrew the kingpin nut, pull the top bushing and metal hanger off, and shave a pinch of <strong>paraffin wax or bar soap</strong> into the little black rubber pivot cup inside the baseplate. Zero squeak instantly! (Never put oil on urethane bushings.)"}, {"q": "Board rolls crooked / pulls left or right on its own!", "a": "First stand squarely on the board and lean hard left and right 5 times — brand-new bushings often stick after a hard heel turn. Still pulling? Pop the hanger off and check if a bushing split or if the black rubber pivot cup inside the baseplate cracked."}]}, {"title": "Do the stationary stomp-lean wheel-bite check", "details": ["Stand on your board on carpet or grass with feet over the bolts.", "Lean all your weight onto your toes, then all your weight onto your heels while looking down at the gap between wheel and wood.", "If the wheel still touches wood at 2–3 exposed threads, rub a dab of skate wax on the two dark wheel-bite spots under the deck."], "verify": "At least 2–3mm of daylight stays between your wheels and deck even at maximum ankle lean.", "dropdowns": [{"q": "Still getting wheel bite on 56mm+ wheels or heavier body weight?", "a": "Don't crank the nut further! Either swap in <strong>harder bushings</strong> (94A–99A Bones Hardcore / Independent Hard, ~$10) OR add <strong>1/8\" riser pads</strong> under your truck baseplates."}]}]}, {"id": "fresh-grip-tape", "cat": "skate", "icon": "⬛", "title": "Apply & Razor-Trim Fresh Grip Tape", "sub": "Lay bubble-free grip and get a clean skate-shop 45° beveled edge.", "time": "10 min", "level": "Easy", "tools": ["Perforated Sheet of Grip Tape", "Long Metal Screwdriver Shaft", "Fresh Utility Razor Blade", "Allen Key / Awl (Bolt Holes)"], "warn": "Always hold the razor at a 45° angle riding the wood rail and pull smoothly away from your holding hand.", "keywords": "regrip air bubble peel hairdryer razor cut sand edges", "steps": [{"title": "Lay grip down from center spine outward nose-to-tail (zero bubbles)", "details": ["Wipe dust off the bare wood top (if peeling old grip first, warm it with a hairdryer for 90 seconds so glue lifts clean).", "Peel the paper backing off, hover the sheet centered over nose and tail using both thumbs/forefingers, and bow it slightly in a gentle U-curve.", "Touch the <strong>center line down first</strong>, then press outward smoothly toward the rails, nose, and tail with the palms of your hands."], "verify": "Entire wood deck is covered past every rail with zero trapped air pockets.", "dropdowns": [{"q": "Trapped an air bubble in the middle!", "a": "Don't rip the whole sheet back up! Poke one tiny pin-prick right in the center of the bubble with the tip of your razor blade and press outward firmly with your thumb — the air escapes invisibly."}]}, {"title": "Score a bright white outline hard around the deck rail", "details": ["Hold the smooth round steel shaft of a screwdriver sideways at a <strong>45° angle</strong> against the deck edge.", "Rub hard all the way around the nose, rails, and tail 2–3 passes until the black grit grinds off along the edge leaving a crisp white line."], "verify": "A bright white scored crease traces the entire perimeter of the board — this guides your blade like a train track.", "dropdowns": [{"q": "Don't have a long screwdriver?", "a": "Use the round chrome axle of a loose skateboard truck or a smooth metal socket extension — anything round, hard steel works great."}]}, {"title": "Slice smoothly at 45° in long passes & sand the bevel", "diagram": "grip_angle", "details": ["Poke a starter slit on one straight side rail from underneath.", "Slot a <strong>fresh sharp razor blade</strong> into the white crease at a <strong>45° angle leaning into the wood</strong>, and pull smoothly toward yourself (keeping your other hand BEHIND the blade!).", "Fold a leftover scrap of cut grip grit-side out and sand lightly around the freshly cut edge at 45° — this bevels the edge so grip never peels when your board flips upside down.", "Poke the 8 bolt holes from the bottom upward with an Allen key, then push from the top down to widen clean."], "verify": "Clean uniform 1mm wood bevel shows evenly all around with zero jagged tears.", "dropdowns": [{"q": "Blade keeps snagging or tearing jagged teeth around the curved nose/tail!", "a": "Two culprits: either the blade tip went dull (flip to the fresh side of the utility blade!) or the blade is too vertical (90°). Lay the blade flatter at 45° against the wood ply and pull in one steady curve instead of sawing up and down."}]}]}, {"id": "deck-hardware-swap", "cat": "skate", "icon": "🪛", "title": "Swap Deck, Fix Rattling Hardware & ID Nose vs Tail", "sub": "Mount trucks facing the right way with snug, non-sinking bolts.", "time": "10 min", "level": "Easy", "tools": ["3/8\" Skate Tool Socket", "#2 Phillips or 1/8\" Allen Key (comes on T-Tool)"], "warn": "Both truck kingpins MUST face INWARD toward each other — if mounted backwards, your board turns the opposite direction you lean!", "keywords": "rattling bolts spinning nut nose tail backwards trucks hardware length", "steps": [{"title": "Identify the Nose (longer/steeper) vs Tail (shorter) before bolting", "details": ["Look at the board graphic (top of vertical graphic = Nose), OR measure from the outer bolt holes to each tip: the <strong>Nose is 1/4\" to 3/8\" longer and slightly steeper</strong> than the Tail.", "Pro trick: put your 1 colored bolt (or silver bolt) in one front Nose hole so you can tell Nose from Tail at a glance while rolling."], "verify": "You know which kick is the Nose before pushing all 8 bolts through the grip side.", "dropdowns": [{"q": "What length mounting bolts do I need?", "a": "<strong>7/8\" or 1\" bolts</strong> = no riser pads. <strong>1-1/8\" bolts</strong> = 1/8\" risers. <strong>1-1/4\" bolts</strong> = 1/4\" cruiser risers."}]}, {"title": "Face both kingpin nuts INWARD and tighten diagonal corners flush", "details": ["Slide each truck onto its 4 bolts with the <strong>large kingpin nut & colored bushings facing INWARD toward the center of the deck</strong>.", "Hold the bolt head still on top with your Phillips/Allen key while turning the <strong>3/8\" locknut</strong> underneath in an X-pattern.", "Stop as soon as the flat bolt head sits <strong>flush with the grip tape</strong> (don't sink bolts halfway through the wood plies or stress cracks form!)."], "verify": "Drop the board flat from 6 inches onto its wheels: crisp solid thud with zero metallic hardware rattle.", "dropdowns": [{"q": "Nut just spins forever and won't come off an old rusty bolt!", "a": "Jam your Phillips/Allen bit firmly into the top head while pulling downward on the wrench underneath to keep threads loaded. If the top head is stripped round, grip the nut with pliers and turn the baseplate corner slightly, or snip with wire cutters."}]}]}, {"id": "cruiser-longboard-setup", "cat": "skate", "icon": "🌊", "title": "Cruiser & Longboard Rough-Road Setup", "sub": "Roll smoothly over cracked asphalt, pebbles, and rough sidewalks.", "time": "8 min", "level": "Easy", "tools": ["1/2\" & 3/8\" Skate Tool", "Soft 78A–85A Wheels (56mm–65mm)", "1/8\"–1/4\" Riser Pads"], "warn": "Any wheel 56mm or taller on standard street trucks needs 1/8\" to 1/4\" riser pads so carving hard doesn't lock a soft grippy wheel into the wood.", "keywords": "pebbles rough road commute filmer wheels 78a 80a drop through longboard", "steps": [{"title": "Add riser pads between wood deck and truck baseplates", "details": ["Unbolt the 4 mounting nuts (3/8\"), slip a <strong>1/8\" pad (for 56–59mm wheels)</strong> or <strong>1/4\" pad (for 60–65mm wheels)</strong> against the wood, and re-bolt using 1-1/8\" or 1-1/4\" hardware.", "On a <strong>drop-through longboard</strong>, remember the kingpin nuts STILL point inward toward the middle of the deck (reverse-kingpin 45°–50° trucks look backwards at first — check that the pivot nose points outward toward the tip of the board!)."], "verify": "Both trucks lean the board smoothly into the direction you tilt your feet.", "dropdowns": [{"q": "My drop-through longboard steers the WRONG way when I lean!", "a": "Classic RKP mix-up! Reverse-Kingpin trucks (Paris, Bear, Caliber) have the kingpin pointing OUTWARD toward the nose/tail (opposite of street trucks). Flip both hangers/baseplates 180° so the angled pivot noses point toward the ends of the deck!"}]}, {"title": "Install soft 78A–85A wheels with bearing spacers snug", "diagram": "bearings_stack", "details": ["Wide soft cruiser wheels flex slightly in hard turns — always install the metal cylinder <strong>bearing spacers</strong> inside the core.", "With spacers installed, you can snug the 1/2\" axle nut firmly against the inner race without slowing the spin, eliminating chattering or clicking on carves."], "verify": "Silent smooth roll over sidewalk cracks and small gravel without rattling.", "dropdowns": [{"q": "Which wheel hardness (durometer) should I pick?", "a": "<strong>78A–80A</strong> = buttery silent cruiser/filmer over rough roads (hard to powerslide). <strong>85A–87A</strong> = hybrid all-around street + crust. <strong>99A–101A</strong> = crisp skatepark & street flip tricks."}]}]}, {"id": "bike-dropped-chain", "cat": "chain", "icon": "⛓", "title": "Put Back a Dropped Bike Chain (Clean Hands)", "sub": "Pop a fallen chain back on the gears in 60 seconds without grease all over.", "time": "3 min", "level": "Easy", "tools": ["Leaf, Stick, Tissue, or Spare Glove (keeps hands clean — zero tools needed)"], "warn": "Never stick your fingers between the chain and sharp metal gear teeth while spinning the pedals!", "keywords": "chain fell off derail slipped stuck jammed pedals spin nothing happens", "steps": [{"title": "Shift to the smallest cog and push the rear derailleur cage FORWARD for slack", "diagram": "bike_derailleur", "details": ["Click your right handlebar shifter to the highest number (smallest outer rear gear) to give extra cable slack.", "Wrap a leaf, stick, or rag over your fingers, grab the hanging little pulley arm under the back wheel (<strong>rear derailleur cage</strong>), and <strong>push it forward toward the pedals</strong>.", "Watch the chain go totally limp with inches of easy slack!"], "verify": "The bottom loop of chain hangs totally loose instead of pulling tight like a guitar string.", "dropdowns": [{"q": "Chain is wedged tight between the metal frame and the front pedal gears!", "a": "Do NOT yank upward with brute force or twist links! First push the rear derailleur cage forward to take tension off, then pull the stuck section straight backward/upward gently while rocking the front pedal 1 inch back-and-forth until the jammed roller pops free."}]}, {"title": "Hook the bottom of the chain onto the front teeth & pedal half a turn forward", "details": ["While still holding slack with one hand, lay the chain onto the <strong>bottom or top front teeth</strong> of the smallest front chainring.", "Let go of the rear cage carefully so tension returns.", "Lift the back tire 2 inches off the ground and turn the pedal <strong>slowly FORWARD</strong> half a revolution — the chain climbs smoothly onto every tooth by itself!"], "verify": "Pedaling forward feels smooth with zero clicking or rubbing.", "dropdowns": [{"q": "My chain keeps falling off every single week — why?", "a": "Two easy checks: (1) On a single-speed/BMX/cruiser, loosen the rear axle nuts, pull the back wheel slightly backward so the chain only moves 1/2\" up-and-down, and retighten. (2) On a geared bike, turn the tiny <strong>'L' (Low) or 'H' (High) limit screw</strong> on the derailleur 1/4 turn clockwise on whichever side it keeps overshooting."}]}]}, {"id": "bike-chain-clean-lube", "cat": "chain", "icon": "🧴", "title": "Clean & Lube a Squeaky or Rusty Bike Chain", "sub": "Stop loud chirping links and gain effortless pedaling in 8 minutes.", "time": "8 min", "level": "Easy", "tools": ["2 Old Rags / T-Shirt Scraps", "Old Toothbrush + Dish Soap Water", "Real Bike Chain Lube (Dry or Wet — NOT WD-40)"], "warn": "Keep oil/spray completely away from your wheel rims and disc brake rotors — 1 drop of chain lube on a brake rotor kills stopping power and howls loudly!", "keywords": "chirping rusty orange stiff link dry lube wet lube drivetrain", "steps": [{"title": "Scrub black grit off while spinning pedals BACKWARD", "details": ["Dip an old toothbrush in warm dish-soap water (or citrus degreaser), hold the bristles firmly against the bottom run of chain, and spin the left pedal <strong>backward</strong> 15 turns.", "Wrap a dry rag tightly around the bottom chain run with your fist (keep fingers clear of gears!) and pedal backward 20 turns until the chain comes out silver/clean."], "verify": "Chain rollers look clean with no thick black sandy paste between plates.", "dropdowns": [{"q": "Chain skips rhythmically every 3 pedals because of ONE stiff frozen link!", "a": "Pedal backward slowly while watching the two little rear derailleur pulleys: the stiff link will 'hop' as it bends through the S-curve. Grab the chain on both sides of that stiff pin with both thumbs and flex it <strong>side-to-side laterally</strong> (left-right, just 2mm) + add 1 drop of lube until it hinges freely!"}]}, {"title": "Put 1 drop per roller on the INSIDE of the chain, then wipe the outside dry!", "details": ["Hold the lube bottle nozzle over the <strong>top of the bottom chain run</strong> (that face touches the gear teeth) and drip 1 small drop onto each roller as you turn the pedals backward 1 full loop.", "Spin backward 10 turns to let oil sink inside the pins, wait 2 minutes, then <strong>wipe the outside of the chain thoroughly dry with a clean rag</strong>!"], "verify": "Outside plates feel dry to the touch (so dirt won't stick), while inner rollers spin silently.", "dropdowns": [{"q": "Dry Lube vs. Wet Lube — which bottle should I use?", "a": "<strong>Dry / Wax Lube</strong> = dusty trails, summer streets, stays clean longest. <strong>Wet Lube</strong> = rain, mud, humid coastal air (like Hawaiʻi rain!), won't wash off in puddles — just wipe excess off well."}]}]}, {"id": "bike-skipping-gears", "cat": "chain", "icon": "⚙", "title": "Fix Clicking or Skipping Bike Gears", "sub": "Tune stretched shift cable tension by hand using the barrel adjuster.", "time": "6 min", "level": "Easy", "tools": ["Hands Only (Knurled Barrel Adjuster)"], "warn": "Do NOT randomly turn the two little Phillips screws ('H' and 'L') first — 90% of noisy/skipping gears are just cable stretch fixed by the hand barrel knob!", "keywords": "gears jumping ghost shifting rattling rear derailleur cable tension", "steps": [{"title": "Find the knurled barrel knob where the shift cable enters the rear derailleur", "details": ["Look right where the black shift cable housing plugs into the back of the rear derailleur (or right where it exits your right handlebar shifter).", "That ridged finger-knob is the <strong>barrel adjuster</strong> — turning it changes cable tightness 1 click at a time without tools."], "verify": "You can turn the ridged barrel knob easily by hand one quarter-turn click at a time.", "dropdowns": [{"q": "My rear derailleur has NO barrel knob on the back!", "a": "Mountain bikes (Shimano Shadow / SRAM) put the exact same ridged barrel knob right up on the <strong>right handlebar trigger shifter</strong> where the black cable exits — works identically!"}]}, {"title": "Turn COUNTER-CLOCKWISE if sluggish climbing up, CLOCKWISE if sluggish dropping down", "details": ["Prop or hang the bike so the back wheel spins freely while pedaling by hand.", "<strong>Clicks or hesitates shifting to a BIGGER rear cog (easier uphill gear)?</strong> Cable stretched slightly loose → turn barrel <strong>1/2 turn counter-clockwise (left, looking from behind the bike)</strong> to add tension.", "<strong>Hesitates dropping down to a SMALLER cog (faster flat-ground gear)?</strong> Cable is slightly too tight → turn barrel <strong>1/2 turn clockwise (right)</strong>.", "Test shift up and down 1 gear at a time; tweak 1/4 turn until every click lands crisp and quiet."], "verify": "Every single click on the handlebar moves the chain cleanly 1 gear up and 1 gear down with zero constant chattering.", "dropdowns": [{"q": "Bike fell over on its right side and now half the gears miss completely!", "a": "Look directly from behind the back tire: if the two little derailleur pulley wheels hang tilted inward toward the spokes instead of straight vertical, the soft aluminum <strong>derailleur hanger</strong> bent slightly in the fall (any local bike shop straightens it in 3 minutes for ~$15 so it doesn't catch spokes!)."}]}]}, {"id": "bike-loose-pedals-seat", "cat": "chain", "icon": "🔧", "title": "Tighten Loose Pedals, Handlebars & Slipping Seat", "sub": "Stop creaks, crooked bars, and seats that slide down mid-ride.", "time": "5 min", "level": "Easy", "tools": ["15mm Flat Wrench or 6mm/8mm Allen Key", "4mm or 5mm Allen Key (Stem & Seat Clamp)"], "warn": "CRITICAL THREAD RULE: The LEFT bike pedal is REVERSE-THREADED! Both pedals tighten by turning your wrench TOWARD THE FRONT WHEEL.", "keywords": "pedal fell off reverse thread crooked stem saddle slipping creak", "steps": [{"title": "Tighten both pedals by rotating wrench TOWARD THE FRONT TIRE", "details": ["Look at the pedal spindle flats next to the crank arm (15mm wrench) or the hex socket on the backside of the crank arm (6mm or 8mm Allen).", "<strong>Right side (chain side):</strong> regular thread — turn clockwise (top of wrench moves toward front wheel) to tighten.", "<strong>Left side (non-chain side):</strong> reverse thread — turn counter-clockwise (top of wrench ALSO moves toward front wheel!) to tighten."], "verify": "Easy memory rule: 'Both pedals tighten toward the front wheel, both loosen toward the back wheel.'", "dropdowns": [{"q": "Whole crank arm wobbles on the bottom bracket axle!", "a": "Stop riding immediately before the square/splined hole rounds out! Pop off any plastic dust cap in the center of the crank arm and tighten the <strong>8mm Allen bolt or 14mm socket nut</strong> very firmly."}]}, {"title": "Straighten crooked handlebars & lock a slipping seatpost", "details": ["<strong>Crooked bars:</strong> Loosen the <strong>2 side pinch bolts</strong> on the back of the stem (4mm or 5mm Allen — don't remove the top center cap bolt completely), stand straddling the front tire between your knees, eyeball the stem dead-straight over the tire tread, and snug both pinch bolts alternating back-and-forth.", "<strong>Slipping seat:</strong> Open a quick-release lever, turn the opposite thumb-nut 1/2 turn clockwise, then press the cam lever closed — it should leave a slight imprint on your palm halfway through closing."], "verify": "Twist handlebars hard while holding front wheel between knees — zero movement.", "dropdowns": [{"q": "Metal seatpost is stuck or keeps sliding even when tight!", "a": "Pull the post out, wipe old dirt off inside the frame tube, spread a thin film of grease on metal frames (or gritty <strong>carbon assembly paste / chalk</strong> if carbon), ensuring you stay below the 'MINIMUM INSERTION' safety line stamped on the post."}]}]}, {"id": "bike-flat-tire", "cat": "tires", "icon": "🛞", "title": "Fix a Flat Bike Tire & Swap Inner Tube", "sub": "Pop one tire bead off, find the hidden thorn, and mount a fresh tube.", "time": "15 min", "level": "Beginner-Safe", "tools": ["2 Plastic Tire Levers", "Bike Pump", "Matching Size Inner Tube (check tire sidewall)"], "warn": " ALWAYS rub a rag/cloth carefully around the INSIDE of the rubber tire casing before putting the new tube in — if the tiny thorn or glass sliver is still poking through, your brand-new tube pops in 30 seconds!", "keywords": "puncture thorn pinch flat presta schrader 700c 26 27.5 29 bmx psi", "steps": [{"title": "Read your exact tire size + valve type & drop the wheel out", "diagram": "presta_schrader", "details": ["Read the raised numbers molded on the side of your rubber tire — e.g., <strong>26 × 1.95</strong>, <strong>29 × 2.2</strong>, <strong>20 × 2.1 (BMX)</strong>, or <strong>700 × 28c</strong> — and check if your valve hole is wide <strong>Schrader</strong> or skinny <strong>Presta</strong>.", "If removing the <strong>rear wheel</strong>, shift to the smallest outer gear first so the chain lifts cleanly off.", "Unclip V-brake noodle (or flip the little caliper lever up) and open the axle quick-release or 15mm axle nuts."], "verify": "Wheel is off and all remaining air is let out of the valve (unscrew any metal ring against the rim on Presta valves!).", "dropdowns": [{"q": "Presta vs. Schrader — how do I pump a skinny Presta valve?", "a": "Unscrew the tiny knurled brass tip at the very top of the skinny Presta pin counter-clockwise until it stops, tap the tip once so it burps, press your pump's Presta hole straight down firmly, flip the pump lock lever, inflate, pull straight off, and finger-tighten the tiny brass tip closed!"}]}, {"title": "Unseat ONE side of the tire with 2 plastic tire levers (leave the other side on!)", "details": ["Pinch the flat tire beads inward toward the deep center groove of the rim all the way around — this creates slack.", "Scoop 1 plastic tire lever under ONE tire bead (start a few inches away from the valve) and hook its notch onto a spoke.", "Insert your 2nd lever 4 inches away and slide it around the rim until one entire side of the tire pops outside the rim wall. Pull the dead inner tube out."], "verify": "One tire edge stays seated on the rim while the other edge is open so you can reach inside easily.", "dropdowns": [{"q": "Don't have plastic tire levers?", "a": "Use the smooth, rounded back handles of <strong>two sturdy metal kitchen spoons</strong> — NEVER use a sharp flathead screwdriver or butter knife, which slices right through your new inner tube!"}]}, {"title": "Check the inside of the tire for the thorn/nail before inserting the new tube!", "details": ["Drag a folded rag or cotton ball slowly all the way around the <strong>inside ceiling of the tire</strong> both directions — cotton snags instantly on any hidden thorn tip, staple, or glass shard!", "Check that the rim tape strip covering the spoke holes inside the metal rim hasn't slid sideways exposing sharp metal.", "Give your new tube <strong>2–3 gentle puffs of air</strong> — just barely round like a soft sausage so it can't twist or fold — poke the valve straight through the rim hole, and tuck the tube neatly inside the tire."], "verify": "Valve stands straight at 90° to the rim and zero tube rubber sticks out.", "dropdowns": [{"q": "Only have a patch kit and no spare new tube?", "a": "Pump the leaky tube up outside the bike and hold it near your lips/ear (or dip in water) to find the pinhole. Sand a quarter-sized spot <strong>rough and dull</strong> with the little metal grater, spread a thin layer of vulcanizing glue, <strong>WAIT 2 FULL MINUTES until completely tacky/dry</strong> (putting the patch on wet glue is the #1 mistake!), then press the patch hard for 60 seconds."}]}, {"title": "Roll the tire bead back on BY HAND (finish at the valve) & inflate to sidewall PSI", "details": ["Starting <strong>opposite the valve</strong>, push the open tire bead back over the rim wall using both thumbs.", "When the last 6 inches get tight, go back around the wheel pinching the already-seated tire edges into the <strong>deep center channel of the rim</strong> — suddenly the last tight section rolls right over with your thumbs (avoid levers when closing so you don't pinch-bite the new tube!).", "Push the valve stem slightly upward into the tire for 1 second so the bead seats under it, check both sides to verify zero inner tube is peeking under the tire edge, and pump to the <strong>PSI range printed on your tire sidewall</strong>."], "verify": "Spin the wheel: tire line runs evenly around the rim without bulging or hopping.", "dropdowns": [{"q": "What PSI if my sidewall numbers rubbed off?", "a": "Safe ballpark targets: <strong>BMX / Fat Cruiser:</strong> 35–45 PSI · <strong>Mountain Bike (26\"/27.5\"/29\" knobby):</strong> 28–38 PSI · <strong>Commuter / Hybrid:</strong> 50–65 PSI · <strong>Skinny Road Tire:</strong> 80–95 PSI."}]}]}, {"id": "bike-brakes-tune", "cat": "tires", "icon": "🛑", "title": "Tighten Weak Rim Brakes or Rubbing Disc Brakes", "sub": "Fix levers pulling all the way to the grip or disc rotors going zing-zing.", "time": "7 min", "level": "Easy", "tools": ["5mm Allen Key", "Clean Rubbing Alcohol + Paper Towel"], "warn": "Never touch metal disc brake rotors with bare oily fingers — skin oil makes disc pads howl and slide!", "keywords": "squeaky brakes lever soft rubbing rotor caliper pads v brake", "steps": [{"title": "Take up slack first with the brake lever barrel adjuster (30-second fix)", "details": ["If your cable brake lever pulls too close to the handlebar grip, look right where the cable enters the brake lever.", "Unscrew the ridged <strong>barrel adjuster</strong> counter-clockwise 2–3 turns to move the pads closer to the rim/rotor, then spin the flat lock-ring back tight against the lever body."], "verify": "Brake lever bites firmly halfway through its pull with 1+ inch of space left before your knuckles.", "dropdowns": [{"q": "Barrel adjuster is already unscrewed far out and brakes are still loose!", "a": "Screw the barrel adjuster all the way back IN first, loosen the <strong>5mm Allen cable anchor bolt</strong> down at the brake arm, squeeze the brake pads close to the rim with one hand while pulling 1/4\" of extra wire through, and tighten the 5mm anchor bolt securely."}]}, {"title": "Center a rubbing disc brake caliper in 60 seconds (Squeeze-and-Tighten trick)", "details": ["If your disc brake scrapes constantly, find the <strong>two 5mm Allen mounting bolts</strong> holding the brake caliper body to the fork/frame (NOT the tiny fluid bleed port!).", "Loosen both mounting bolts just 1/2 turn so the caliper wiggles slightly side-to-side.", "<strong>Squeeze and HOLD that handlebar brake lever tight</strong> (this self-centers the caliper squarely onto the rotor!), and while holding the lever squeezed, tighten both 5mm bolts evenly back down."], "verify": "Spin the wheel in the air while looking through the caliper slot — thin daylight shows evenly on both sides of the silver rotor.", "dropdowns": [{"q": "Rotor only goes 'zing... zing...' at ONE spot per spin!", "a": "The caliper is centered, the steel disc rotor itself just has a tiny 1mm wobble at one spot. Spin slowly to find the exact spot touching a pad, clean a dry adjustable wrench jaw with alcohol, slip it onto that spot of the rotor, and flex it gently 1 millimeter away from the rubbing pad!"}]}]}, {"id": "scooter-skates-dial", "cat": "tires", "icon": "🛴", "title": "Dial a Rattling Scooter Headset & Rotate Skate Wheels", "sub": "Eliminate clunking pro-scooter bars and worn cone-shaped inline/quad wheels.", "time": "6 min", "level": "Easy", "tools": ["5mm & 6mm Allen Keys (or Skate Tool for Quad Skates)"], "warn": "Tightening only the outer handlebar clamp bolts will NOT tighten a loose rattling fork/headset — you have to snug the internal compression bolt underneath the bars first!", "keywords": "pro scooter compression ihc hic scs rollerblades inline quad skates rotate", "steps": [{"title": "Lift bars off & snug the internal headset compression bolt first", "details": ["Loosen the 2–4 clamp bolts on your scooter collar equally and slide the T-bars straight upward off the fork tube (on SCS 4-bolt clamps, the top 2 bolts hold the bars and the bottom 2 hold the fork).", "Look straight down onto the top of the fork tube to find the <strong>5mm or 6mm vertical compression bolt</strong>.", "Tighten that compression bolt clockwise until fork play disappears while the deck still spins freely around 360° for tailwhips."], "verify": "Hold the fork and deck — zero up-and-down clunk, yet smooth butter spin.", "dropdowns": [{"q": "Inline / Quad Skate wheels wearing angled on the inside edge?", "a": "On 4-wheel inline skates, swap <strong>Wheel 1 ↔ Wheel 3</strong> and <strong>Wheel 2 ↔ Wheel 4</strong> AND flip every wheel so the worn inside edge now faces outward! Tightening inline axles uses two 4mm Allen keys; quad roller skates use the exact same 1/2\" axle socket as a skateboard."}]}, {"title": "Re-seat bars straight over front wheel & tighten clamp bolts evenly (1-2-1-2)", "details": ["Slide your bars all the way down onto the shim/fork, align the crossbar 90° square to the front wheel, and snug the clamp bolts gradually in an alternating <strong>top-bottom-top-bottom</strong> sequence (never crank bolt #1 100% tight while bolt #2 is loose or clamps crack!).", "Do the <strong>4-inch drop test</strong>: drop the scooter level onto both wheels — a dialed scooter gives a clean solid bounce with zero metallic rattle."], "verify": "Solid quiet thud on the drop test (if the back still buzzes, snug the rear wheel axle + flex-fender brake bolts under the deck!).", "dropdowns": [{"q": "Scooter wheel developed a flat spot from dragging the rear brake!", "a": "Once urethane gets a flat spot that goes thump-thump-thump, swap both wheels front-to-back temporarily or install a fresh pair (check core diameter: <strong>110mm × 24mm</strong> is standard pro size; tap lighter short bursts on the fender brake instead of locking the wheel)."}]}]}, {"id": "ebike-escooter-check", "cat": "tires", "icon": "⚡", "title": "E-Bike & E-Scooter No-Go, Brake Cutout & Range Fix", "sub": "Solve 'screen turns on, motor won't move' and sudden battery drain.", "time": "5 min", "level": "Easy", "tools": ["Hands + Tire Pressure Gauge"], "warn": "Never plug a charger into an e-bike/e-scooter battery that is soaking wet or freezing cold (<32°F), and unplug once charged.", "keywords": "electric bike throttle dead error brake icon motor cutout battery range", "steps": [{"title": "Screen turns ON, motor won't go? Check the brake-lever safety cutout!", "details": ["Look at your handlebar display for a small <strong>(!) circle brake icon</strong> or error `E02 / 25` — e-bikes and e-scooters cut 100% of motor power whenever either brake lever stays even 1mm pulled in!", "Flick both left and right brake levers forward outward with your fingers to make sure neither bent or stuck slightly inward after tipping over.", "Trace the thin black sensor wire under each brake lever AND the thicker round <strong>9-pin motor plug</strong> near the rear axle — press any half-unplugged waterproof arrows firmly together until the arrows touch."], "verify": "Brake warning icon disappears from the screen and pedal-assist/throttle engages smoothly.", "dropdowns": [{"q": "Screen won't turn on at all even though battery LEDs show full!", "a": "(1) Check if your removable battery pack has its own rocker power switch or key turn ON, (2) reseat the battery firmly onto its frame rail until the latch clicks, and (3) check the small round Juliet connector plug behind the handlebar wrap where cables meet."}]}, {"title": "Pump tires to proper PSI (fixes 80% of 'weak battery range' & pinch flats)", "details": ["Heavy hub-motor wheels crush soft under-inflated tires, cutting battery range by 30–40% and causing instant rim pinch-flats on curbs.", "Check sidewall PSI weekly: small e-scooter 8.5\"–10\" pneumatic tires typically need <strong>40–50 PSI</strong> (use the screw-on valve extender included with the scooter), fat-tire 20×4\" e-bikes typically run <strong>20–26 PSI</strong>, and commuter e-bikes run <strong>45–60 PSI</strong>."], "verify": "Tires roll quiet and firm without squishing sideways on turns.", "dropdowns": [{"q": "Air hisses all out the second I unscrew the pump from my tiny e-scooter wheel!", "a": "Tiny 8.5\"–10\" scooter tires hold such a small volume of air that a slow twist drops 15 PSI! Pump 3–4 PSI higher (e.g., 48 PSI for a 45 PSI target) or use a quick-flip lever chuck / one-way screw valve extender."}]}]}];
+
+  const DIAGRAMS = {
+    bearings_stack: `<svg viewBox="0 0 360 88" width="350" height="84"><rect width="360" height="88" rx="10" fill="#090e1c"/><line x1="22" y1="44" x2="338" y2="44" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/><rect x="30" y="24" width="36" height="40" rx="5" fill="#475569"/><text x="48" y="80" fill="#cbd5e1" font-size="10" text-anchor="middle">Hanger</text><rect x="78" y="29" width="8" height="30" rx="2" fill="#fbbf24"/><text x="82" y="19" fill="#fde68a" font-size="9.5" text-anchor="middle">Washer</text><rect x="96" y="20" width="28" height="48" rx="5" fill="#ef4444"/><text x="110" y="80" fill="#fca5a5" font-size="10" text-anchor="middle">Bearing</text><rect x="136" y="31" width="36" height="26" rx="4" fill="#38bdf8"/><text x="154" y="19" fill="#7dd3fc" font-size="10" text-anchor="middle">Spacer</text><rect x="184" y="20" width="28" height="48" rx="5" fill="#ef4444"/><text x="198" y="80" fill="#fca5a5" font-size="10" text-anchor="middle">Bearing</text><rect x="224" y="29" width="8" height="30" rx="2" fill="#fbbf24"/><text x="228" y="19" fill="#fde68a" font-size="9.5" text-anchor="middle">Washer</text><rect x="246" y="23" width="28" height="42" rx="5" fill="#e2e8f0"/><text x="260" y="80" fill="#f8fafc" font-size="10" text-anchor="middle">1/2" Nut</text><text x="315" y="42" fill="#4ade80" font-size="10.5" font-weight="bold" text-anchor="middle">1 Hair</text><text x="315" y="55" fill="#4ade80" font-size="10" text-anchor="middle">Free Play</text></svg>`,
+    kingpin_tune: `<svg viewBox="0 0 340 86" width="330" height="82"><rect width="340" height="86" rx="10" fill="#090e1c"/><rect x="28" y="36" width="110" height="16" rx="6" fill="#334155"/><circle cx="83" cy="44" r="18" fill="none" stroke="#fbbf24" stroke-width="3" stroke-dasharray="5 3"/><path d="M97 30 A18 18 0 0 1 97 58" fill="none" stroke="#4ade80" stroke-width="3"/><polygon points="97,61 92,53 102,54" fill="#4ade80"/><text x="195" y="34" fill="#fef3c7" font-size="12" font-weight="bold">Clockwise = Tighter (Less Bite)</text><text x="195" y="52" fill="#7dd3fc" font-size="11.5">Counter-Clockwise = Looser Carve</text><text x="195" y="70" fill="#fca5a5" font-size="10.5">Stop at 2–3 visible kingpin threads!</text></svg>`,
+    grip_angle: `<svg viewBox="0 0 340 86" width="330" height="82"><rect width="340" height="86" rx="10" fill="#090e1c"/><rect x="28" y="52" width="150" height="16" rx="8" fill="#a16207"/><line x1="28" y1="51" x2="178" y2="51" stroke="#1e293b" stroke-width="4"/><line x1="145" y1="16" x2="184" y2="55" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/><text x="255" y="36" fill="#fef3c7" font-size="12" font-weight="bold" text-anchor="middle">45° Blade Angle</text><text x="255" y="54" fill="#94a3b8" font-size="11" text-anchor="middle">Ride blade along wood rail</text><text x="255" y="70" fill="#4ade80" font-size="10.5" text-anchor="middle">Pull smoothly toward tail</text></svg>`,
+    bike_derailleur: `<svg viewBox="0 0 340 90" width="330" height="86"><rect width="340" height="90" rx="10" fill="#090e1c"/><circle cx="72" cy="36" r="18" fill="none" stroke="#64748b" stroke-width="4"/><circle cx="192" cy="44" r="24" fill="none" stroke="#fbbf24" stroke-width="4"/><circle cx="76" cy="68" r="9" fill="#38bdf8"/><line x1="72" y1="36" x2="76" y2="68" stroke="#94a3b8" stroke-width="4"/><path d="M88 68 L128 68" stroke="#4ade80" stroke-width="3.5" stroke-linecap="round"/><polygon points="132,68 123,63 123,73" fill="#4ade80"/><text x="235" y="36" fill="#fef3c7" font-size="11.5" font-weight="bold">1. Push Lower Cage</text><text x="235" y="51" fill="#4ade80" font-size="11.5" font-weight="bold">   FORWARD → Slack!</text><text x="235" y="69" fill="#cbd5e1" font-size="10.5">2. Hook chain on front teeth</text></svg>`,
+    presta_schrader: `<svg viewBox="0 0 340 88" width="330" height="84"><rect width="340" height="88" rx="10" fill="#090e1c"/><rect x="48" y="32" width="22" height="44" rx="3" fill="#64748b"/><rect x="55" y="24" width="8" height="10" fill="#fbbf24"/><text x="92" y="45" fill="#fef3c7" font-size="12" font-weight="bold">Schrader (Wide)</text><text x="92" y="61" fill="#94a3b8" font-size="10.5">Same as a car tire valve</text><rect x="208" y="38" width="12" height="38" rx="2" fill="#94a3b8"/><rect x="211" y="24" width="6" height="14" fill="#fbbf24"/><circle cx="214" cy="20" r="4" fill="#38bdf8"/><text x="236" y="45" fill="#7dd3fc" font-size="12" font-weight="bold">Presta (Skinny)</text><text x="236" y="61" fill="#fde68a" font-size="10.5">Unscrew tiny top tip first!</text></svg>`,
+    jump_start: `<svg viewBox="0 0 356 96" width="346" height="92"><rect width="356" height="96" rx="10" fill="#090e1c"/><rect x="16" y="18" width="106" height="60" rx="8" fill="#1e293b" stroke="#ef4444" stroke-width="1.5"/><text x="69" y="33" fill="#fca5a5" font-size="10.5" font-weight="bold" text-anchor="middle">DEAD CAR</text><circle cx="44" cy="56" r="11" fill="#dc2626"/><text x="44" y="60" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">1+</text><circle cx="94" cy="56" r="11" fill="#334155"/><text x="94" y="60" fill="#94a3b8" font-size="9" text-anchor="middle">NO</text><rect x="140" y="18" width="106" height="60" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1.5"/><text x="193" y="33" fill="#86efac" font-size="10.5" font-weight="bold" text-anchor="middle">GOOD CAR</text><circle cx="168" cy="56" r="11" fill="#dc2626"/><text x="168" y="60" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">2+</text><circle cx="218" cy="56" r="11" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.5"/><text x="218" y="60" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">3-</text><rect x="262" y="24" width="78" height="48" rx="8" fill="#334155" stroke="#38bdf8" stroke-width="1.5"/><text x="301" y="44" fill="#7dd3fc" font-size="10" font-weight="bold" text-anchor="middle">4- BARE</text><text x="301" y="58" fill="#e2e8f0" font-size="9.5" text-anchor="middle">METAL BOLT</text></svg>`,
+    star_torque: `<svg viewBox="0 0 340 96" width="330" height="92"><rect width="340" height="96" rx="10" fill="#090e1c"/><circle cx="72" cy="48" r="34" fill="none" stroke="#475569" stroke-width="2"/><polygon points="72,18 91,73 43,39 101,39 53,73" fill="none" stroke="#fbbf24" stroke-width="2"/><circle cx="72" cy="18" r="8" fill="#fbbf24"/><text x="72" y="21" fill="#111" font-size="9.5" font-weight="bold" text-anchor="middle">1</text><circle cx="101" cy="39" r="8" fill="#38bdf8"/><text x="101" y="42" fill="#111" font-size="9.5" font-weight="bold" text-anchor="middle">4</text><circle cx="91" cy="73" r="8" fill="#fbbf24"/><text x="91" y="76" fill="#111" font-size="9.5" font-weight="bold" text-anchor="middle">2</text><circle cx="53" cy="73" r="8" fill="#38bdf8"/><text x="53" y="76" fill="#111" font-size="9.5" font-weight="bold" text-anchor="middle">5</text><circle cx="43" cy="39" r="8" fill="#fbbf24"/><text x="43" y="42" fill="#111" font-size="9.5" font-weight="bold" text-anchor="middle">3</text><text x="218" y="34" fill="#fef3c7" font-size="12" font-weight="bold" text-anchor="middle">5-Lug Star Pattern: 1→2→3→4→5</text><text x="218" y="53" fill="#94a3b8" font-size="11" text-anchor="middle">Never tighten in a circle — star order</text><text x="218" y="69" fill="#4ade80" font-size="10.5" text-anchor="middle">seats the wheel flat against the rotor!</text></svg>`,
+    oil_dipstick: `<svg viewBox="0 0 340 82" width="330" height="78"><rect width="340" height="82" rx="10" fill="#090e1c"/><rect x="24" y="34" width="210" height="14" rx="4" fill="#94a3b8"/><rect x="140" y="34" width="64" height="14" fill="#ca8a04" fill-opacity="0.55"/><circle cx="144" cy="41" r="3" fill="#090e1c"/><circle cx="200" cy="41" r="3" fill="#090e1c"/><text x="144" y="66" fill="#fde68a" font-size="10" text-anchor="middle">LOW (Add 1 Qt)</text><text x="200" y="24" fill="#4ade80" font-size="10" font-weight="bold" text-anchor="middle">FULL (Safe Max)</text><text x="285" y="40" fill="#fef3c7" font-size="11" font-weight="bold" text-anchor="middle">Between Dots</text><text x="285" y="55" fill="#4ade80" font-size="10.5" text-anchor="middle">= Good to Drive</text></svg>`,
+    breaker_reset: `<svg viewBox="0 0 340 86" width="330" height="82"><rect width="340" height="86" rx="10" fill="#090e1c"/><rect x="24" y="22" width="76" height="42" rx="6" fill="#1e293b"/><rect x="54" y="31" width="16" height="24" rx="3" fill="#f97316"/><text x="62" y="77" fill="#fdba74" font-size="10" text-anchor="middle">1. Stuck Middle</text><rect x="132" y="22" width="76" height="42" rx="6" fill="#1e293b"/><rect x="142" y="31" width="18" height="24" rx="3" fill="#ef4444"/><text x="170" y="77" fill="#fca5a5" font-size="10" font-weight="bold" text-anchor="middle">2. Push FULL OFF!</text><rect x="240" y="22" width="76" height="42" rx="6" fill="#1e293b"/><rect x="288" y="31" width="18" height="24" rx="3" fill="#22c55e"/><text x="278" y="77" fill="#86efac" font-size="10" font-weight="bold" text-anchor="middle">3. Flip Firmly ON</text></svg>`,
+    toilet_valve: `<svg viewBox="0 0 340 86" width="330" height="82"><rect width="340" height="86" rx="10" fill="#090e1c"/><line x1="36" y1="12" x2="36" y2="74" stroke="#475569" stroke-width="5"/><line x1="36" y1="44" x2="88" y2="44" stroke="#94a3b8" stroke-width="5"/><ellipse cx="88" cy="44" rx="14" ry="8" fill="#e2e8f0"/><path d="M104 30 A16 16 0 0 1 104 58" fill="none" stroke="#4ade80" stroke-width="3"/><polygon points="104,60 99,52 109,53" fill="#4ade80"/><text x="225" y="32" fill="#fef3c7" font-size="11.5" font-weight="bold" text-anchor="middle">Wall Valve Behind Bowl: Turn Clockwise</text><text x="225" y="50" fill="#7dd3fc" font-size="11" text-anchor="middle">Valve stuck? Lift tank lid &amp; push</text><text x="225" y="66" fill="#4ade80" font-size="11" font-weight="bold" text-anchor="middle">rubber bottom flapper closed by hand!</text></svg>`
+  };
+
+  // Persistent state: { steps: { guideId: [0, 2] }, tools: { guideId: [0] } }
+  let saved = window.BackroomShared.readJSON(STORAGE_KEY, { steps: {}, tools: {} });
+  if (!saved || typeof saved !== 'object') saved = { steps: {}, tools: {} };
+  if (!saved.steps) saved.steps = {};
+  if (!saved.tools) saved.tools = {};
+
+  let activeCat = 'all';
+  let searchQuery = '';
+  let activeGuide = null;
+  let openSteps = new Set([0]);
+
+  function saveState() {
+    window.BackroomShared.writeJSON(STORAGE_KEY, saved);
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function matchesSearch(g, q) {
+    if (!q) return true;
+    const hay = (
+      g.title + ' ' + g.sub + ' ' + g.keywords + ' ' + g.tools.join(' ') + ' ' +
+      g.steps.map(s => s.title + ' ' + s.details.join(' ')).join(' ')
+    ).toLowerCase();
+    const tokens = q.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    return tokens.every(tok => {
+      if (hay.indexOf(tok) !== -1) return true;
+      const stem = tok.length > 4 ? tok.replace(/(ing|ed|es|s)$/, '') : tok;
+      return stem.length >= 3 && hay.indexOf(stem) !== -1;
+    });
+  }
+
+  function renderCategories() {
+    const strip = document.getElementById('fx-cats');
+    strip.innerHTML = '';
+    CATEGORIES.forEach(cat => {
+      const count = cat.id === 'all' ? GUIDES.length : GUIDES.filter(g => g.cat === cat.id).length;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fx-cat-btn' + (activeCat === cat.id ? ' active' : '');
+      b.textContent = `${cat.label} (${count})`;
+      b.addEventListener('click', () => {
+        activeCat = cat.id;
+        window.BackroomShared.sfxClick(760);
+        renderCategories();
+        renderGrid();
+      });
+      strip.appendChild(b);
+    });
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById('fx-grid');
+    const filtered = GUIDES.filter(g => (activeCat === 'all' || g.cat === activeCat) && matchesSearch(g, searchQuery));
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="fx-empty" style="grid-column:1/-1;">No matching fix found for "<strong>${esc(searchQuery)}</strong>".<br><button type="button" class="fx-mini-btn" id="fx-clr-empty" style="margin-top:10px;">Show All Guides</button></div>`;
+      const btn = document.getElementById('fx-clr-empty');
+      if (btn) btn.addEventListener('click', () => {
+        searchQuery = '';
+        activeCat = 'all';
+        document.getElementById('fx-search').value = '';
+        document.getElementById('fx-search-clr').style.display = 'none';
+        renderCategories();
+        renderGrid();
+      });
+      return;
+    }
+    grid.innerHTML = '';
+    filtered.forEach(g => {
+      const doneArr = saved.steps[g.id] || [];
+      const total = g.steps.length;
+      const doneCount = doneArr.length;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'fx-card';
+      card.innerHTML = `
+        <div class="fx-card-top">
+          <div class="fx-card-title">${esc(g.icon)} ${esc(g.title)}</div>
+          <span class="fx-card-arrow">›</span>
+        </div>
+        <div class="fx-card-sub">${esc(g.sub)}</div>
+        <div class="fx-card-badges">
+          <span class="fx-badge time">⏱ ${esc(g.time)}</span>
+          <span class="fx-badge">${total} steps</span>
+          ${doneCount > 0 ? `<span class="fx-badge done">✓ ${doneCount}/${total} done</span>` : `<span class="fx-badge">${esc(g.level || 'Beginner-Safe')}</span>`}
+        </div>
+      `;
+      card.addEventListener('click', () => openGuide(g.id));
+      grid.appendChild(card);
+    });
+  }
+
+  function populateJumpDropdown() {
+    const sel = document.getElementById('fx-jump-select');
+    sel.innerHTML = '';
+    CATEGORIES.filter(c => c.id !== 'all').forEach(cat => {
+      const grp = document.createElement('optgroup');
+      grp.label = cat.label;
+      GUIDES.filter(g => g.cat === cat.id).forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g.id;
+        opt.textContent = `${g.icon} ${g.title} (${g.time})`;
+        grp.appendChild(opt);
+      });
+      sel.appendChild(grp);
+    });
+  }
+
+  function openGuide(id) {
+    const g = GUIDES.find(x => x.id === id);
+    if (!g) return;
+    activeGuide = g;
+    const doneArr = saved.steps[g.id] || [];
+    // Auto-open the first unfinished step so the user immediately sees detailed instructions!
+    let firstUnfinished = 0;
+    for (let i = 0; i < g.steps.length; i++) {
+      if (doneArr.indexOf(i) === -1) { firstUnfinished = i; break; }
+    }
+    openSteps = new Set([firstUnfinished]);
+    window.BackroomShared.sfxClick(820);
+    document.getElementById('fx-browse-view').style.display = 'none';
+    document.getElementById('fx-detail-view').style.display = 'block';
+    document.getElementById('fx-jump-select').value = g.id;
+    renderWalkthrough();
+    document.getElementById('fx-scroll-body').scrollTop = 0;
+  }
+
+  function renderWalkthrough() {
+    if (!activeGuide) return;
+    const g = activeGuide;
+    const doneSet = new Set(saved.steps[g.id] || []);
+    const toolSet = new Set(saved.tools[g.id] || []);
+    const total = g.steps.length;
+    const pct = Math.round((doneSet.size / total) * 100);
+
+    const heroMount = document.getElementById('fx-hero-mount');
+    heroMount.innerHTML = `
+      <div class="fx-hero">
+        <div class="fx-hero-title">${esc(g.icon)} ${esc(g.title)}</div>
+        <div class="fx-hero-meta">
+          <span style="font-size:12.5px;color:#38bdf8;font-weight:760;">⏱ ${esc(g.time)} · ${esc(g.level || 'Beginner-Safe')}</span>
+          <span style="font-size:12.5px;color:${doneSet.size === total ? '#4ade80' : '#fef3c7'};font-weight:800;">${doneSet.size} of ${total} Steps Checked</span>
+        </div>
+        <div class="fx-prog-track"><div class="fx-prog-fill" style="width:${pct}%;"></div></div>
+        <details class="fx-tools-drawer" ${toolSet.size < g.tools.length ? 'open' : ''}>
+          <summary>
+            <span>🧰 Tools &amp; Supplies (${toolSet.size}/${g.tools.length} ready — tap to check)</span>
+            <span>▾</span>
+          </summary>
+          <div class="fx-tool-chips" id="fx-tool-chips"></div>
+        </details>
+        ${g.warn ? `<div class="fx-warn"><strong>⚠ Watch Out:</strong> ${esc(g.warn)}</div>` : ''}
+      </div>
+    `;
+
+    const tWrap = document.getElementById('fx-tool-chips');
+    g.tools.forEach((tName, idx) => {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      const isChecked = toolSet.has(idx);
+      tb.className = 'fx-tool-chip' + (isChecked ? ' checked' : '');
+      tb.textContent = (isChecked ? '✓ ' : '○ ') + tName;
+      tb.addEventListener('click', () => {
+        if (toolSet.has(idx)) toolSet.delete(idx);
+        else toolSet.add(idx);
+        saved.tools[g.id] = Array.from(toolSet);
+        saveState();
+        window.BackroomShared.sfxClick(740);
+        renderWalkthrough();
+      });
+      tWrap.appendChild(tb);
+    });
+
+    const expBtn = document.getElementById('fx-expand-toggle');
+    expBtn.textContent = openSteps.size >= total ? 'Collapse All' : 'Expand All';
+
+    const stepsMount = document.getElementById('fx-steps-mount');
+    stepsMount.innerHTML = '';
+
+    g.steps.forEach((st, idx) => {
+      const isOpen = openSteps.has(idx);
+      const isDone = doneSet.has(idx);
+      const card = document.createElement('div');
+      card.className = 'fx-step-card' + (isOpen ? ' open' : '') + (isDone ? ' done' : '');
+      card.id = 'fx-step-' + idx;
+
+      const diagHtml = (st.diagram && DIAGRAMS[st.diagram]) ? `<div class="fx-diag-box">${DIAGRAMS[st.diagram]}</div>` : '';
+      const bulletsHtml = `<ol class="fx-howto-list">${st.details.map(d => `<li>${d}</li>`).join('')}</ol>`;
+      const checkHtml = st.verify ? `<div class="fx-right-check"><strong>✓ How to tell it's right:</strong> ${esc(st.verify)}</div>` : '';
+      const dropsHtml = (st.dropdowns || []).map(dr => `
+        <details class="fx-sub-drop">
+          <summary>${esc(dr.q)}</summary>
+          <div class="fx-sub-drop-body">${dr.a}</div>
+        </details>
+      `).join('');
+
+      const nextLabel = idx < total - 1
+        ? (isDone ? `Open Step ${idx + 2} →` : `✓ Mark Step ${idx + 1} Done & Open Step ${idx + 2} →`)
+        : (isDone ? `🎉 All Steps Complete!` : `🎉 Mark Final Step Done ✓`);
+
+      card.innerHTML = `
+        <div class="fx-step-head" data-step-toggle="${idx}">
+          <button type="button" class="fx-step-check" data-step-check="${idx}" aria-label="Mark step ${idx + 1} done">✓</button>
+          <div class="fx-step-main">
+            <div class="fx-step-kicker">Step ${idx + 1} of ${total}${isDone ? ' · Completed' : ''}</div>
+            <div class="fx-step-title">${esc(st.title)}</div>
+          </div>
+          <span class="fx-step-chev">${isOpen ? 'Hide ▴' : 'How-To ▾'}</span>
+        </div>
+        <div class="fx-step-body">
+          ${diagHtml}
+          ${bulletsHtml}
+          ${checkHtml}
+          ${dropsHtml}
+          <div class="fx-step-actions">
+            <button type="button" class="fx-next-btn" data-step-advance="${idx}">${nextLabel}</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector('[data-step-check]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (doneSet.has(idx)) doneSet.delete(idx);
+        else doneSet.add(idx);
+        saved.steps[g.id] = Array.from(doneSet);
+        saveState();
+        window.BackroomShared.sfxClick(doneSet.has(idx) ? 920 : 680);
+        renderWalkthrough();
+      });
+
+      card.querySelector('[data-step-toggle]').addEventListener('click', () => {
+        if (openSteps.has(idx)) openSteps.delete(idx);
+        else openSteps.add(idx);
+        window.BackroomShared.sfxClick(780);
+        renderWalkthrough();
+      });
+
+      card.querySelector('[data-step-advance]').addEventListener('click', () => {
+        doneSet.add(idx);
+        saved.steps[g.id] = Array.from(doneSet);
+        saveState();
+        if (idx < total - 1) {
+          openSteps.delete(idx);
+          openSteps.add(idx + 1);
+          window.BackroomShared.sfxClick(940);
+          renderWalkthrough();
+          const nextEl = document.getElementById('fx-step-' + (idx + 1));
+          if (nextEl) nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+          window.BackroomShared.sfxBell();
+          window.fxToast('Nice work — fix complete!');
+          renderWalkthrough();
+        }
+      });
+
+      stepsMount.appendChild(card);
+    });
+  }
+
+  // Wire controls
+  const searchIn = document.getElementById('fx-search');
+  const searchClr = document.getElementById('fx-search-clr');
+  searchIn.addEventListener('input', () => {
+    searchQuery = searchIn.value.trim();
+    searchClr.style.display = searchQuery ? 'inline-flex' : 'none';
+    renderGrid();
+  });
+  searchClr.addEventListener('click', () => {
+    searchQuery = '';
+    searchIn.value = '';
+    searchClr.style.display = 'none';
+    renderGrid();
+  });
+
+  document.getElementById('fx-back-list').addEventListener('click', () => {
+    activeGuide = null;
+    window.BackroomShared.sfxClick(720);
+    document.getElementById('fx-detail-view').style.display = 'none';
+    document.getElementById('fx-browse-view').style.display = 'block';
+    renderGrid();
+  });
+
+  document.getElementById('fx-jump-select').addEventListener('change', (e) => {
+    openGuide(e.target.value);
+  });
+
+  document.getElementById('fx-expand-toggle').addEventListener('click', () => {
+    if (!activeGuide) return;
+    if (openSteps.size >= activeGuide.steps.length) openSteps = new Set();
+    else openSteps = new Set(activeGuide.steps.map((_, i) => i));
+    window.BackroomShared.sfxClick(790);
+    renderWalkthrough();
+  });
+
+  document.getElementById('fx-reset-progress').addEventListener('click', () => {
+    if (!activeGuide) return;
+    saved.steps[activeGuide.id] = [];
+    saved.tools[activeGuide.id] = [];
+    saveState();
+    openSteps = new Set([0]);
+    window.BackroomShared.sfxClick(680);
+    window.fxToast('Checklist reset');
+    renderWalkthrough();
+  });
+
+  populateJumpDropdown();
+  renderCategories();
+  renderGrid();
+
+  // Support deep link ?fix=id
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fixParam = params.get('fix');
+    if (fixParam && GUIDES.some(g => g.id === fixParam)) openGuide(fixParam);
+  } catch (_e) {}
+})();
+</script>
+</body>
+</html>

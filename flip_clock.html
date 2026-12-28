@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+<style>
+
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131c33 0%, #060a14 72%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(6, 10, 20, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(38px, env(safe-area-inset-bottom, 38px)) 16px;
+  }
+  .br-room-wrap {
+    max-width: 600px;
+    margin: 0 auto;
+    display: block;
+  }
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child { margin-bottom: 0; }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active { transform: scale(0.92); }
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active { transform: scale(0.96); }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea, .br-select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus, .br-select:focus {
+    border-color: #fbbf24;
+  }
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  
+
+  .fc-stage {
+    padding: 20px 14px 18px 14px;
+    border-radius: 24px;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,0.15), rgba(10,15,28,0.96) 76%);
+    border: 1.5px solid rgba(251,191,36,0.32);
+    text-align: center;
+    margin-bottom: 14px;
+    box-shadow: 0 18px 42px rgba(0,0,0,0.62);
+  }
+  .fc-board {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 18px;
+    background: #060912;
+    border: 2px solid #1e293b;
+    box-shadow: inset 0 4px 14px rgba(0,0,0,0.85);
+  }
+  .fc-pair {
+    display: flex;
+    gap: 5px;
+  }
+  .fc-flap {
+    position: relative;
+    width: 54px;
+    height: 76px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #1b2438 0%, #131a29 49%, #090d16 50%, #141c2e 100%);
+    border: 1px solid rgba(255,255,255,0.13);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 44px;
+    font-weight: 850;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    color: #fffbeb;
+    overflow: hidden;
+    transition: transform 0.14s ease;
+  }
+  .fc-flap.flipping {
+    transform: scaleY(0.86);
+  }
+  .fc-flap::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    background: rgba(3, 6, 14, 0.92);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.07);
+  }
+  .fc-colon {
+    font-size: 34px;
+    font-weight: 900;
+    color: #fbbf24;
+    padding: 0 2px;
+    animation: fcPulse 1.2s infinite ease-in-out;
+  }
+  @keyframes fcPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.32; }
+  }
+  .fc-task-badge {
+    margin-top: 11px;
+    font-size: 13.5px;
+    font-weight: 760;
+    color: #39ff14;
+    min-height: 19px;
+  }
+  .fc-alarm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 15px;
+    background: rgba(15,23,42,0.82);
+    border: 1px solid rgba(251,191,36,0.24);
+    margin-bottom: 8px;
+  }
+
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Split-Flap Timer</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+
+    <div id="fc-view" class="br-room-wrap">
+      <div class="br-seg" id="fc-tabs">
+        <button class="br-seg-btn active" data-fctab="timer" type="button">Focus Timer</button>
+        <button class="br-seg-btn" data-fctab="alarm" type="button">Study Alarms</button>
+      </div>
+
+      <div class="fc-stage">
+        <div class="fc-board" aria-live="off">
+          <div class="fc-pair">
+            <div class="fc-flap" id="fc-d0">2</div>
+            <div class="fc-flap" id="fc-d1">5</div>
+          </div>
+          <div class="fc-colon">:</div>
+          <div class="fc-pair">
+            <div class="fc-flap" id="fc-d2">0</div>
+            <div class="fc-flap" id="fc-d3">0</div>
+          </div>
+        </div>
+        <div class="fc-task-badge" id="fc-badge">Ready to lock in</div>
+        <div class="br-action-row" id="fc-live-controls" style="justify-content:center;margin-top:12px;display:none;">
+          <button id="fc-pause-btn" class="br-pill gold" type="button">⏸ Pause</button>
+          <button id="fc-plus5-btn" class="br-pill" type="button">+5 min</button>
+          <button id="fc-stop-btn" class="br-pill" type="button">↺ New Timer</button>
+        </div>
+      </div>
+
+      <div id="fc-pane-timer">
+        <div class="br-q-box" id="fc-timer-qbox">
+          <div id="fc-ask" class="br-q-ask"></div>
+          <div id="fc-chips" class="br-q-chips"></div>
+          <div class="br-q-bar" id="fc-bar">
+            <input id="fc-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Type minutes...">
+            <button id="fc-send" class="br-q-send" type="button" aria-label="Next">↑</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="fc-pane-alarm" style="display:none;">
+        <div class="br-q-box">
+          <div id="fc-al-ask" class="br-q-ask">What time should your alarm ring?</div>
+          <div id="fc-al-chips" class="br-q-chips"></div>
+          <div class="br-q-bar">
+            <input id="fc-al-in" class="br-input" style="margin:0;flex:1;" type="time" value="07:00">
+            <button id="fc-al-send" class="br-q-send" type="button" aria-label="Next">↑</button>
+          </div>
+        </div>
+        <div id="fc-alarms-list"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom · Split-Flap Timer & Alarms";
+
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  function closeToTreehouse(e) {
+    if (window.__brKillAllAudio) window.__brKillAllAudio(true);
+    if (inFrame) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"], [data-br-back]') : null;
+    if (a && inFrame) {
+      closeToTreehouse(e);
+    }
+  }, true);
+
+  if (!window.BackroomShared) {
+    var ac = null;
+    function getAC() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        if (!ac || ac.state === 'closed') ac = new C();
+        if (ac.state === 'suspended') ac.resume();
+        return ac;
+      } catch (_e) { return null; }
+    }
+    window.BackroomShared = {
+      readJSON: function (k, fb) {
+        try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_e) { return fb; }
+      },
+      writeJSON: function (k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) {}
+      },
+      sfxClick: function (freq) {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'triangle'; o.frequency.value = freq || 760;
+          g.gain.setValueAtTime(0.05, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.045);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.05);
+        } catch (_e) {}
+      },
+      sfxTypekey: function () { this.sfxClick(640 + Math.random() * 160); },
+      sfxBell: function () {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = 1046.5;
+          g.gain.setValueAtTime(0.08, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + 0.32);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.34);
+        } catch (_e) {}
+      },
+      copyText: function (txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function () {});
+        }
+      },
+      toast: function (msg) {
+        var el = document.getElementById('prop-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      }
+    };
+  } else {
+    var origToast = window.BackroomShared.toast;
+    window.BackroomShared.toast = function (msg) {
+      var el = document.getElementById('prop-toast');
+      if (el) {
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      } else if (origToast) {
+        origToast(msg);
+      }
+    };
+  }
+})();
+
+
+
+
+(function () {
+  let mode = 'timer';
+  let st = window.BackroomShared.readJSON('br_flip_clock_v1', {
+    step: 0,
+    mins: 25,
+    task: '',
+    alarms: []
+  });
+  let remSec = (st.mins || 25) * 60;
+  let running = false;
+  let tickInt = null;
+  let wakeLock = null;
+  let alDraft = { step: 0, time24: '' };
+  let lastDigits = ['2', '5', '0', '0'];
+
+  function save() { window.BackroomShared.writeJSON('br_flip_clock_v1', st); }
+
+  async function requestDeskWakeLock(on) {
+    try {
+      if (on && navigator.wakeLock && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch (_e) {}
+  }
+
+  function flapSound() {
+    window.BackroomShared.sfxClick(480 + Math.random() * 90);
+  }
+
+  function ringAlarmChime() {
+    window.BackroomShared.sfxBell();
+    setTimeout(() => window.BackroomShared.sfxBell(), 360);
+    setTimeout(() => window.BackroomShared.sfxBell(), 720);
+  }
+
+  function setFlapDigits(a, b, c, d, playClack) {
+    const next = [String(a), String(b), String(c), String(d)];
+    let changed = false;
+    for (let i = 0; i < 4; i++) {
+      const el = document.getElementById('fc-d' + i);
+      if (el.textContent !== next[i]) {
+        changed = true;
+        el.classList.add('flipping');
+        setTimeout(() => {
+          el.textContent = next[i];
+          el.classList.remove('flipping');
+        }, 70);
+      }
+    }
+    lastDigits = next;
+    if (changed && playClack) flapSound();
+  }
+
+  function updateDisplay(playClack) {
+    const badge = document.getElementById('fc-badge');
+    if (mode === 'alarm' && !running) {
+      const now = new Date();
+      let hr = now.getHours();
+      const ampm = hr >= 12 ? 'PM' : 'AM';
+      hr = hr % 12 || 12;
+      const hs = String(hr).padStart(2, '0');
+      const ms = String(now.getMinutes()).padStart(2, '0');
+      setFlapDigits(hs[0], hs[1], ms[0], ms[1], false);
+      badge.textContent = 'Live Desk Clock · ' + ampm;
+      return;
+    }
+    const mins = Math.floor(remSec / 60);
+    const secs = remSec % 60;
+    const ms = String(Math.min(99, mins)).padStart(2, '0');
+    const ss = String(secs).padStart(2, '0');
+    setFlapDigits(ms[0], ms[1], ss[0], ss[1], playClack);
+    if (running) {
+      badge.textContent = '🔒 Locked in: ' + (st.task || 'Focus Session');
+    } else if (st.step >= 2) {
+      badge.textContent = 'Paused · ' + (st.task || 'Focus Session');
+    } else {
+      badge.textContent = st.mins + ' min session';
+    }
+  }
+
+  function fmt12h(t24) {
+    const parts = String(t24 || '07:00').split(':');
+    let h = parseInt(parts[0], 10) || 0;
+    const m = parts[1] || '00';
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return h + ':' + m + ' ' + ap;
+  }
+
+  function startCountdown() {
+    running = true;
+    st.step = 2;
+    save();
+    requestDeskWakeLock(true);
+    renderTimerUI();
+    updateDisplay(true);
+  }
+
+  // Master 1-second tick for both active Focus Timer and enabled Study Alarms
+  let lastFiredMinute = '';
+  tickInt = setInterval(() => {
+    if (running) {
+      if (remSec > 0) {
+        remSec--;
+        updateDisplay(remSec % 60 === 0);
+      }
+      if (remSec <= 0) {
+        running = false;
+        st.step = 0;
+        requestDeskWakeLock(false);
+        ringAlarmChime();
+        window.BackroomShared.toast('Focus session complete!');
+        renderTimerUI();
+      }
+    } else if (mode === 'alarm') {
+      updateDisplay(false);
+    }
+
+    // Check active alarms
+    if (Array.isArray(st.alarms) && st.alarms.length) {
+      const now = new Date();
+      const key = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      if (key !== lastFiredMinute) {
+        const hit = st.alarms.find(a => a.on && a.time === key);
+        if (hit) {
+          lastFiredMinute = key;
+          ringAlarmChime();
+          window.BackroomShared.toast('⏰ Alarm: ' + (hit.label || fmt12h(hit.time)));
+        }
+      }
+    }
+  }, 1000);
+
+  document.querySelectorAll('#fc-tabs .br-seg-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(780);
+      mode = b.dataset.fctab;
+      document.querySelectorAll('#fc-tabs .br-seg-btn').forEach(x => x.classList.toggle('active', x === b));
+      document.getElementById('fc-pane-timer').style.display = mode === 'timer' ? 'block' : 'none';
+      document.getElementById('fc-pane-alarm').style.display = mode === 'alarm' ? 'block' : 'none';
+      updateDisplay(false);
+      if (mode === 'alarm') renderAlarmsUI();
+    });
+  });
+
+  function renderTimerUI() {
+    const qbox = document.getElementById('fc-timer-qbox');
+    const ctrls = document.getElementById('fc-live-controls');
+    const pauseBtn = document.getElementById('fc-pause-btn');
+    const ask = document.getElementById('fc-ask');
+    const chips = document.getElementById('fc-chips');
+    const inp = document.getElementById('fc-in');
+    chips.innerHTML = '';
+
+    if (st.step >= 2) {
+      qbox.style.display = 'none';
+      ctrls.style.display = 'flex';
+      pauseBtn.textContent = running ? '⏸ Pause' : '▶ Resume';
+      updateDisplay(false);
+      return;
+    }
+
+    ctrls.style.display = 'none';
+    qbox.style.display = 'block';
+
+    if (st.step === 0) {
+      ask.textContent = 'How many minutes do you want to lock in?';
+      inp.placeholder = 'Or type exact minutes...';
+      inp.type = 'number';
+      [['10m Quick', 10], ['15m Sprint', 15], ['25m Focus', 25], ['45m Deep Work', 45], ['60m Full Hour', 60]].forEach(([lbl, m]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+        b.addEventListener('click', () => {
+          st.mins = m; remSec = m * 60; st.step = 1;
+          save(); updateDisplay(true); renderTimerUI();
+        });
+        chips.appendChild(b);
+      });
+    } else if (st.step === 1) {
+      ask.textContent = 'What single thing are you focusing on?';
+      inp.placeholder = 'Or type your task...';
+      inp.type = 'text';
+      ['Start Now →', 'Homework', 'Reading', 'Skill Practice', 'Build / Code'].forEach(lbl => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'br-q-chip' + (lbl === 'Start Now →' ? ' active' : '');
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          st.task = lbl === 'Start Now →' ? 'Focus Session' : lbl;
+          startCountdown();
+        });
+        chips.appendChild(b);
+      });
+    }
+    updateDisplay(false);
+  }
+
+  function submitTimerInput() {
+    const inp = document.getElementById('fc-in');
+    const v = inp.value.trim();
+    if (!v) return;
+    inp.value = '';
+    if (st.step === 0) {
+      const m = Math.max(1, Math.min(180, parseInt(v, 10) || 25));
+      st.mins = m; remSec = m * 60; st.step = 1;
+      save(); updateDisplay(true); renderTimerUI();
+    } else {
+      st.task = v;
+      startCountdown();
+    }
+  }
+  document.getElementById('fc-send').addEventListener('click', submitTimerInput);
+  document.getElementById('fc-in').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitTimerInput(); }
+  });
+
+  document.getElementById('fc-pause-btn').addEventListener('click', () => {
+    running = !running;
+    requestDeskWakeLock(running);
+    window.BackroomShared.sfxClick(running ? 860 : 620);
+    renderTimerUI();
+  });
+  document.getElementById('fc-plus5-btn').addEventListener('click', () => {
+    remSec = Math.min(99 * 60 + 59, remSec + 300);
+    updateDisplay(true);
+  });
+  document.getElementById('fc-stop-btn').addEventListener('click', () => {
+    running = false;
+    requestDeskWakeLock(false);
+    st.step = 0;
+    remSec = (st.mins || 25) * 60;
+    save();
+    updateDisplay(true);
+    renderTimerUI();
+  });
+
+  function renderAlarmsUI() {
+    const ask = document.getElementById('fc-al-ask');
+    const chips = document.getElementById('fc-al-chips');
+    const inp = document.getElementById('fc-al-in');
+    const box = document.getElementById('fc-alarms-list');
+    chips.innerHTML = '';
+
+    if (alDraft.step === 0) {
+      ask.textContent = 'What time should your alarm ring?';
+      inp.type = 'time';
+      if (!inp.value) inp.value = '07:00';
+      [['6:30 AM', '06:30'], ['7:00 AM', '07:00'], ['3:30 PM', '15:30'], ['8:00 PM', '20:00']].forEach(([lbl, t24]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+        b.addEventListener('click', () => {
+          alDraft.time24 = t24; alDraft.step = 1;
+          window.BackroomShared.sfxClick(820);
+          renderAlarmsUI();
+        });
+        chips.appendChild(b);
+      });
+    } else {
+      ask.textContent = 'What is the ' + fmt12h(alDraft.time24) + ' alarm for?';
+      inp.type = 'text';
+      inp.value = '';
+      inp.placeholder = 'Alarm label...';
+      ['Wake Up', 'Start Study', 'Head to Work / Shift', 'Wrap Up & Sleep'].forEach(lbl => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+        b.addEventListener('click', () => {
+          st.alarms = st.alarms || [];
+          st.alarms.unshift({ id: Date.now(), time: alDraft.time24, label: lbl, on: true });
+          alDraft = { step: 0, time24: '' };
+          save(); window.BackroomShared.sfxBell(); renderAlarmsUI();
+        });
+        chips.appendChild(b);
+      });
+    }
+
+    box.innerHTML = '';
+    (st.alarms || []).forEach(al => {
+      const row = document.createElement('div');
+      row.className = 'fc-alarm-row';
+      row.innerHTML = `
+        <div>
+          <div style="font-size:18px;font-weight:850;color:${al.on ? '#fef3c7' : '#64748b'};">${fmt12h(al.time)}</div>
+          <div style="font-size:12.5px;color:#94a3b8;">${String(al.label || 'Alarm').replace(/</g,'&lt;')}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;">
+          <button class="br-pill fc-tog ${al.on ? 'gold' : ''}" type="button" style="padding:6px 12px;font-size:12px;">${al.on ? 'ON' : 'OFF'}</button>
+          <button class="br-icon-x fc-del" type="button" aria-label="Delete">✕</button>
+        </div>
+      `;
+      row.querySelector('.fc-tog').addEventListener('click', () => {
+        al.on = !al.on; save(); window.BackroomShared.sfxClick(780); renderAlarmsUI();
+      });
+      row.querySelector('.fc-del').addEventListener('click', () => {
+        st.alarms = st.alarms.filter(x => x.id !== al.id); save(); renderAlarmsUI();
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function submitAlarmInput() {
+    const inp = document.getElementById('fc-al-in');
+    const v = inp.value.trim();
+    if (!v) return;
+    if (alDraft.step === 0) {
+      alDraft.time24 = v; alDraft.step = 1;
+      window.BackroomShared.sfxClick(820);
+      renderAlarmsUI();
+    } else {
+      st.alarms = st.alarms || [];
+      st.alarms.unshift({ id: Date.now(), time: alDraft.time24 || '07:00', label: v, on: true });
+      alDraft = { step: 0, time24: '' };
+      save(); window.BackroomShared.sfxBell(); renderAlarmsUI();
+    }
+  }
+  document.getElementById('fc-al-send').addEventListener('click', submitAlarmInput);
+  document.getElementById('fc-al-in').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitAlarmInput(); }
+  });
+
+  renderTimerUI();
+})();
+
+</script>
+</body>
+</html>

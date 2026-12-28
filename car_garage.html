@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+
+<style>
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 0%, #131c33 0%, #060a14 72%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(6, 10, 20, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .br-studio-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active { transform: scale(0.92); }
+  .br-studio-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(38px, env(safe-area-inset-bottom, 38px)) 16px;
+  }
+  .br-room-wrap {
+    max-width: 600px;
+    margin: 0 auto;
+    display: block;
+  }
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child { margin-bottom: 0; }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active { transform: scale(0.92); }
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active { transform: scale(0.96); }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea, .br-select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus, .br-select:focus {
+    border-color: #fbbf24;
+  }
+  #prop-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 200;
+  }
+  #prop-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  #cc-view .cc-stage {
+    padding: 18px 16px;
+    border-radius: 22px;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,0.14), rgba(11,17,32,0.95) 75%);
+    border: 1px solid rgba(251,191,36,0.24);
+    text-align: center;
+    margin-bottom: 14px;
+  }
+  #cc-view .cc-sub-grid { margin-top: 10px; padding: 10px 12px; border-radius: 13px; background: rgba(0,0,0,0.28); font-size: 12.5px; color: #cbd5e1; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+  #cc-view .cc-tag-row { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 10px; }
+  #cc-view .cc-tag { padding: 7px 12px; border-radius: 11px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); font-size: 12.5px; font-weight: 750; color: #e2e8f0; cursor: pointer; font-family: inherit; }
+  #cc-view .cc-tag.active { border-color: #fbbf24; color: #fef3c7; background: rgba(251,191,36,0.18); }
+
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
+    <div class="br-studio-title">Car, Repair & Gas</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+
+    <div id="cc-view" class="br-room-wrap">
+      <div class="br-seg" id="cc-tabs">
+        <button class="br-seg-btn active" data-cctab="car" type="button">Car Cost</button>
+        <button class="br-seg-btn" data-cctab="repair" type="button">Fair Repair</button>
+        <button class="br-seg-btn" data-cctab="gas" type="button">Gas Split</button>
+      </div>
+
+      <div class="cc-pane" data-ccpane="car">
+        <div class="cc-stage">
+          <div id="cc-car-hero"></div>
+          <div id="cc-car-breakdown"></div>
+          <div id="cc-car-tags" class="cc-tag-row"></div>
+        </div>
+        <div class="br-q-box">
+          <div id="cc-car-ask" class="br-q-ask"></div>
+          <div id="cc-car-chips" class="br-q-chips"></div>
+          <div class="br-q-bar">
+            <input id="cc-car-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Or type exact number...">
+            <button id="cc-car-send" class="br-q-send" type="button">↑</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cc-pane" data-ccpane="repair" style="display:none;">
+        <div class="cc-stage">
+          <div id="cc-rep-hero"></div>
+          <div id="cc-rep-tags" class="cc-tag-row"></div>
+        </div>
+        <div class="br-q-box">
+          <div id="cc-rep-ask" class="br-q-ask"></div>
+          <div id="cc-rep-chips" class="br-q-chips"></div>
+          <div class="br-q-bar">
+            <input id="cc-rep-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Type shop quote ($)...">
+            <button id="cc-rep-send" class="br-q-send" type="button">↑</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cc-pane" data-ccpane="gas" style="display:none;">
+        <div class="cc-stage">
+          <div id="cc-gas-hero"></div>
+          <div id="cc-gas-tags" class="cc-tag-row"></div>
+        </div>
+        <div class="br-q-box">
+          <div id="cc-gas-ask" class="br-q-ask"></div>
+          <div id="cc-gas-chips" class="br-q-chips"></div>
+          <div class="br-q-bar">
+            <input id="cc-gas-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Or type exact number...">
+            <button id="cc-gas-send" class="br-q-send" type="button">↑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div id="prop-toast" role="status" aria-live="polite"></div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = "backRoom \u00b7 Car, Repair & Gas Studio";
+
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  function closeToTreehouse(e) {
+    if (window.__brKillAllAudio) window.__brKillAllAudio(true);
+    if (inFrame) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"], [data-br-back]') : null;
+    if (a && inFrame) {
+      closeToTreehouse(e);
+    }
+  }, true);
+
+  if (!window.BackroomShared) {
+    var ac = null;
+    function getAC() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        if (!ac || ac.state === 'closed') ac = new C();
+        if (ac.state === 'suspended') ac.resume();
+        return ac;
+      } catch (_e) { return null; }
+    }
+    window.BackroomShared = {
+      readJSON: function (k, fb) {
+        try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_e) { return fb; }
+      },
+      writeJSON: function (k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) {}
+      },
+      sfxClick: function (freq) {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'triangle'; o.frequency.value = freq || 760;
+          g.gain.setValueAtTime(0.05, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.045);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.05);
+        } catch (_e) {}
+      },
+      sfxTypekey: function () { this.sfxClick(640 + Math.random() * 160); },
+      sfxBell: function () {
+        var c = getAC(); if (!c) return;
+        try {
+          var o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = 1046.5;
+          g.gain.setValueAtTime(0.08, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + 0.32);
+          o.connect(g); g.connect(c.destination);
+          o.start(); o.stop(c.currentTime + 0.34);
+        } catch (_e) {}
+      },
+      copyText: function (txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function () {});
+        }
+      },
+      toast: function (msg) {
+        var el = document.getElementById('prop-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      }
+    };
+  } else {
+    var origToast = window.BackroomShared.toast;
+    window.BackroomShared.toast = function (msg) {
+      var el = document.getElementById('prop-toast');
+      if (el) {
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el.__t);
+        el.__t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      } else if (origToast) {
+        origToast(msg);
+      }
+    };
+  }
+})();
+
+
+(function () {
+  document.querySelectorAll('#cc-tabs .br-seg-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(780);
+      const t = b.dataset.cctab;
+      document.querySelectorAll('#cc-tabs .br-seg-btn').forEach(x => x.classList.toggle('active', x === b));
+      document.querySelectorAll('#cc-view .cc-pane').forEach(p => { p.style.display = p.dataset.ccpane === t ? 'block' : 'none'; });
+    });
+  });
+      /* 1. CAR CHECK (1 Question at a time: Price -> Down -> Term -> APR -> Ins) */
+      let carSt = { step: 0, focus: '', price: 0, down: 0, term: 48, apr: 8.5, ins: 220 };
+      function renderCarGuided() {
+        const hero = document.getElementById('cc-car-hero');
+        const bd = document.getElementById('cc-car-breakdown');
+        const tags = document.getElementById('cc-car-tags');
+        const ask = document.getElementById('cc-car-ask');
+        const chips = document.getElementById('cc-car-chips');
+
+        if (!carSt.price) {
+          hero.innerHTML = `<div style="font-size:14.5px;color:#94a3b8;padding:6px 0;">Your monthly car cost builds here as you answer below.</div>`;
+          bd.innerHTML = '';
+        } else {
+          const taxReg = Math.round(carSt.price * 0.065 + 185);
+          const otd = carSt.price + taxReg;
+          const loan = Math.max(0, otd - carSt.down);
+          const r = (carSt.apr / 100) / 12;
+          const pmt = (carSt.term === 0 || loan === 0) ? 0 : (loan * r) / (1 - Math.pow(1 + r, -carSt.term));
+          const totInterest = carSt.term === 0 ? 0 : Math.max(0, pmt * carSt.term - loan);
+          const totMo = pmt + carSt.ins;
+          hero.innerHTML = `
+            <div style="font-size:28px;font-weight:850;color:#fef3c7;">$${totMo.toFixed(0)} <span style="font-size:14px;color:#94a3b8;font-weight:650;">/ month</span></div>
+            <div style="font-size:12.5px;color:#39ff14;margin-top:3px;">~${Math.ceil(totMo / 4.33 / 16)} work hrs/week at $16/hr</div>
+          `;
+          bd.innerHTML = `
+            <div class="cc-sub-grid">
+              <div style="display:flex;justify-content:space-between;"><span>Out-the-Door (with ~$${taxReg} tax/tags)</span><strong>$${otd.toLocaleString()}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span>Monthly Loan + Gas/Ins</span><span>$${pmt.toFixed(0)} + $${carSt.ins}</span></div>
+              ${totInterest > 0 ? `<div style="display:flex;justify-content:space-between;color:#fbbf24;"><span>Total Interest Paid</span><span>$${totInterest.toFixed(0)}</span></div>` : ''}
+            </div>
+          `;
+        }
+
+        tags.innerHTML = '';
+        if (carSt.price) {
+          [['price', `$${carSt.price.toLocaleString()}`], ['down', `Down $${carSt.down.toLocaleString()}`], ['term', carSt.term ? `${carSt.term}mo` : 'Cash'], ['apr', `${carSt.apr}% APR`], ['ins', `Ins/Gas $${carSt.ins}`]].forEach(([k, lbl]) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'cc-tag' + (carSt.focus === k ? ' active' : ''); b.textContent = lbl;
+            b.addEventListener('click', () => { carSt.focus = (carSt.focus === k) ? '' : k; renderCarGuided(); });
+            tags.appendChild(b);
+          });
+        }
+
+        const seq = ['price', 'down', 'term', 'apr', 'ins', 'done'];
+        const cur = carSt.focus || seq[Math.min(5, carSt.step)];
+        chips.innerHTML = '';
+        let list = [];
+        if (cur === 'price') { ask.textContent = 'How much does the car cost?'; list = [['$4,000', 4000], ['$7,500', 7500], ['$11,000', 11000], ['$16,500', 16500]]; }
+        else if (cur === 'down') { ask.textContent = 'How much down payment do you have?'; list = [['$0', 0], ['$1,000', 1000], ['$2,000', 2000], ['$3,500', 3500]]; }
+        else if (cur === 'term') { ask.textContent = 'Are you paying cash or taking a loan?'; list = [['All Cash', 0], ['36 Months', 36], ['48 Months', 48], ['60 Months', 60]]; }
+        else if (cur === 'apr') { ask.textContent = 'What interest rate (APR) is the loan?'; list = [['6.5%', 6.5], ['8.5%', 8.5], ['12.5%', 12.5], ['18%', 18]]; }
+        else if (cur === 'ins') { ask.textContent = 'About how much per month for insurance and gas?'; list = [['$160', 160], ['$230', 230], ['$340', 340]]; }
+        else { ask.textContent = 'Tap any pill above to adjust a number:'; list = [['Try -$2,000 cheaper car', Math.max(1500, carSt.price - 2000)], ['↺ Start Over', 'reset']]; }
+
+        list.forEach(([lbl, val]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
+          b.addEventListener('click', () => {
+            window.BackroomShared.sfxClick(820);
+            if (val === 'reset') { carSt = { step: 0, focus: '', price: 0, down: 0, term: 48, apr: 8.5, ins: 220 }; renderCarGuided(); return; }
+            if (cur === 'done') { carSt.price = val; renderCarGuided(); return; }
+            carSt[cur] = Number(val);
+            if (!carSt.focus) {
+              if (cur === 'term' && Number(val) === 0) carSt.step = 4; // skip APR if paying cash!
+              else carSt.step++;
+            }
+            carSt.focus = ''; renderCarGuided();
+          });
+          chips.appendChild(b);
+        });
+      }
+      document.getElementById('cc-car-send').addEventListener('click', () => {
+        const inp = document.getElementById('cc-car-in');
+        const n = parseFloat(inp.value.replace(/[^0-9.]/g, '')); if (!Number.isFinite(n)) return; inp.value = '';
+        const seq = ['price', 'down', 'term', 'apr', 'ins', 'price'];
+        const cur = carSt.focus || seq[Math.min(5, carSt.step)];
+        carSt[cur] = n; if (!carSt.focus && carSt.step < 5) carSt.step++; carSt.focus = '';
+        renderCarGuided();
+      });
+      renderCarGuided();
+
+      /* 2. REPAIR AUDITOR (Q1: Which part? -> Q2: What did they quote?) */
+      const REPAIRS = [
+        { name: 'Brake Pads & Rotors', parts: '160–260', labor: '120–360', lo: 280, hi: 629, askTip: 'Ask if rotors measured below minimum thickness or only pads are needed.' },
+        { name: 'Car Battery', parts: '110–220', labor: '20–70', lo: 130, hi: 290, askTip: 'Auto parts stores often install a new battery with free labor.' },
+        { name: 'Alternator', parts: '380–520', labor: '220–330', lo: 747, hi: 850, askTip: 'Confirm battery & belt tension were tested first.' },
+        { name: 'Starter Motor', parts: '320–480', labor: '240–340', lo: 728, hi: 820, askTip: 'Ask if starter relay & terminals were tested first.' },
+        { name: '4 New Tires', parts: '420–720', labor: '80–140', lo: 500, hi: 860, askTip: 'Skip paid nitrogen fill upsells ($40+).' },
+        { name: 'Front Struts', parts: '280–480', labor: '280–440', lo: 560, hi: 920, askTip: 'Confirm wheel alignment is included.' },
+        { name: 'Spark Plugs', parts: '40–120', labor: '110–240', lo: 150, hi: 360, askTip: 'Use OEM iridium plugs; skip fuel flush add-ons.' },
+        { name: 'Fuel Pump', parts: '480–680', labor: '450–670', lo: 1125, hi: 1350, askTip: 'Verify fuel pressure test & relay check first.' },
+        { name: 'Synthetic Oil Change', parts: '32–48', labor: '25–65', lo: 55, hi: 115, askTip: 'Swap your own cabin air filter in 2 minutes ($14).' }
+      ];
+      let repSt = { item: null, quote: 0 };
+      function renderRepGuided() {
+        const hero = document.getElementById('cc-rep-hero');
+        const tags = document.getElementById('cc-rep-tags');
+        const ask = document.getElementById('cc-rep-ask');
+        const chips = document.getElementById('cc-rep-chips');
+        tags.innerHTML = '';
+        if (!repSt.item) {
+          hero.innerHTML = `<div style="font-size:14.5px;color:#94a3b8;padding:6px 0;">Check KBB &amp; AAA fair repair pricing.</div>`;
+          ask.textContent = 'Which part is the shop trying to fix?';
+          chips.innerHTML = '';
+          REPAIRS.forEach(r => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'br-q-chip'; b.textContent = r.name;
+            b.addEventListener('click', () => { repSt.item = r; window.BackroomShared.sfxClick(820); renderRepGuided(); });
+            chips.appendChild(b);
+          });
+          return;
+        }
+        const t1 = document.createElement('button');
+        t1.type = 'button'; t1.className = 'cc-tag'; t1.textContent = repSt.item.name + ' ↻';
+        t1.addEventListener('click', () => { repSt = { item: null, quote: 0 }; renderRepGuided(); });
+        tags.appendChild(t1);
+
+        if (!repSt.quote) {
+          hero.innerHTML = `<div style="font-size:21px;font-weight:850;color:#fef3c7;">Fair Total: $${repSt.item.lo} – $${repSt.item.hi}</div>`;
+          ask.textContent = 'How much did the shop quote you?';
+          const mid = Math.round((repSt.item.lo + repSt.item.hi) / 2);
+          chips.innerHTML = '';
+          [repSt.item.lo, mid, Math.round(repSt.item.hi * 1.3)].forEach(q => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'br-q-chip'; b.textContent = '$' + q;
+            b.addEventListener('click', () => { repSt.quote = q; window.BackroomShared.sfxBell(); renderRepGuided(); });
+            chips.appendChild(b);
+          });
+          return;
+        }
+        const { lo, hi, parts, labor, askTip } = repSt.item, q = repSt.quote;
+        let col = '#4ade80', verd = '✓ Fair Shop Price';
+        if (q > hi * 1.15) { col = '#fb7185'; verd = `⚠ ~$${Math.round(q - hi)} Above Typical High`; }
+        else if (q < lo * 0.75) { col = '#38bdf8'; verd = 'Low — Confirm New Parts'; }
+        hero.innerHTML = `
+          <div style="font-size:23px;font-weight:850;color:${col};">${verd}</div>
+          <div class="cc-sub-grid">
+            <div><strong>Range:</strong> $${lo} – $${hi} (Parts $${parts} · Labor $${labor})</div>
+            <div style="margin-top:5px;color:#fef3c7;"><strong>Ask Mechanic:</strong> ${askTip}</div>
+          </div>
+        `;
+        ask.textContent = 'Want to check another repair?';
+        chips.innerHTML = `<button class="br-q-chip" type="button" id="cc-rep-agn">↺ Pick Another Part</button>`;
+        document.getElementById('cc-rep-agn').addEventListener('click', () => { repSt = { item: null, quote: 0 }; renderRepGuided(); });
+      }
+      document.getElementById('cc-rep-send').addEventListener('click', () => {
+        const inp = document.getElementById('cc-rep-in');
+        const n = parseFloat(inp.value.replace(/[^0-9.]/g, '')); if (!Number.isFinite(n)) return; inp.value = '';
+        if (!repSt.item) repSt.item = REPAIRS[0];
+        repSt.quote = n; window.BackroomShared.sfxBell(); renderRepGuided();
+      });
+      renderRepGuided();
+
+      /* 3. GAS SPLITTER (1 Question at a time: Miles -> Riders -> MPG) */
+      let gasSt = { step: 0, focus: '', mi: 0, ppl: 3, mpg: 28, price: 4.65 };
+      function renderGasGuided() {
+        const hero = document.getElementById('cc-gas-hero');
+        const tags = document.getElementById('cc-gas-tags');
+        const ask = document.getElementById('cc-gas-ask');
+        const chips = document.getElementById('cc-gas-chips');
+        tags.innerHTML = '';
+        if (!gasSt.mi) {
+          hero.innerHTML = `<div style="font-size:14.5px;color:#94a3b8;padding:6px 0;">Your gas split builds here as you answer below.</div>`;
+        } else {
+          const gals = gasSt.mi / gasSt.mpg, tot = gals * gasSt.price;
+          hero.innerHTML = `
+            <div style="font-size:28px;font-weight:850;color:#39ff14;">$${(tot / Math.max(1, gasSt.ppl)).toFixed(2)} <span style="font-size:14px;color:#94a3b8;font-weight:650;">each</span></div>
+            <div style="font-size:12.5px;color:#94a3b8;margin-top:3px;">$${tot.toFixed(2)} total (${gals.toFixed(1)} gal)</div>
+          `;
+          [['mi', `${gasSt.mi} mi`], ['ppl', `${gasSt.ppl} riders`], ['mpg', `${gasSt.mpg} MPG`], ['price', `$${gasSt.price}/gal`]].forEach(([k, l]) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'cc-tag' + (gasSt.focus === k ? ' active' : ''); b.textContent = l;
+            b.addEventListener('click', () => { gasSt.focus = (gasSt.focus === k) ? '' : k; renderGasGuided(); });
+            tags.appendChild(b);
+          });
+        }
+        const seq = ['mi', 'ppl', 'mpg', 'done'];
+        const cur = gasSt.focus || seq[Math.min(3, gasSt.step)];
+        chips.innerHTML = '';
+        let list = [];
+        if (cur === 'mi') { ask.textContent = 'How many miles is the round trip?'; list = [['25 mi', 25], ['60 mi', 60], ['120 mi', 120], ['240 mi', 240]]; }
+        else if (cur === 'ppl') { ask.textContent = 'How many people are splitting gas?'; list = [['2', 2], ['3', 3], ['4', 4], ['5', 5]]; }
+        else if (cur === 'mpg') { ask.textContent = 'What kind of car are you taking?'; list = [['Truck / SUV (18 MPG)', 18], ['Regular Car (28 MPG)', 28], ['Hybrid (45 MPG)', 45]]; }
+        else if (cur === 'price') { ask.textContent = 'How much is gas per gallon?'; list = [['$3.50', 3.5], ['$4.25', 4.25], ['$4.75', 4.75], ['$5.25', 5.25]]; }
+        else { ask.textContent = 'Ready to send to the group chat?'; list = [['📋 Copy Group-Chat Split', 'copy'], ['↺ New Trip', 'reset']]; }
+        list.forEach(([l, v]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'br-q-chip'; b.textContent = l;
+          b.addEventListener('click', () => {
+            window.BackroomShared.sfxClick(840);
+            if (v === 'copy') {
+              const tot = (gasSt.mi / gasSt.mpg) * gasSt.price;
+              window.BackroomShared.copyText(`Gas split (${gasSt.mi} mi): $${(tot / gasSt.ppl).toFixed(2)} each`);
+              window.BackroomShared.toast('Copied split text'); return;
+            }
+            if (v === 'reset') { gasSt = { step: 0, focus: '', mi: 0, ppl: 3, mpg: 28, price: 4.65 }; renderGasGuided(); return; }
+            gasSt[cur] = Number(v); if (!gasSt.focus) gasSt.step++; gasSt.focus = ''; renderGasGuided();
+          });
+          chips.appendChild(b);
+        });
+      }
+      document.getElementById('cc-gas-send').addEventListener('click', () => {
+        const inp = document.getElementById('cc-gas-in');
+        const n = parseFloat(inp.value.replace(/[^0-9.]/g, '')); if (!Number.isFinite(n)) return; inp.value = '';
+        const seq = ['mi', 'ppl', 'mpg', 'mi'];
+        const cur = gasSt.focus || seq[Math.min(3, gasSt.step)];
+        gasSt[cur] = n; if (!gasSt.focus && gasSt.step < 3) gasSt.step++; gasSt.focus = ''; renderGasGuided();
+      });
+      renderGasGuided();
+
+  document.getElementById('cc-car-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('cc-car-send').click(); } });
+  document.getElementById('cc-rep-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('cc-rep-send').click(); } });
+  document.getElementById('cc-gas-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('cc-gas-send').click(); } });
+})();
+
+</script>
+</body>
+</html>

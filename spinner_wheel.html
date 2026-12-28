@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>index</title>
+<!-- backRoom Home Screen & PWA Icons -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="backRoom">
+<meta name="application-name" content="backRoom">
+<meta name="theme-color" content="#090b14">
+<!-- /backRoom Home Screen & PWA Icons -->
+<!-- backRoom Audio Lifecycle Guard -->
+<script id="br-audio-lifecycle-guard">
+(function () {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      navigator.audioSession.type = 'ambient';
+    }
+  } catch (_e) {}
+
+  var ctxList = window.__brAudioContexts = window.__brAudioContexts || [];
+  var audList = window.__brAudioElements = window.__brAudioElements || [];
+  var streamList = window.__brMediaStreams = window.__brMediaStreams || [];
+
+  // Wrap AudioContext & webkitAudioContext so every context created on this page is tracked
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brWrapped) return;
+    function WrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      ctxList.push(inst);
+      return inst;
+    }
+    WrappedAC.prototype = Orig.prototype;
+    WrappedAC.__brWrapped = true;
+    try { Object.setPrototypeOf(WrappedAC, Orig); } catch (_e) {}
+    window[k] = WrappedAC;
+  });
+
+  // Wrap window.Audio so detached new Audio() elements are also tracked and paused on close/hide
+  var OrigAudio = window.Audio;
+  if (OrigAudio && !OrigAudio.__brWrapped) {
+    function WrappedAudio(src) {
+      var a = src !== undefined ? new OrigAudio(src) : new OrigAudio();
+      audList.push(a);
+      return a;
+    }
+    WrappedAudio.prototype = OrigAudio.prototype;
+    WrappedAudio.__brWrapped = true;
+    window.Audio = WrappedAudio;
+  }
+
+  // Track active microphone/camera MediaStreams so closing an app releases hardware immediately
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brWrapped) {
+    var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      return origGUM(constraints).then(function (stream) {
+        streamList.push(stream);
+        return stream;
+      });
+    };
+    navigator.mediaDevices.__brWrapped = true;
+  }
+
+  window.__brKillAllAudio = function (closePermanently) {
+    // 1. Pause all DOM <audio> and <video> elements
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+
+    // 2. Pause all detached new Audio() elements
+    for (var i = 0; i < audList.length; i++) {
+      try { audList[i].pause(); } catch (_e) {}
+    }
+
+    // 3. If closing permanently, unload any embedded third-party music iframes
+    if (closePermanently) {
+      try {
+        var ew = document.getElementById('streamEmbedWrap');
+        if (ew) ew.innerHTML = '';
+      } catch (_e) {}
+    }
+
+    // 4. Cancel Web Speech API TTS
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_e) {}
+
+    // 5. Stop hardware mic/camera tracks if closing permanently
+    if (closePermanently) {
+      for (var s = 0; s < streamList.length; s++) {
+        try {
+          streamList[s].getTracks().forEach(function (tr) { tr.stop(); });
+        } catch (_e) {}
+      }
+      streamList.length = 0;
+    }
+
+    // 6. Suspend or permanently close every Web Audio AudioContext!
+    for (var c = 0; c < ctxList.length; c++) {
+      try {
+        var ctx = ctxList[c];
+        if (!ctx || ctx.state === 'closed') continue;
+        if (closePermanently && typeof ctx.close === 'function') {
+          ctx.close().catch(function () {});
+        } else if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+  };
+
+  // Immediately silence everything when user leaves/closes app, locks phone, switches tabs, or closes room!
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.__brKillAllAudio(false);
+  });
+  window.addEventListener('pagehide', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    window.__brKillAllAudio(true);
+  });
+  window.addEventListener('freeze', function () {
+    window.__brKillAllAudio(false);
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && (ev.data.type === 'BACKROOM_KILL_AUDIO' || ev.data.type === 'BACKROOM_CLOSE_APP')) {
+      window.__brKillAllAudio(true);
+    }
+  });
+})();
+</script>
+<!-- /backRoom Audio Lifecycle Guard -->
+<!-- backRoom Weak-Signal Service Worker -->
+<script id="br-sw-register">
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      setTimeout(function () {
+        try {
+          var sw = reg.active || reg.waiting || reg.installing;
+          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
+        } catch (_e) {}
+      }, 2800);
+    }).catch(function () {});
+  });
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060a14;
+    color: #f1f5f9;
+    overflow: hidden;
+  }
+
+  /* Wordless Circular Glass Apps Button (Matches #move-toggle, zero text clutter) */
+  #br-apps-pill {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top, 16px));
+    right: calc(max(16px, env(safe-area-inset-right, 16px)) + 64px);
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: 2px solid rgba(251, 191, 36, 0.45);
+    background: rgba(16, 20, 34, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 28;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52);
+    transition: transform 0.18s ease, border-color 0.2s ease;
+    touch-action: manipulation;
+  }
+  #br-apps-pill:active {
+    transform: scale(0.91);
+  }
+  #br-apps-pill svg {
+    width: 24px;
+    height: 24px;
+    stroke: #fde68a;
+    fill: none;
+    stroke-width: 2;
+  }
+  #br-prop-shortcut-pill {
+    position: fixed;
+    bottom: max(22px, env(safe-area-inset-bottom, 22px));
+    right: max(18px, env(safe-area-inset-right, 18px));
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1.5px solid #39ff14;
+    color: #dcfce7;
+    font: 750 13px/1.2 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    text-decoration: none;
+    z-index: 29;
+    display: none;
+    align-items: center;
+    gap: 7px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.6);
+  }
+
+  /* Illustrated 2-Column Art Gallery Modal */
+  #br-apps-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(4, 7, 16, 0.84);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 14px;
+    touch-action: pan-y;
+  }
+  #br-apps-modal.open {
+    display: flex;
+  }
+  #br-apps-sheet {
+    width: 100%;
+    max-width: 580px;
+    max-height: 86vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: linear-gradient(180deg, #11182b 0%, #070b15 100%);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-radius: 26px;
+    padding: 18px;
+    box-shadow: 0 26px 64px rgba(0,0,0,0.82);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    color: #f8fafc;
+  }
+  .br-apps-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .br-app-tile {
+    padding: 8px 8px 11px 8px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.035);
+    color: #f8fafc;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    touch-action: manipulation;
+  }
+  .br-app-tile:hover, .br-app-tile:active {
+    border-color: rgba(251, 191, 36, 0.72);
+    background: rgba(251, 191, 36, 0.08);
+    transform: translateY(-1px);
+  }
+  .br-tile-svg {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 12px;
+    display: block;
+  }
+  .br-app-tile-name {
+    font-size: 14px;
+    font-weight: 780;
+    color: #fffbeb;
+    letter-spacing: 0.01em;
+  }
+
+  /* Minimal Full-Screen Studio Host */
+  #br-studio-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: radial-gradient(circle at 50% 0%, #131c34 0%, #060a14 72%);
+    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  #br-studio-overlay.open {
+    display: flex;
+  }
+  #br-studio-overlay input,
+  #br-studio-overlay textarea,
+  #br-studio-overlay select,
+  #br-studio-overlay .cf-resume-page {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  #dr-rage-canvas, #fp-globe-canvas, #sw-wheel-canvas, #cc-graph-canvas {
+    touch-action: none;
+  }
+  .br-studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+    flex-shrink: 0;
+  }
+  .in-iframe .br-studio-top {
+    padding-left: 66px;
+  }
+  .br-circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.76);
+    color: #fef3c7;
+    font-size: 20px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+  }
+  .br-circle-btn:active {
+    transform: scale(0.92);
+  }
+  .br-studio-body {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 6px 18px max(36px, env(safe-area-inset-bottom, 36px)) 18px;
+  }
+  .br-room-wrap {
+    max-width: 580px;
+    margin: 0 auto;
+    display: none;
+  }
+  .br-room-wrap.active {
+    display: block;
+  }
+
+  /* Clean Segmented Bar (1-word tabs, zero visual noise) */
+  .br-seg {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 16px;
+    gap: 4px;
+  }
+  .br-seg-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 760;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+  }
+  .br-seg-btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fef3c7;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.55);
+  }
+
+
+  /* Unified Zero-Thought Guided Back-and-Forth Card (.br-q-box) */
+  .br-q-box {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-q-ask {
+    font-size: 15.5px;
+    font-weight: 750;
+    line-height: 1.4;
+    color: #fef3c7;
+    margin-bottom: 11px;
+  }
+  .br-q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .br-q-chips:last-child {
+    margin-bottom: 0;
+  }
+  .br-q-chip {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fffbeb;
+    font-size: 13px;
+    font-weight: 740;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-q-chip:active,
+  .br-q-chip.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: #fbbf24;
+  }
+  .br-q-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .br-q-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #1c1917;
+    font-size: 19px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .br-q-send:active {
+    transform: scale(0.92);
+  }
+
+  /* Minimal Cards, Pills & Hero Numbers */
+  .br-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .br-hero-stat {
+    padding: 18px 16px;
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,0.12), rgba(15,23,42,0.85) 75%);
+    border: 1px solid rgba(251,191,36,0.22);
+    text-align: center;
+  }
+  .br-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .br-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 750;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .br-pill:active {
+    transform: scale(0.96);
+  }
+  .br-pill.gold {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.28));
+    border-color: rgba(251, 191, 36, 0.7);
+    color: #fef3c7;
+  }
+  .br-icon-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: #94a3b8;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .br-sub-lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 5px;
+  }
+  .br-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .br-input, .br-textarea {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(6, 10, 20, 0.82);
+    color: #f8fafc;
+    font-size: 16px;
+    font-family: inherit;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .br-input:focus, .br-textarea:focus {
+    border-color: #fbbf24;
+  }
+
+
+      #sw-view #sw-wheel-canvas {
+        width: 295px;
+        height: 295px;
+        max-width: 80vw;
+        max-height: 80vw;
+        display: block;
+        margin: 2px auto 8px auto;
+        cursor: grab;
+      }
+    
+</style>
+</head>
+<body>
+<div id="br-studio-overlay" class="open">
+  <div class="br-studio-top">
+    <a href="index.html" class="br-circle-btn" aria-label="Back">‹</a>
+    <div style="font-size:16px;font-weight:800;color:#fffbeb;">Spinner</div>
+    <div style="width:40px;"></div>
+  </div>
+  <div class="br-studio-body">
+    <div id="sw-view" class="br-room-wrap active">
+
+      <div style="text-align:center;">
+        <canvas id="sw-wheel-canvas" width="340" height="340"></canvas>
+        <div style="display:flex;justify-content:center;align-items:center;gap:10px;min-height:34px;margin-bottom:10px;">
+          <div id="sw-winner" style="font-size:20px;font-weight:850;color:#fef3c7;">Flick wheel or tap brass center</div>
+          <button id="sw-elim-btn" class="br-pill" type="button" style="display:none;padding:5px 11px;font-size:11.5px;">✕ Remove Winner</button>
+        </div>
+      </div>
+
+      <div class="br-q-box">
+        <div class="br-q-ask">Pick a wheel or type choices separated by commas (e.g. "tacos, poke, ramen"):</div>
+        <div class="br-q-chips" id="sw-presets">
+          <button class="br-q-chip" data-pre="eat" type="button">🍕 Food</button>
+          <button class="br-q-chip" data-pre="yn" type="button">⚡ Yes / No</button>
+          <button class="br-q-chip" data-pre="break" type="button">🏃 Break</button>
+          <button class="br-q-chip" data-pre="skate" type="button">🛹 Trick</button>
+        </div>
+        <div class="br-q-bar">
+          <input id="sw-slice-in" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Type choices separated by commas...">
+          <button id="sw-add-slice" class="br-q-send" type="button">🎡</button>
+        </div>
+      </div>
+    
+    </div>
+  </div>
+</div>
+<script src="backroom-shared.js"></script>
+<script>
+document.title = 'backRoom · Spinner';
+if (!window.BackroomShared) {
+/* backRoom Shared Modular Runtime & Zero-Bloat Registry (v2.7.0) */
+(function () {
+  'use strict';
+
+  const QR_VERSIONS = [
+    null,
+    { size: 21, totalBytes: 26, dataBytes: 19, ecBytes: 7,  align: [] },
+    { size: 25, totalBytes: 44, dataBytes: 34, ecBytes: 10, align: [6, 18] },
+    { size: 29, totalBytes: 70, dataBytes: 55, ecBytes: 15, align: [6, 22] },
+    { size: 33, totalBytes: 100, dataBytes: 80, ecBytes: 20, align: [6, 26] },
+    { size: 37, totalBytes: 134, dataBytes: 108, ecBytes: 26, align: [6, 30] },
+    { size: 41, totalBytes: 172, dataBytes: 136, ecBytes: 18, blocks: 2, align: [6, 34] }
+  ];
+
+  const GF_EXP = new Uint8Array(512);
+  const GF_LOG = new Uint8Array(256);
+  (function initGF() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      GF_EXP[i] = x;
+      GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  })();
+
+  function gfMul(a, b) {
+    if (a === 0 || b === 0) return 0;
+    return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  }
+
+  function rsGeneratorPoly(degree) {
+    let poly = [1];
+    for (let i = 0; i < degree; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const root = GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], root);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsEncode(data, ecLen) {
+    const gen = rsGeneratorPoly(ecLen);
+    const rem = new Uint8Array(ecLen);
+    for (let i = 0; i < data.length; i++) {
+      const factor = data[i] ^ rem[0];
+      for (let j = 0; j < ecLen - 1; j++) rem[j] = rem[j + 1];
+      rem[ecLen - 1] = 0;
+      for (let j = 0; j < ecLen; j++) {
+        rem[j] ^= gfMul(gen[j + 1], factor);
+      }
+    }
+    return rem;
+  }
+
+  function encodeQRMatrix(text) {
+    const utf8 = Array.from(new TextEncoder().encode(String(text || 'https://backroom.app')));
+    let ver = 1;
+    while (ver <= 6) {
+      const cap = QR_VERSIONS[ver].dataBytes - 2;
+      if (utf8.length <= cap) break;
+      ver++;
+    }
+    if (ver > 6) {
+      utf8.length = QR_VERSIONS[6].dataBytes - 2;
+      ver = 6;
+    }
+    const cfg = QR_VERSIONS[ver];
+    const bits = [];
+    const pushBits = (val, len) => {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+    };
+    pushBits(0b0100, 4);
+    pushBits(utf8.length, 8);
+    for (let i = 0; i < utf8.length; i++) pushBits(utf8[i], 8);
+    const maxDataBits = cfg.dataBytes * 8;
+    const term = Math.min(4, maxDataBits - bits.length);
+    for (let i = 0; i < term; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const dataCodewords = new Uint8Array(cfg.dataBytes);
+    for (let i = 0; i < bits.length / 8; i++) {
+      let b = 0;
+      for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
+      dataCodewords[i] = b;
+    }
+    const pads = [0xec, 0x11];
+    for (let i = bits.length / 8, p = 0; i < cfg.dataBytes; i++, p++) {
+      dataCodewords[i] = pads[p & 1];
+    }
+
+    let finalBytes;
+    if (cfg.blocks === 2) {
+      const half = cfg.dataBytes / 2;
+      const b1 = dataCodewords.slice(0, half);
+      const b2 = dataCodewords.slice(half);
+      const ec1 = rsEncode(b1, cfg.ecBytes);
+      const ec2 = rsEncode(b2, cfg.ecBytes);
+      finalBytes = new Uint8Array(cfg.totalBytes);
+      let ptr = 0;
+      for (let i = 0; i < half; i++) { finalBytes[ptr++] = b1[i]; finalBytes[ptr++] = b2[i]; }
+      for (let i = 0; i < cfg.ecBytes; i++) { finalBytes[ptr++] = ec1[i]; finalBytes[ptr++] = ec2[i]; }
+    } else {
+      const ec = rsEncode(dataCodewords, cfg.ecBytes);
+      finalBytes = new Uint8Array(cfg.totalBytes);
+      finalBytes.set(dataCodewords, 0);
+      finalBytes.set(ec, cfg.dataBytes);
+    }
+
+    const N = cfg.size;
+    const mat = Array.from({ length: N }, () => new Int8Array(N));
+    const reserved = Array.from({ length: N }, () => new Uint8Array(N));
+    const setMod = (r, c, val) => {
+      if (r >= 0 && r < N && c >= 0 && c < N) {
+        mat[r][c] = val ? 1 : 0;
+        reserved[r][c] = 1;
+      }
+    };
+
+    const placeFinder = (tr, tc) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const onRing = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+          const inCore = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+          setMod(tr + dr, tc + dc, inOuter && (onRing || inCore));
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, N - 7);
+    placeFinder(N - 7, 0);
+
+    for (let i = 8; i < N - 8; i++) {
+      setMod(6, i, i % 2 === 0);
+      setMod(i, 6, i % 2 === 0);
+    }
+
+    if (cfg.align.length > 0) {
+      for (let ai = 0; ai < cfg.align.length; ai++) {
+        for (let bi = 0; bi < cfg.align.length; bi++) {
+          const cr = cfg.align[ai], cc = cfg.align[bi];
+          if (reserved[cr][cc]) continue;
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const dark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0);
+              setMod(cr + dr, cc + dc, dark);
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < 9; i++) {
+      if (!reserved[8][i]) reserved[8][i] = 1;
+      if (!reserved[i][8]) reserved[i][8] = 1;
+    }
+    for (let i = 0; i < 8; i++) {
+      reserved[8][N - 1 - i] = 1;
+      reserved[N - 1 - i][8] = 1;
+    }
+    setMod(N - 8, 8, 1);
+
+    const streamBits = [];
+    for (let i = 0; i < finalBytes.length; i++) {
+      for (let k = 7; k >= 0; k--) streamBits.push((finalBytes[i] >> k) & 1);
+    }
+    let bitIdx = 0;
+    let upward = true;
+    for (let col = N - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < N; step++) {
+        const r = upward ? (N - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (!reserved[r][c]) {
+            const bit = bitIdx < streamBits.length ? streamBits[bitIdx++] : 0;
+            const masked = ((r + c) % 2 === 0) ? (bit ^ 1) : bit;
+            mat[r][c] = masked;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    const FMT = 0x77c4;
+    const fBit = (idx) => (FMT >> (14 - idx)) & 1;
+    const tlCoordsR = [8,8,8,8,8,8,8,8,7,5,4,3,2,1,0];
+    const tlCoordsC = [0,1,2,3,4,5,7,8,8,8,8,8,8,8,8];
+    for (let i = 0; i < 15; i++) {
+      mat[tlCoordsR[i]][tlCoordsC[i]] = fBit(i);
+    }
+    for (let i = 0; i < 7; i++) mat[N - 1 - i][8] = fBit(i);
+    for (let i = 7; i < 15; i++) mat[8][N - 15 + i] = fBit(i);
+
+    return mat;
+  }
+
+  let ac = null;
+  function getAC() {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+        navigator.audioSession.type = 'ambient';
+      }
+    } catch (e) {}
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!ac) ac = new Ctx();
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    let el = document.getElementById('br-shared-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'br-shared-toast';
+      el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;padding:9px 18px;border-radius:999px;background:rgba(12,18,34,0.95);border:1.5px solid rgba(251,191,36,0.6);color:#fef3c7;font:650 13px/1.3 -apple-system,BlinkMacSystemFont,"Inter",sans-serif;box-shadow:0 12px 28px rgba(0,0,0,0.65);pointer-events:none;transition:opacity 0.2s ease;opacity:0;max-width:90vw;text-align:center;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = '1';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2100);
+  }
+
+  window.BackroomShared = {
+    version: '2.7.0',
+    rooms: {
+      hub: 'index.html',
+      telescope: 'telescope.html',
+      career_finances: 'career_finances.html',
+      decompress_rage: 'decompress_rage.html',
+      audio_mixer: 'audio_mixer.html',
+      car_calculator: 'car_calculator.html',
+      future_planner: 'future_planner.html',
+      realworld_basics: 'realworld_basics.html',
+      spinner_wheel: 'spinner_wheel.html',
+      flip_phone: 'flip_phone.html',
+      hidden_vault: 'hidden_vault.html'
+    },
+    readJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    },
+    writeJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    },
+    getPropLink(propId) {
+      const map = this.readJSON('backroom_prop_links_v1', {});
+      return (map && propId && map[propId]) ? map[propId] : null;
+    },
+    copyText(str) {
+      const text = String(str || '');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => this._fallbackCopy(text));
+      } else {
+        this._fallbackCopy(text);
+      }
+    },
+    _fallbackCopy(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;top:-999px;left:-999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {}
+    },
+    toast: showToast,
+    drawQR(canvas, text) {
+      if (!canvas) return;
+      const mat = encodeQRMatrix(text || 'https://backroom.app');
+      const N = mat.length;
+      const quiet = 4;
+      const total = N + quiet * 2;
+      const size = canvas.width || 144;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      const cell = size / total;
+      ctx.fillStyle = '#090d1a';
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (mat[r][c]) {
+            const x = Math.floor((c + quiet) * cell);
+            const y = Math.floor((r + quiet) * cell);
+            const w = Math.ceil((c + quiet + 1) * cell) - x;
+            const h = Math.ceil((r + quiet + 1) * cell) - y;
+            ctx.fillRect(x, y, w, h);
+          }
+        }
+      }
+    },
+    sfxClick(freq) {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq || 780, t);
+        osc.frequency.exponentialRampToValueAtTime(220, t + 0.036);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.042);
+      } catch (e) {}
+    },
+    sfxTypekey() {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.035), ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 260);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 1850 + Math.random() * 450;
+        const g = ctx.createGain();
+        g.gain.value = 0.22;
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start(t);
+      } catch (e) {}
+    },
+    sfxBell() {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        [1320, 1760].forEach((fr, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(fr, t + idx * 0.045);
+          g.gain.setValueAtTime(0.11, t + idx * 0.045);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + 0.42 + idx * 0.05);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(t + idx * 0.045); osc.stop(t + 0.46 + idx * 0.05);
+        });
+      } catch (e) {}
+    },
+    sfxFireWhoosh() {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 0.65);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(620, t);
+        f.frequency.exponentialRampToValueAtTime(180, t + 0.64);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.28, t);
+        g.gain.exponentialRampToValueAtTime(0.002, t + 0.64);
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start(t);
+      } catch (e) {}
+    },
+    sfxShredder() {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 0.62);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const saw = ((i % 190) / 95) - 1;
+          d[i] = ((Math.random() * 2 - 1) * 0.65 + saw * 0.35) * 0.85;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 980;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.002, t + 0.61);
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start(t);
+      } catch (e) {}
+    },
+    sfxShatter() {
+      const ctx = getAC();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 0.24);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 1800);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'highpass';
+        f.frequency.value = 1900;
+        const g = ctx.createGain();
+        g.gain.value = 0.26;
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start(t);
+        [2350, 3120, 4180].forEach((fr, k) => {
+          const o = ctx.createOscillator();
+          const og = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.value = fr + Math.random() * 240;
+          og.gain.setValueAtTime(0.07, t + k * 0.018);
+          og.gain.exponentialRampToValueAtTime(0.0008, t + 0.16 + k * 0.02);
+          o.connect(og); og.connect(ctx.destination);
+          o.start(t + k * 0.018); o.stop(t + 0.19 + k * 0.02);
+        });
+      } catch (e) {}
+    },
+    startNoiseLoop(kind, initialGain) {
+      const ctx = getAC();
+      if (!ctx) return { stop() {}, setGain() {} };
+      try {
+        const secs = 3;
+        const len = ctx.sampleRate * secs;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        if (kind === 'crackle') {
+          let hum = 0;
+          for (let i = 0; i < len; i++) {
+            hum = hum * 0.98 + (Math.random() * 2 - 1) * 0.018;
+            const pop = Math.random() < 0.0018 ? (Math.random() * 0.85) : 0;
+            d[i] = hum + pop;
+          }
+        } else if (kind === 'brown' || kind === 'surf') {
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            last = (last + 0.02 * w) / 1.02;
+            const swell = kind === 'surf' ? (0.45 + 0.55 * Math.sin((i / len) * Math.PI * 2)) : 1;
+            d[i] = last * 3.1 * swell;
+          }
+        } else {
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99765 * b0 + w * 0.099046;
+            b1 = 0.96300 * b1 + w * 0.296516;
+            b2 = 0.57000 * b2 + w * 1.052691;
+            d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.13;
+          }
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = kind === 'crackle' ? 'highpass' : 'lowpass';
+        f.frequency.value = kind === 'crackle' ? 520 : (kind === 'brown' ? 320 : 1650);
+        const g = ctx.createGain();
+        g.gain.value = Math.max(0.001, initialGain || 0.08);
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start();
+        return {
+          setGain(v) {
+            try { g.gain.setTargetAtTime(Math.max(0.0005, v), ctx.currentTime, 0.06); } catch (e) {}
+          },
+          stop() {
+            try { src.stop(); src.disconnect(); } catch (e) {}
+          }
+        };
+      } catch (e) {
+        return { stop() {}, setGain() {} };
+      }
+    }
+  };
+})();
+
+}
+(function () {
+  'use strict';
+  
+
+      const PRESETS = {
+        eat: ['Tacos', 'Poke Bowl', 'Garlic Ramen', 'Smash Burgers', 'Plate Lunch', 'Pizza'],
+        yn: ['YES — Do It', 'NO — Skip It', 'YES — Right Now', 'Sleep On It'],
+        break: ['Walk Outside', '12 Pushups', 'Cold Water', 'Sketch 5 Min', 'Stretch', 'Phone Off 20m'],
+        skate: ['Kickflip', 'Pop Shuvit', 'Fakie Bigspin', 'Manual Pad', '180 No-Comply', 'Boardslide']
+      };
+      let slices = window.BackroomShared.readJSON('br_spinner_slices_v1', PRESETS.eat.slice());
+      const wCanv = document.getElementById('sw-wheel-canvas');
+      const wCtx = wCanv.getContext('2d');
+      let ang = 0, vel = 0, lastPegIdx = -1, lastWinIdx = -1, dragging = false, prevA = 0;
+
+      function spinNow() {
+        document.getElementById('sw-elim-btn').style.display = 'none';
+        vel = (0.36 + Math.random() * 0.22) * (Math.random() > 0.5 ? 1 : -1);
+      }
+
+      document.getElementById('sw-elim-btn').addEventListener('click', (e) => {
+        if (lastWinIdx >= 0 && slices.length > 2) {
+          slices.splice(lastWinIdx, 1);
+          lastWinIdx = -1;
+          e.currentTarget.style.display = 'none';
+          window.BackroomShared.writeJSON('br_spinner_slices_v1', slices);
+          window.BackroomShared.sfxClick(760);
+        }
+      });
+
+      function drawWheel() {
+        requestAnimationFrame(drawWheel);
+        if (!wCanv.offsetParent) return;
+        const n = Math.max(2, slices.length), arc = (Math.PI * 2) / n;
+        if (!dragging && Math.abs(vel) > 0.0005) {
+          ang = (ang + vel) % (Math.PI * 2);
+          if (ang < 0) ang += Math.PI * 2;
+          vel *= 0.985;
+          const norm = ((Math.PI * 1.5 - ang) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const pegIdx = Math.floor(norm / arc);
+          if (pegIdx !== lastPegIdx) { lastPegIdx = pegIdx; window.BackroomShared.sfxClick(680 + (pegIdx % 4) * 50); }
+          if (Math.abs(vel) <= 0.0014) {
+            vel = 0;
+            lastWinIdx = Math.floor(norm / arc) % n;
+            document.getElementById('sw-winner').textContent = '★ ' + slices[lastWinIdx];
+            if (slices.length > 2) document.getElementById('sw-elim-btn').style.display = 'inline-flex';
+            window.BackroomShared.sfxBell();
+          }
+        }
+        const W = wCanv.width, H = wCanv.height, cx = W / 2, cy = H / 2, R = 148;
+        wCtx.clearRect(0, 0, W, H);
+        wCtx.beginPath(); wCtx.arc(cx, cy, R + 9, 0, Math.PI * 2);
+        wCtx.fillStyle = '#451a03'; wCtx.fill(); wCtx.lineWidth = 4; wCtx.strokeStyle = '#fbbf24'; wCtx.stroke();
+
+        const COLS = ['#78350f', '#1e293b', '#92400e', '#0f172a', '#b45309', '#1e3a5f'];
+        for (let i = 0; i < n; i++) {
+          const a0 = ang + i * arc, a1 = a0 + arc;
+          wCtx.beginPath(); wCtx.moveTo(cx, cy); wCtx.arc(cx, cy, R, a0, a1); wCtx.closePath();
+          wCtx.fillStyle = COLS[i % COLS.length]; wCtx.fill();
+          wCtx.strokeStyle = 'rgba(251,191,36,0.45)'; wCtx.lineWidth = 1.5; wCtx.stroke();
+          wCtx.save(); wCtx.translate(cx, cy); wCtx.rotate(a0 + arc / 2);
+          wCtx.fillStyle = '#fef3c7'; wCtx.font = 'bold 13px -apple-system, sans-serif'; wCtx.textAlign = 'right';
+          wCtx.fillText(String(slices[i]).slice(0, 16), R - 18, 4); wCtx.restore();
+          wCtx.beginPath(); wCtx.arc(cx + Math.cos(a0) * (R - 4), cy + Math.sin(a0) * (R - 4), 3.8, 0, Math.PI * 2);
+          wCtx.fillStyle = '#fbbf24'; wCtx.fill();
+        }
+        wCtx.beginPath(); wCtx.arc(cx, cy, 24, 0, Math.PI * 2); wCtx.fillStyle = '#fbbf24'; wCtx.fill();
+        wCtx.beginPath(); wCtx.arc(cx, cy, 10, 0, Math.PI * 2); wCtx.fillStyle = '#451a03'; wCtx.fill();
+        wCtx.fillStyle = '#39ff14'; wCtx.beginPath(); wCtx.moveTo(cx - 12, 5); wCtx.lineTo(cx + 12, 5); wCtx.lineTo(cx, 28); wCtx.closePath(); wCtx.fill();
+      }
+      requestAnimationFrame(drawWheel);
+
+      wCanv.addEventListener('pointerdown', (e) => {
+        const r = wCanv.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        if (Math.hypot(dx, dy) < 36) { spinNow(); return; }
+        dragging = true; prevA = Math.atan2(dy, dx); vel = 0;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const r = wCanv.getBoundingClientRect();
+        const a = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+        let da = a - prevA;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        ang += da; vel = da * 0.9; prevA = a;
+      });
+      window.addEventListener('pointerup', () => {
+        if (dragging) { dragging = false; if (Math.abs(vel) < 0.04) vel = (vel >= 0 ? 1 : -1) * 0.26; }
+      });
+
+      document.querySelectorAll('#sw-presets [data-pre]').forEach(b => {
+        b.addEventListener('click', () => {
+          slices = PRESETS[b.dataset.pre].slice();
+          window.BackroomShared.writeJSON('br_spinner_slices_v1', slices);
+          spinNow();
+        });
+      });
+
+      document.getElementById('sw-add-slice').addEventListener('click', () => {
+        const inp = document.getElementById('sw-slice-in');
+        const raw = inp.value.trim();
+        if (!raw) { spinNow(); return; }
+        const parts = raw.split(/[,/]+|\bor\b/i).map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) slices = parts; else slices.push(parts[0]);
+        inp.value = '';
+        window.BackroomShared.writeJSON('br_spinner_slices_v1', slices);
+        spinNow();
+      });
+    
+  
+})();
+</script>
+
+<script id="br-embed-bridge-js">
+(function () {
+  var inFrame = (window.parent && window.parent !== window);
+  if (inFrame) {
+    document.documentElement.classList.add('in-br-frame');
+  }
+  function closeToTreehouse(e) {
+    if (inFrame) {
+      if (e) e.preventDefault();
+      window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href="index.html"]') : null;
+    if (a && inFrame) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToTreehouse(e);
+    }
+  }, true);
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'doodle') {
+        var db = document.querySelector('[id="modeDoodlesBtn"]');
+        if (db) db.click();
+      } else if (ev.data.subtab === 'notes') {
+        var nb = document.querySelector('[id="modeNotesBtn"]');
+        if (nb) nb.click();
+      } else if (ev.data.subtab === 'rack') {
+        var rb = document.querySelector('[data-tab="rack"]');
+        if (rb) rb.click();
+      }
+    }
+  });
+  window.addEventListener('load', function () {
+    var h = (window.location.hash || '').replace(/^#/, '');
+    if (h === 'doodle') {
+      var db = document.querySelector('[id="modeDoodlesBtn"]');
+      if (db) db.click();
+    } else if (h === 'rack') {
+      var rb = document.querySelector('[data-tab="rack"]');
+      if (rb) rb.click();
+    }
+  });
+})();
+</script>
+</body>
+</html>

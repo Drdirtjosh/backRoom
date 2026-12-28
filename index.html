@@ -9829,5 +9829,38 @@ document.title = "backRoom";
   window.addEventListener('load', startTreehouseLoop);
 })();
 </script>
+
+<script src="https://launch.cryptobotman.workers.dev/beacon.js" data-app="backroom" defer></script>
+<script>
+(function () {
+  var HUB = "https://launch.cryptobotman.workers.dev";
+  function mapBackroomProp(appId, propId) {
+    var a = (appId || "").toLowerCase();
+    var p = (propId || "").toLowerCase();
+    if (a === "skate_bike_fixes" || p === "skatedeck") return "skate_bike";
+    if (a === "skate_toolbox" || p === "minitoolbox") return "car_toolbox";
+    if (a === "toon_ink_studio" || p === "spraycrate") return "toon_ink";
+    if (a === "manga_maker" || p === "graffitiboard") return "manga_maker";
+    if (a === "game_builder") return "game_builder";
+    if (a === "novel_editor" || p === "spinnerack" || p === "mangastack") return "bookshelf";
+    return a || p || "treehouse_prop";
+  }
+  var origOpen = window.openBackroomApp;
+  if (typeof origOpen === "function") {
+    window.openBackroomApp = function (appId, subtab, propId, extraQuery) {
+      try {
+        var key = mapBackroomProp(appId, propId);
+        var body = JSON.stringify({ app: "backroom", type: "touch", prop: key, href: location.pathname + location.search });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(HUB + "/api/pulse", new Blob([body], { type: "application/json" }));
+        } else {
+          fetch(HUB + "/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true }).catch(function () {});
+        }
+      } catch (_e) {}
+      return origOpen.apply(this, arguments);
+    };
+  }
+})();
+</script>
 </body>
 </html>

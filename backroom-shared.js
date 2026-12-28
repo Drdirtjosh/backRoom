@@ -750,3 +750,17 @@
     searchRooms
   };
 })();
+
+
+/* === 3-App Launch Hub Live Banner & Beacon Loader === */
+(function () {
+  try {
+    if (window.self === window.top && !document.querySelector('script[data-app="backroom"]')) {
+      var s = document.createElement('script');
+      s.src = 'https://launch.cryptobotman.workers.dev/beacon.js';
+      s.setAttribute('data-app', 'backroom');
+      s.defer = true;
+      document.head.appendChild(s);
+    }
+  } catch (_e) {}
+})();

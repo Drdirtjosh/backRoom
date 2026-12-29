@@ -1,9 +1,11 @@
 /*.html
   Cache-Control: public, max-age=0, must-revalidate
+  Permissions-Policy: camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)
   X-Content-Type-Options: nosniff
 
 /
   Cache-Control: public, max-age=0, must-revalidate
+  Permissions-Policy: camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)
   X-Content-Type-Options: nosniff
 
 /manifest.json

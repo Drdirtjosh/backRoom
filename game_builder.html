@@ -136,6 +136,55 @@
       window.__brApplyGlobalMuteState(!!ev.data.muted);
     }
   });
+
+  // iOS Safari Microphone & Camera Bridge: switch audioSession out of playback-only 'ambient'
+  // into 'play-and-record' when audio input is requested, and bridge same-origin iframe getUserMedia
+  window.__brPrepareAudioSessionForMic = function () {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    } catch (_e) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.audioSession) {
+        window.parent.navigator.audioSession.type = 'play-and-record';
+      }
+    } catch (_e) {}
+  };
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brIosMicBridged) {
+    var nativeGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__brDirectGetUserMedia = nativeGUM;
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      if (constraints && constraints.audio) {
+        window.__brPrepareAudioSessionForMic();
+      }
+      var inSameOriginParent = false;
+      try {
+        inSameOriginParent = !!(window.parent && window.parent !== window && window.parent.__brDirectGetUserMedia);
+      } catch (_e) { inSameOriginParent = false; }
+
+      function trackStream(st) {
+        try {
+          var sList = window.__brMediaStreams = window.__brMediaStreams || [];
+          sList.push(st);
+        } catch (_e) {}
+        return st;
+      }
+
+      if (inSameOriginParent) {
+        // Try child frame first (now permitted via allow="camera *; microphone *"), and if WebKit
+        // rejects an iframe request, immediately fall back to top-level parent getUserMedia!
+        return nativeGUM(constraints).then(trackStream, function (err) {
+          try {
+            return window.parent.__brDirectGetUserMedia(constraints).then(trackStream);
+          } catch (_e2) {
+            return Promise.reject(err);
+          }
+        });
+      }
+      return nativeGUM(constraints).then(trackStream);
+    };
+    navigator.mediaDevices.__brIosMicBridged = true;
+  }
 })();
 </script>
 <script id="br-audio-lifecycle-guard">
@@ -870,9 +919,11 @@
             return;
           }
           try {
+            if (window.__brPrepareAudioSessionForMic) window.__brPrepareAudioSessionForMic();
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const chunks = [];
-            const mr = new MediaRecorder(stream);
+            const gbMime = (typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/mp4")) ? "audio/mp4" : ((typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) ? "audio/webm;codecs=opus" : "");
+            const mr = gbMime ? new MediaRecorder(stream, { mimeType: gbMime }) : new MediaRecorder(stream);
             recB.textContent = "⏺...";
             mr.ondataavailable = ev => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
             mr.onstop = () => {
@@ -883,9 +934,9 @@
                 renderFdiyMicGrid();
                 showToast(`🎙️ Recorded 1.5s ${label} sound!`);
               };
-              rd.readAsDataURL(new Blob(chunks, { type: mr.mimeType || "audio/webm" }));
+              rd.readAsDataURL(new Blob(chunks, { type: mr.mimeType || (chunks[0] && chunks[0].type) || gbMime || "audio/mp4" }));
             };
-            mr.start();
+            mr.start(200);
             setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 1500);
           } catch (err) {
             showToast("Mic permission blocked");

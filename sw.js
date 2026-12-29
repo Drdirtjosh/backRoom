@@ -1,5 +1,5 @@
 /* backRoom Service Worker v9 — Weak-Signal & Offline Instant Cache */
-const CACHE_NAME = 'backroom-signal-cache-v23-v18';
+const CACHE_NAME = "backroom-signal-cache-v26-v18-3";
 const CORE_SHELL = [
   './',
   './index.html',
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Never intercept or cache live real-time multiplayer or QR mod sync calls
-  if (url.origin === self.location.origin && (url.pathname === '/api/mp' || url.pathname === '/api/mp-relay' || url.pathname === '/api/mod' || url.pathname === '/api/chat')) {
+  if (url.origin === self.location.origin && (url.pathname === '/api/uncle-josh' || url.pathname === '/api/mp' || url.pathname === '/api/mp-relay' || url.pathname === '/api/mod' || url.pathname === '/api/chat')) {
     return;
   }
 

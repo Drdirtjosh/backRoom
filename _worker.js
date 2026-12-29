@@ -22,7 +22,8 @@ const MEM_STORE = {
   modOrder: [],
   mpRooms: {},
   forgePasses: {},
-  customTickets: []
+  customTickets: [],
+  uncleJoshNotes: []
 };
 
 const WORDS_PER_PAGE = 250;
@@ -179,6 +180,135 @@ async function generateNanoBananaSpriteQuad(apiKey, env, gameTitle, themePrompt,
   }
   return null;
 }
+
+// --- BEGIN LAUNCH HUB & EMAIL FORWARDER ---
+const DEFAULT_LAUNCH_HUB_URL = "https://launch.cryptobotman.workers.dev";
+const DEFAULT_CREATOR_EMAIL = "joshthebestdad@gmail.com";
+
+async function sendDirectEmailFallback(env, subject, plainBody) {
+  const toEmail = String((env && env.CREATOR_EMAIL) || DEFAULT_CREATOR_EMAIL).trim();
+  if (!toEmail) return false;
+
+  // 1. Cloudflare Email Routing native send_email binding (if bound on backroom)
+  if (env && env.SEND_EMAIL && typeof env.SEND_EMAIL.send === "function") {
+    try {
+      const cfEmail = await import("cloudflare:email");
+      const fromAddr = String((env && env.FROM_EMAIL) || "unclejosh@alongwithyou.app");
+      const msgId = "<" + Date.now() + "." + Math.random().toString(36).slice(2, 10) + "@alongwithyou.app>";
+      const rawMime = [
+        `From: "Uncle Josh Inbox" <${fromAddr}>`,
+        `To: <${toEmail}>`,
+        `Subject: ${subject.replace(/[\r\n]+/g, " ")}`,
+        `Message-ID: ${msgId}`,
+        `Date: ${new Date().toUTCString()}`,
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=UTF-8",
+        "",
+        plainBody
+      ].join("\r\n");
+      await env.SEND_EMAIL.send(new cfEmail.EmailMessage(fromAddr, toEmail, rawMime));
+      return true;
+    } catch (_e) {}
+  }
+
+  // 2. Resend free API key (if configured directly on backroom)
+  const resendKey = env && env.RESEND_API_KEY ? String(env.RESEND_API_KEY).trim() : "";
+  if (resendKey) {
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + resendKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: String((env && env.RESEND_FROM) || "Uncle Josh Inbox <onboarding@resend.dev>"),
+          to: [toEmail],
+          subject,
+          text: plainBody
+        })
+      });
+      if (r.ok) return true;
+    } catch (_e) {}
+  }
+
+  // 3. Zero-key $0 FormSubmit AJAX relay fallback
+  try {
+    const fsResp = await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(toEmail), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Origin": "https://backroom.alongwithyou.app",
+        "Referer": "https://backroom.alongwithyou.app/"
+      },
+      body: JSON.stringify({
+        _subject: subject,
+        _template: "box",
+        _captcha: "false",
+        app: "backRoom (backroom.alongwithyou.app)",
+        details: plainBody
+      })
+    });
+    if (fsResp.ok) return true;
+  } catch (_e) {}
+
+  return false;
+}
+
+async function forwardNoteToLaunchAndEmail(env, item, originBase) {
+  const hubBase = String((env && env.LAUNCH_HUB_URL) || DEFAULT_LAUNCH_HUB_URL).replace(/\/+$/, "");
+  const cleanOrigin = String(originBase || "https://backroom.alongwithyou.app").replace(/\/+$/, "");
+  const payload = {
+    app: "backroom",
+    id: item.id,
+    kind: item.kind || "question",
+    nickname: item.nickname || "Friend",
+    roomContext: item.roomContext || "Free Classes & CPR",
+    message: item.message || "",
+    createdAt: item.createdAt || Date.now(),
+    replyCallbackUrl: item.replyCallbackUrl || (cleanOrigin + "/api/uncle-josh")
+  };
+
+  let hubEmailed = false;
+  let hubSaved = false;
+  try {
+    const hubResp = await fetch(hubBase + "/api/inbox/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (hubResp.ok) {
+      hubSaved = true;
+      const hubJson = await hubResp.json().catch(() => ({}));
+      if (hubJson && hubJson.emailed) hubEmailed = true;
+    }
+  } catch (_e) {}
+
+  if (!hubEmailed) {
+    const kindTitle =
+      payload.kind === "mistake" ? "Mistake Spotted" :
+      payload.kind === "suggestion" ? "Room Suggestion" :
+      payload.kind === "custom_ticket" ? "Custom Build Request" :
+      payload.kind === "book_review" ? "Reading Rack Review" : "Question for Uncle Josh";
+    const subject = `[backRoom · ${kindTitle}] From ${payload.nickname} (${payload.id})`;
+    const bodyText = [
+      `New ${kindTitle} from backRoom`,
+      `Ticket ID: ${payload.id}`,
+      `From: ${payload.nickname}`,
+      `Room: ${payload.roomContext}`,
+      `Time: ${new Date(payload.createdAt).toISOString()}`,
+      "",
+      payload.message,
+      "",
+      `Reply straight from your Launch App: ${hubBase}`
+    ].join("\n");
+    hubEmailed = await sendDirectEmailFallback(env, subject, bodyText);
+  }
+
+  return { hubSaved, hubEmailed };
+}
+// --- END LAUNCH HUB & EMAIL FORWARDER ---
 
 function isCreatorPinValid(pin, env) {
   const clean = String(pin || "").trim().toLowerCase();
@@ -539,6 +669,161 @@ export default {
     //    Supports $0 upfront tickets, up to 3 "My Eyes Only" reference photos,
     //    1-tap permanent photo wipe (by user token OR Creator PIN), and Right to Refuse.
     // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // UNCLE JOSH Q&A, MISTAKE SPOTTER & BUILD-TOGETHER SUGGESTIONS (/api/uncle-josh)
+    // - Legally protected: requires explicit non-professional-advice & feedback-release consent,
+    //   scrubs accidental PII (emails, phone numbers, SSNs) for youth/COPPA safety,
+    //   and delivers private replies via anonymous random ticketId + readToken (zero email/phone stored).
+    // -------------------------------------------------------------------------
+    if (url.pathname === "/api/uncle-josh") {
+      const pin = request.headers.get("X-Creator-Pin") || url.searchParams.get("pin") || "";
+
+      function scrubAccidentalPii(str) {
+        return String(str || "")
+          .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email-removed-for-privacy]")
+          .replace(/\b\d{3}[-.\s]?\d{2}[-.\s]?\d{4}\b/g, "[id-removed]")
+          .replace(/(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, "[phone-removed-for-privacy]");
+      }
+
+      if (request.method === "GET") {
+        const notes = await kvRead(env, "uncleJoshNotes", []);
+        const list = Array.isArray(notes) ? notes : [];
+        if (pin && isCreatorPinValid(pin, env)) {
+          return jsonResp({ ok: true, mode: "creator", notes: list });
+        }
+        // Anonymous user polling their own ticket(s) by ticketId:readToken pairs
+        const pairsRaw = String(url.searchParams.get("tickets") || "").trim();
+        if (!pairsRaw) return jsonResp({ ok: true, notes: [] });
+        const allowed = {};
+        pairsRaw.split(",").slice(0, 25).forEach(part => {
+          const [tid, tok] = part.split(":");
+          if (tid && tok) allowed[tid.trim()] = tok.trim();
+        });
+        const mine = list
+          .filter(n => n && n.id && allowed[n.id] && allowed[n.id] === n.readToken)
+          .map(n => ({
+            id: n.id,
+            kind: n.kind,
+            nickname: n.nickname,
+            message: n.message,
+            createdAt: n.createdAt,
+            reply: n.reply || "",
+            repliedAt: n.repliedAt || null
+          }));
+        return jsonResp({ ok: true, notes: mine });
+      }
+
+      if (request.method === "POST") {
+        let body = {};
+        try { body = await request.json(); } catch (_e) {
+          return jsonResp({ ok: false, error: "Invalid JSON" }, 400);
+        }
+        const action = String(body.action || "submit");
+        let notes = await kvRead(env, "uncleJoshNotes", []);
+        if (!Array.isArray(notes)) notes = [];
+
+        if (action === "submit") {
+          if (body.acceptedTerms !== true) {
+            return jsonResp({ ok: false, error: "Please check the educational & safety box before sending." }, 400);
+          }
+          const rawMsg = String(body.message || "").trim().slice(0, 1500);
+          if (rawMsg.length < 4) {
+            return jsonResp({ ok: false, error: "Write a quick question, mistake, or idea first!" }, 400);
+          }
+          const kindRaw = String(body.kind || "question");
+          const kind = (kindRaw === "mistake" || kindRaw === "suggestion") ? kindRaw : "question";
+          const cleanNick = scrubAccidentalPii(String(body.nickname || "Friend").trim()).slice(0, 28) || "Friend";
+          const cleanMsg = scrubAccidentalPii(rawMsg);
+          const now = Date.now();
+          const id = "UJ-" + Math.floor(100000 + Math.random() * 900000);
+          const readToken = "rt_" + now.toString(36) + Math.random().toString(36).slice(2, 10);
+
+          const entry = {
+            id,
+            readToken,
+            kind,
+            nickname: cleanNick,
+            roomContext: String(body.roomContext || "Free Classes & CPR").slice(0, 48),
+            message: cleanMsg,
+            acceptedTerms: true,
+            termsVersion: "2026-12-parental-educational-non-custodial-feedback-release-v2",
+            createdAt: now,
+            reply: "",
+            repliedAt: null
+          };
+          notes = [entry, ...notes].slice(0, 250);
+          await kvWrite(env, "uncleJoshNotes", notes);
+
+          const fwdStatus = await forwardNoteToLaunchAndEmail(env, {
+            id: entry.id,
+            kind: entry.kind,
+            nickname: entry.nickname,
+            roomContext: entry.roomContext,
+            message: entry.message,
+            createdAt: entry.createdAt,
+            replyCallbackUrl: url.origin + "/api/uncle-josh"
+          }, url.origin);
+
+          if (env && env.CREATOR_WEBHOOK_URL) {
+            try {
+              await fetch(env.CREATOR_WEBHOOK_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  event: "backroom_uncle_josh_note",
+                  id: entry.id,
+                  kind: entry.kind,
+                  nickname: entry.nickname,
+                  message: entry.message
+                })
+              });
+            } catch (_e) {}
+          }
+          return jsonResp({
+            forwardedToLaunch: fwdStatus.hubSaved,
+            forwardedToEmail: fwdStatus.hubEmailed,
+            ok: true,
+            note: {
+              id: entry.id,
+              readToken: entry.readToken,
+              kind: entry.kind,
+              nickname: entry.nickname,
+              message: entry.message,
+              createdAt: entry.createdAt,
+              reply: ""
+            }
+          });
+        }
+
+        if (action === "delete_own") {
+          const tid = String(body.id || "");
+          const tok = String(body.readToken || "");
+          notes = notes.filter(n => !(n && n.id === tid && tok && n.readToken === tok));
+          await kvWrite(env, "uncleJoshNotes", notes);
+          return jsonResp({ ok: true });
+        }
+
+        if (!isCreatorPinValid(pin, env)) {
+          return jsonResp({ ok: false, error: "Invalid Creator PIN" }, 403);
+        }
+
+        if (action === "reply") {
+          const tid = String(body.id || "");
+          const replyText = String(body.reply || "").trim().slice(0, 2000);
+          notes = notes.map(n => (n && n.id === tid) ? Object.assign({}, n, { reply: replyText, repliedAt: Date.now() }) : n);
+          await kvWrite(env, "uncleJoshNotes", notes);
+          return jsonResp({ ok: true });
+        }
+
+        if (action === "creator_delete") {
+          const tid = String(body.id || "");
+          notes = notes.filter(n => !(n && n.id === tid));
+          await kvWrite(env, "uncleJoshNotes", notes);
+          return jsonResp({ ok: true });
+        }
+      }
+    }
+
     if (url.pathname === "/api/custom-tickets") {
       const pin = request.headers.get("X-Creator-Pin") || url.searchParams.get("pin") || "";
 
@@ -603,6 +888,16 @@ export default {
 
           tickets = [ticket, ...tickets.filter(t => t.ticketId !== ticketId)].slice(0, 180);
           await kvWrite(env, "customTickets", tickets);
+
+          await forwardNoteToLaunchAndEmail(env, {
+            id: ticket.ticketId,
+            kind: "custom_ticket",
+            nickname: ticket.requesterName,
+            roomContext: ticket.targetGameTitle + " (" + ticket.packageScope + ")",
+            message: ticket.requestedChanges + (ticket.contactInfo ? ("\nContact: " + ticket.contactInfo) : "") + (cleanPhotos.length ? ("\n[" + cleanPhotos.length + " My-Eyes-Only photo(s) stored in backRoom]") : ""),
+            createdAt: ticket.createdAt,
+            replyCallbackUrl: ""
+          }, url.origin);
 
           // Optional Creator Webhook alert — NEVER forwards photos externally ("My Eyes Only"!)
           if (env && env.CREATOR_WEBHOOK_URL) {
@@ -902,6 +1197,7 @@ export default {
       if (url.pathname === "/" || url.pathname.endsWith(".html") || url.pathname.endsWith(".js")) {
         const headers = new Headers(res.headers);
         headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+        headers.set("Permissions-Policy", "camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)");
         return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
       }
       return res;

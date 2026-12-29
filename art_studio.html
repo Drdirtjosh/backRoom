@@ -127,6 +127,42 @@
   }
 
   /* ROW 1: CLEAN SINGLE-LINE TOP BAR WITH 70PX LEFT SAFE ZONE FOR HOST iOS CLOSE (X) CIRCLE */
+  #topTreehouseBackBtn {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: 10px;
+    z-index: 85;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(251, 191, 36, 0.6);
+    background: rgba(10, 15, 28, 0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #fef3c7;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+    padding: 0 2px 2px 0;
+  }
+  #topTreehouseBackBtn:active {
+    transform: scale(0.93);
+  }
+  .app-shell.fs-play #topTreehouseBackBtn {
+    display: none !important;
+  }
+  @media (max-height: 500px) {
+    #topTreehouseBackBtn {
+      top: 4px;
+      width: 36px;
+      height: 36px;
+    }
+  }
   .topbar {
     flex: 0 0 54px;
     height: 54px;
@@ -1133,6 +1169,7 @@
 <body>
 <div class="app-shell">
   <!-- ROW 1: CLEAN TOP BAR (70PX LEFT SAFE ZONE FOR HOST CLOSE X, ALL 3 TABS + SAVE VISIBLE AT ONCE!) -->
+  <button type="button" id="topTreehouseBackBtn" aria-label="Back to Treehouse" title="Save &amp; Return to Treehouse">‹</button>
   <header class="topbar h-scroll">
     <div class="main-tabs" id="mainViewTabs">
       <button type="button" class="main-tab active" data-view="build">🎨 Build</button>
@@ -1830,6 +1867,55 @@
       window.__brApplyGlobalMuteState(!!ev.data.muted);
     }
   });
+
+  // iOS Safari Microphone & Camera Bridge: switch audioSession out of playback-only 'ambient'
+  // into 'play-and-record' when audio input is requested, and bridge same-origin iframe getUserMedia
+  window.__brPrepareAudioSessionForMic = function () {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    } catch (_e) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.audioSession) {
+        window.parent.navigator.audioSession.type = 'play-and-record';
+      }
+    } catch (_e) {}
+  };
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brIosMicBridged) {
+    var nativeGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__brDirectGetUserMedia = nativeGUM;
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      if (constraints && constraints.audio) {
+        window.__brPrepareAudioSessionForMic();
+      }
+      var inSameOriginParent = false;
+      try {
+        inSameOriginParent = !!(window.parent && window.parent !== window && window.parent.__brDirectGetUserMedia);
+      } catch (_e) { inSameOriginParent = false; }
+
+      function trackStream(st) {
+        try {
+          var sList = window.__brMediaStreams = window.__brMediaStreams || [];
+          sList.push(st);
+        } catch (_e) {}
+        return st;
+      }
+
+      if (inSameOriginParent) {
+        // Try child frame first (now permitted via allow="camera *; microphone *"), and if WebKit
+        // rejects an iframe request, immediately fall back to top-level parent getUserMedia!
+        return nativeGUM(constraints).then(trackStream, function (err) {
+          try {
+            return window.parent.__brDirectGetUserMedia(constraints).then(trackStream);
+          } catch (_e2) {
+            return Promise.reject(err);
+          }
+        });
+      }
+      return nativeGUM(constraints).then(trackStream);
+    };
+    navigator.mediaDevices.__brIosMicBridged = true;
+  }
 })();
 </script>
 <script id="br-audio-lifecycle-guard">
@@ -6838,18 +6924,26 @@
       const brb = document.getElementById("backRoomBtn");
       if (brb) brb.textContent = "← Arcade";
     }
-    document.getElementById("backRoomBtn").addEventListener("click", () => {
+    function saveAndExitToTreehouse() {
       saveModToRoomArcade(false);
-      if (fromArcade) {
-        window.location.href = "arcade_booth.html?game=" + encodeURIComponent(state.activeGameId);
-        return;
-      }
       if (window.parent && window.parent !== window) {
         try { window.parent.postMessage({ type: "BACKROOM_CLOSE_APP" }, "*"); } catch (e) {}
       } else {
         window.location.href = "index.html";
       }
       showToast("← Saved & returning to Treehouse");
+    }
+    const topThBtn = document.getElementById("topTreehouseBackBtn");
+    if (topThBtn) {
+      topThBtn.addEventListener("click", saveAndExitToTreehouse);
+    }
+    document.getElementById("backRoomBtn").addEventListener("click", () => {
+      saveModToRoomArcade(false);
+      if (fromArcade) {
+        window.location.href = "arcade_booth.html?game=" + encodeURIComponent(state.activeGameId);
+        return;
+      }
+      saveAndExitToTreehouse();
     });
 
     document.getElementById("activeGameSelect").addEventListener("change", (e) => {
@@ -7876,31 +7970,177 @@
 
     document.getElementById("pieceSfxSelect").addEventListener("change", (e) => { state.sfx = e.target.value; markPieceModded(); playPieceSfx(state.sfx, state.micAudioUrl, true); });
     document.getElementById("hearSfxBtn").addEventListener("click", () => playPieceSfx(state.sfx, state.micAudioUrl, true));
-    document.getElementById("recMicBtn").addEventListener("click", async () => {
-      const btn = document.getElementById("recMicBtn");
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-        showToast("🎙️ Mic unavailable in preview — using Retro Sound!"); return;
+    function pickBestIosAudioMime() {
+      if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+      const types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+      for (let i = 0; i < types.length; i++) {
+        try { if (MediaRecorder.isTypeSupported(types[i])) return types[i]; } catch (_e) {}
       }
-      try {
-        const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-        micStream = st;
-        const rec = new MediaRecorder(st), chunks = [];
-        btn.textContent = "🔴 Speak Now (1.5s)...";
-        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
-        rec.onstop = () => {
-          st.getTracks().forEach(t => t.stop()); micStream = null;
-          btn.textContent = "🎙️ Record 1.5s Voice";
-          const rd = new FileReader();
-          rd.onload = () => {
-            state.micAudioUrl = rd.result; state.sfx = "mic";
-            document.getElementById("pieceSfxSelect").value = "mic";
-            markPieceModded(); playPieceSfx("mic", state.micAudioUrl, true);
-            showToast("🎙️ Saved custom voice sound!");
+      return "";
+    }
+
+    function encodeMonoWavDataUrl(samples, sampleRate) {
+      const len = samples.length;
+      const buf = new ArrayBuffer(44 + len * 2);
+      const view = new DataView(buf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + len * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, len * 2, true);
+      for (let i = 0; i < len; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 4096) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+      }
+      return "data:audio/wav;base64," + btoa(bin);
+    }
+
+    function recordViaWebAudioWav(stream, durationMs) {
+      return new Promise((resolve, reject) => {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) { reject(new Error("No AudioContext")); return; }
+          const recCtx = new Ctx();
+          if (recCtx.state === "suspended") recCtx.resume().catch(() => {});
+          const src = recCtx.createMediaStreamSource(stream);
+          const proc = recCtx.createScriptProcessor(2048, 1, 1);
+          const muteGain = recCtx.createGain();
+          muteGain.gain.value = 0;
+          const pcmParts = [];
+          let totalLen = 0;
+          proc.onaudioprocess = (e) => {
+            const ch = e.inputBuffer.getChannelData(0);
+            const copy = new Float32Array(ch.length);
+            copy.set(ch);
+            pcmParts.push(copy);
+            totalLen += copy.length;
           };
-          rd.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
+          src.connect(proc);
+          proc.connect(muteGain);
+          muteGain.connect(recCtx.destination);
+          setTimeout(() => {
+            try { proc.disconnect(); src.disconnect(); muteGain.disconnect(); } catch (_e) {}
+            const rate = recCtx.sampleRate || 44100;
+            try { recCtx.close().catch(() => {}); } catch (_e) {}
+            const merged = new Float32Array(totalLen);
+            let off = 0;
+            for (let i = 0; i < pcmParts.length; i++) {
+              merged.set(pcmParts[i], off);
+              off += pcmParts[i].length;
+            }
+            // Downsample 2:1 if >= 44.1kHz so data URL stays compact (~65KB)
+            let finalSamples = merged, finalRate = rate;
+            if (rate >= 40000 && merged.length > 2) {
+              const half = Math.floor(merged.length / 2);
+              finalSamples = new Float32Array(half);
+              for (let i = 0; i < half; i++) finalSamples[i] = (merged[i * 2] + merged[i * 2 + 1]) * 0.5;
+              finalRate = Math.round(rate / 2);
+            }
+            resolve(encodeMonoWavDataUrl(finalSamples, finalRate));
+          }, durationMs);
+        } catch (err) { reject(err); }
+      });
+    }
+
+    let isMicRecActive = false;
+    document.getElementById("recMicBtn").addEventListener("click", async () => {
+      if (isMicRecActive) return;
+      const btn = document.getElementById("recMicBtn");
+      if (window.__brPrepareAudioSessionForMic) window.__brPrepareAudioSessionForMic();
+      const canGetMic = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ||
+        (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.mediaDevices && window.parent.navigator.mediaDevices.getUserMedia);
+      if (!canGetMic) {
+        showToast("🎙️ Mic requires HTTPS — using Retro Sound!"); return;
+      }
+      isMicRecActive = true;
+      try {
+        let st = null;
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          st = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          st = await window.parent.navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+        micStream = st;
+        btn.textContent = "🔴 Speak Now (1.5s)...";
+
+        const finishSaveClip = (dataUrl) => {
+          try { st.getTracks().forEach(t => t.stop()); } catch (_e) {}
+          micStream = null;
+          isMicRecActive = false;
+          btn.textContent = "🎙️ Record 1.5s Voice";
+          if (!dataUrl) {
+            showToast("Couldn't capture audio — tap Record and speak right away");
+            return;
+          }
+          state.micAudioUrl = dataUrl;
+          state.sfx = "mic";
+          document.getElementById("pieceSfxSelect").value = "mic";
+          markPieceModded();
+          playPieceSfx("mic", state.micAudioUrl, true);
+          showToast("🎙️ Saved custom voice sound!");
         };
-        rec.start(); setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 1450);
-      } catch (err) { btn.textContent = "🎙️ Record 1.5s Voice"; showToast("Allow microphone access to record"); }
+
+        if (typeof MediaRecorder !== "undefined") {
+          try {
+            const mime = pickBestIosAudioMime();
+            const rec = mime ? new MediaRecorder(st, { mimeType: mime }) : new MediaRecorder(st);
+            const chunks = [];
+            rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            rec.onstop = () => {
+              if (!chunks.length) {
+                isMicRecActive = false;
+                btn.textContent = "🎙️ Record 1.5s Voice";
+                try { st.getTracks().forEach(t => t.stop()); } catch (_e) {}
+                showToast("No voice heard — tap Record again!");
+                return;
+              }
+              const actualMime = rec.mimeType || (chunks[0] && chunks[0].type) || mime || "audio/mp4";
+              const rd = new FileReader();
+              rd.onload = () => finishSaveClip(rd.result);
+              rd.onerror = () => finishSaveClip(null);
+              rd.readAsDataURL(new Blob(chunks, { type: actualMime }));
+            };
+            rec.start(200);
+            setTimeout(() => {
+              try {
+                if (rec.state === "recording") {
+                  try { rec.requestData(); } catch (_e) {}
+                  rec.stop();
+                }
+              } catch (_e) { finishSaveClip(null); }
+            }, 1480);
+            return;
+          } catch (_mrErr) {
+            // Fall through to pure Web Audio WAV recorder on WebKit MediaRecorder error
+          }
+        }
+
+        const wavUrl = await recordViaWebAudioWav(st, 1480);
+        finishSaveClip(wavUrl);
+      } catch (err) {
+        isMicRecActive = false;
+        btn.textContent = "🎙️ Record 1.5s Voice";
+        const eName = (err && err.name) ? String(err.name) : "";
+        if (eName === "NotAllowedError" || eName === "PermissionDeniedError" || eName === "SecurityError") {
+          showToast("Tap Safari's address-bar menu → Website Settings → Microphone → Allow");
+        } else {
+          showToast("Mic error (" + (eName || "check mic") + ") — check Safari Microphone setting");
+        }
+      }
     });
 
     document.querySelectorAll("[data-guns]").forEach(b => b.addEventListener("click", () => {

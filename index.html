@@ -139,6 +139,55 @@
       window.__brApplyGlobalMuteState(!!ev.data.muted);
     }
   });
+
+  // iOS Safari Microphone & Camera Bridge: switch audioSession out of playback-only 'ambient'
+  // into 'play-and-record' when audio input is requested, and bridge same-origin iframe getUserMedia
+  window.__brPrepareAudioSessionForMic = function () {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    } catch (_e) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.audioSession) {
+        window.parent.navigator.audioSession.type = 'play-and-record';
+      }
+    } catch (_e) {}
+  };
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brIosMicBridged) {
+    var nativeGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__brDirectGetUserMedia = nativeGUM;
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      if (constraints && constraints.audio) {
+        window.__brPrepareAudioSessionForMic();
+      }
+      var inSameOriginParent = false;
+      try {
+        inSameOriginParent = !!(window.parent && window.parent !== window && window.parent.__brDirectGetUserMedia);
+      } catch (_e) { inSameOriginParent = false; }
+
+      function trackStream(st) {
+        try {
+          var sList = window.__brMediaStreams = window.__brMediaStreams || [];
+          sList.push(st);
+        } catch (_e) {}
+        return st;
+      }
+
+      if (inSameOriginParent) {
+        // Try child frame first (now permitted via allow="camera *; microphone *"), and if WebKit
+        // rejects an iframe request, immediately fall back to top-level parent getUserMedia!
+        return nativeGUM(constraints).then(trackStream, function (err) {
+          try {
+            return window.parent.__brDirectGetUserMedia(constraints).then(trackStream);
+          } catch (_e2) {
+            return Promise.reject(err);
+          }
+        });
+      }
+      return nativeGUM(constraints).then(trackStream);
+    };
+    navigator.mediaDevices.__brIosMicBridged = true;
+  }
 })();
 </script>
 <script id="br-audio-lifecycle-guard">
@@ -1481,7 +1530,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       <div style="font-size:17px;font-weight:850;color:#fffbeb;">backRoom (37)</div>
       <button id="br-apps-close" class="br-circle-btn" type="button" aria-label="Close" style="width:34px;height:34px;font-size:14px;">✕</button>
     </div>
-        <div style="margin-top:10px;">
+        <button id="br-build-together-btn" type="button" style="margin-top:9px;width:100%;padding:9px 12px;border-radius:13px;border:1px solid rgba(251,191,36,0.42);background:linear-gradient(135deg,rgba(251,191,36,0.14),rgba(15,23,42,0.88));color:#fef3c7;font-size:12.2px;font-weight:750;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
+      <span>🤝 Building this room together · Ask Uncle Josh or point out a mistake</span>
+      <span style="color:#fbbf24;font-weight:900;flex-shrink:0;">Open →</span>
+    </button>
+    <div style="margin-top:10px;">
       <input id="br-apps-search" type="text" placeholder="Type what you need: 'free classes', 'cpr', 'shorted check', 'resume', 'calm'..." style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(251,191,36,0.34);background:rgba(6,10,20,0.86);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
     </div>
     <div class="br-apps-grid">
@@ -1647,7 +1700,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
 <!-- Full-Screen Instant Room App & Arcade Overlay (Preserves 3D Treehouse State Underneath!) -->
 <div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#050811;display:none;">
-  <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; gyroscope; accelerometer; fullscreen; clipboard-write" style="width:100%;height:100%;border:none;display:block;background:#050811;"></iframe>
+  <iframe id="br-app-frame" title="backRoom Studio" allow="camera *; microphone *; gyroscope *; accelerometer *; autoplay *; fullscreen *; clipboard-write *" style="width:100%;height:100%;border:none;display:block;background:#050811;"></iframe>
   <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(8px,env(safe-area-inset-top,8px));left:8px;z-index:135;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fef3c7;font-size:21px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.6);">‹</button>
   <button id="br-sibling-pill" type="button" style="position:fixed;bottom:max(14px,env(safe-area-inset-bottom,14px));left:14px;z-index:135;padding:7px 13px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fde68a;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:none;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.6);"></button>
   <a id="br-overlay-prop-link" href="#" target="_blank" rel="noopener" style="position:fixed;top:max(12px,env(safe-area-inset-top,12px));right:14px;z-index:145;padding:7px 13px;border-radius:999px;border:1.5px solid #39ff14;background:rgba(10,15,28,0.94);color:#dcfce7;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;text-decoration:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.68);">↗ Private Link</a>
@@ -1748,7 +1801,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         var cl = document.getElementById('br-app-close');
         if (!ov || !fr) return;
         var fwd = new URLSearchParams();
-        fwd.set('v', '18');
+        fwd.set('v', '20');
         fwd.set('play', '1');
         if (modP) fwd.set('mod', modP);
         if (roomP) fwd.set('room', roomP);
@@ -9590,7 +9643,7 @@ document.title = "backRoom";
 
 
 
-  const BR_OWN_BACK = {"the_boss": false, "resume_typewriter": true, "paycheck_tin": true, "graphing_calc": true, "car_garage": true, "future_globe": false, "college_corkboard": true, "telescope": true, "quiet_lantern": false, "vent_tin": false, "rage_cellar": false, "manga_maker": false, "toon_ink_studio": false, "infinite_brainstorm": false, "infinite_doodle": false, "qr_jukebox": false, "sounds_studio": false, "rain_mixer": false, "skate_bike_fixes": true, "skate_toolbox": true, "fast_meals": true, "scam_radar": true, "spinner_wheel": true, "novel_editor": true, "reading_rack": true, "arcade_booth": true, "game_builder": true, "beast_kombat": false, "marble_madness": false, "orbie_chomp": false, "flip_phone": true, "hidden_vault": true, "skill_judge": false, "camera_sync": true, "homework_quiz": true, "driving_sim": true, "flip_clock": true, "cert_hub": true, "art_studio": true, "uber_yeets": true, "karen_kombat": true, "skate_plaza_3d": true, "train_heist_3d": true, "swarm_360_3d": true};
+  const BR_OWN_BACK = {"the_boss": false, "resume_typewriter": true, "paycheck_tin": true, "graphing_calc": true, "car_garage": true, "future_globe": false, "college_corkboard": true, "telescope": true, "quiet_lantern": false, "vent_tin": false, "rage_cellar": false, "manga_maker": true, "toon_ink_studio": true, "infinite_brainstorm": false, "infinite_doodle": false, "qr_jukebox": false, "sounds_studio": false, "rain_mixer": false, "skate_bike_fixes": true, "skate_toolbox": true, "fast_meals": true, "scam_radar": true, "spinner_wheel": true, "novel_editor": true, "reading_rack": true, "arcade_booth": true, "game_builder": true, "beast_kombat": false, "marble_madness": false, "orbie_chomp": false, "flip_phone": true, "hidden_vault": true, "skill_judge": false, "camera_sync": true, "homework_quiz": true, "driving_sim": true, "flip_clock": true, "cert_hub": true, "art_studio": true, "uber_yeets": true, "karen_kombat": true, "skate_plaza_3d": true, "train_heist_3d": true, "swarm_360_3d": true};
   const BR_SIBLINGS = {};
   const scPill = document.getElementById('br-prop-shortcut-pill');
   const appOverlay = document.getElementById('br-app-overlay');
@@ -9708,7 +9761,8 @@ document.title = "backRoom";
     appOverlay.style.display = 'block';
     void appOverlay.offsetHeight;
     const qExtra = extraQuery ? ('&' + String(extraQuery).replace(/^[?&]+/, '')) : '';
-    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=18' : '&v=18') + qExtra + (subtab ? ('#' + subtab) : '');
+    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=21' : '&v=20') + qExtra + (subtab ? ('#' + subtab) : '');
+    try { appFrame.setAttribute('allow', 'camera *; microphone *; gyroscope *; accelerometer *; autoplay *; fullscreen *; clipboard-write *'); } catch (_e) {}
     requestAnimationFrame(() => {
       appFrame.src = urlWithVer;
     });
@@ -9739,6 +9793,13 @@ document.title = "backRoom";
     const pill = document.getElementById('br-apps-pill');
     const modal = document.getElementById('br-apps-modal');
     const closeBtn = document.getElementById('br-apps-close');
+    const buildTogetherBtn = document.getElementById('br-build-together-btn');
+    if (buildTogetherBtn) {
+      buildTogetherBtn.addEventListener('click', () => {
+        modal.classList.remove('open');
+        if (window.openBackroomApp) window.openBackroomApp('cert_hub', 'josh', 'certPlaque', 'tab=josh');
+      });
+    }
     pill.addEventListener('click', () => { modal.classList.add('open'); });
     closeBtn.addEventListener('click', () => { modal.classList.remove('open'); });
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });

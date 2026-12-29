@@ -138,6 +138,55 @@
       window.__brApplyGlobalMuteState(!!ev.data.muted);
     }
   });
+
+  // iOS Safari Microphone & Camera Bridge: switch audioSession out of playback-only 'ambient'
+  // into 'play-and-record' when audio input is requested, and bridge same-origin iframe getUserMedia
+  window.__brPrepareAudioSessionForMic = function () {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    } catch (_e) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.audioSession) {
+        window.parent.navigator.audioSession.type = 'play-and-record';
+      }
+    } catch (_e) {}
+  };
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brIosMicBridged) {
+    var nativeGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__brDirectGetUserMedia = nativeGUM;
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+      if (constraints && constraints.audio) {
+        window.__brPrepareAudioSessionForMic();
+      }
+      var inSameOriginParent = false;
+      try {
+        inSameOriginParent = !!(window.parent && window.parent !== window && window.parent.__brDirectGetUserMedia);
+      } catch (_e) { inSameOriginParent = false; }
+
+      function trackStream(st) {
+        try {
+          var sList = window.__brMediaStreams = window.__brMediaStreams || [];
+          sList.push(st);
+        } catch (_e) {}
+        return st;
+      }
+
+      if (inSameOriginParent) {
+        // Try child frame first (now permitted via allow="camera *; microphone *"), and if WebKit
+        // rejects an iframe request, immediately fall back to top-level parent getUserMedia!
+        return nativeGUM(constraints).then(trackStream, function (err) {
+          try {
+            return window.parent.__brDirectGetUserMedia(constraints).then(trackStream);
+          } catch (_e2) {
+            return Promise.reject(err);
+          }
+        });
+      }
+      return nativeGUM(constraints).then(trackStream);
+    };
+    navigator.mediaDevices.__brIosMicBridged = true;
+  }
 })();
 </script>
 <script id="br-audio-lifecycle-guard">
@@ -555,47 +604,219 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
   
 
-  .ch-hero {
-    padding: 16px;
-    border-radius: 22px;
-    background: radial-gradient(circle at 50% 0%, rgba(239,68,68,0.16), rgba(10,16,30,0.95) 75%);
-    border: 1.5px solid rgba(251,191,36,0.3);
+  /* Ultra-Clean 2-Choice Mode Switcher + Uncle Josh Co-Builder Tab */
+  .ch-mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 16px;
+    background: rgba(8, 13, 26, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     margin-bottom: 12px;
   }
-  .ch-pacer-box {
+  .ch-mode-btn {
+    padding: 10px 10px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .ch-mode-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #f0f9ff;
+  }
+  .ch-mode-btn.josh.active {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: rgba(251, 191, 36, 0.6);
+    color: #fef3c7;
+  }
+
+  /* Mode 1: One Question at a Time */
+  .ch-oneq-card {
+    padding: 20px 16px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(15, 28, 54, 0.92), rgba(10, 16, 30, 0.95));
+    border: 1.5px solid rgba(56, 189, 248, 0.38);
+  }
+  .ch-step-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.15);
+    color: #7dd3fc;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .ch-oneq-title {
+    font-size: 19px;
+    font-weight: 850;
+    color: #fffbeb;
+    line-height: 1.3;
+    margin-bottom: 14px;
+  }
+  .ch-big-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .ch-big-choice {
+    width: 100%;
+    padding: 14px 15px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 760;
+    font-family: inherit;
+    text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    flex-wrap: wrap;
-    padding: 11px 13px;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .ch-big-choice:active {
+    transform: scale(0.98);
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+  .ch-big-choice.free-hi {
+    border-color: rgba(57, 255, 20, 0.45);
+    background: rgba(57, 255, 20, 0.1);
+    color: #dcfce7;
+  }
+  .ch-quiet-link {
+    margin-top: 14px;
+    background: none;
+    border: none;
+    color: #94a3b8;
+    font-size: 12.5px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    padding: 6px 2px;
+    text-decoration: underline;
+  }
+
+  /* Mode 2: Search Bar + Horizontal Swipeable Tabs Below */
+  .ch-search-wrap {
+    position: relative;
+    margin-bottom: 9px;
+  }
+  .ch-search-in {
+    width: 100%;
+    padding: 12px 38px 12px 14px;
     border-radius: 15px;
-    background: rgba(6, 10, 20, 0.78);
-    border: 1px solid rgba(248, 113, 113, 0.35);
-    margin-top: 10px;
+    border: 1.5px solid rgba(255, 255, 255, 0.15);
+    background: rgba(6, 10, 20, 0.9);
+    color: #f8fafc;
+    font-size: 16px !important;
+    font-family: inherit;
+    outline: none;
+  }
+  .ch-search-in:focus {
+    border-color: #38bdf8;
+  }
+  .ch-search-clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.1);
+    color: #cbd5e1;
+    font-size: 13px;
+    cursor: pointer;
+    display: none;
+  }
+  .ch-tabs-row {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 2px 2px 10px 2px;
+    margin-bottom: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ch-tabs-row::-webkit-scrollbar { display: none; }
+  .ch-tab-pill {
+    flex-shrink: 0;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    font-size: 12.5px;
+    font-weight: 780;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ch-tab-pill.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: #38bdf8;
+    color: #f0f9ff;
+  }
+  .ch-tab-pill[data-cat="free"].active {
+    background: rgba(57, 255, 20, 0.18);
+    border-color: rgba(57, 255, 20, 0.6);
+    color: #dcfce7;
+  }
+
+  /* Compact 1-Line 110 BPM CPR Tempo Bar */
+  .ch-pacer-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 14px;
+    background: rgba(24, 10, 18, 0.85);
+    border: 1px solid rgba(248, 113, 113, 0.38);
+    margin-bottom: 10px;
   }
   .ch-heart {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
     background: #ef4444;
     display: inline-block;
+    flex-shrink: 0;
     transition: transform 0.09s ease, box-shadow 0.09s ease;
   }
   .ch-heart.beat {
     transform: scale(1.45);
-    box-shadow: 0 0 14px #ef4444;
+    box-shadow: 0 0 12px #ef4444;
   }
+
+  /* Course Cards */
   .ch-card {
-    padding: 15px;
-    border-radius: 18px;
-    background: rgba(15, 23, 42, 0.86);
+    padding: 14px;
+    border-radius: 17px;
+    background: rgba(15, 23, 42, 0.88);
     border: 1px solid rgba(255, 255, 255, 0.1);
     margin-bottom: 10px;
   }
   .ch-card.earned {
     border-color: rgba(57, 255, 20, 0.55);
-    background: linear-gradient(180deg, rgba(6,78,59,0.26), rgba(15,23,42,0.9));
+    background: linear-gradient(180deg, rgba(6, 78, 59, 0.26), rgba(15, 23, 42, 0.92));
   }
   .ch-badges {
     display: flex;
@@ -608,117 +829,234 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     border-radius: 999px;
     font-size: 11px;
     font-weight: 760;
-    background: rgba(255,255,255,0.07);
+    background: rgba(255, 255, 255, 0.07);
     color: #e2e8f0;
   }
-  .ch-badge.free { background: rgba(57,255,20,0.16); color: #86efac; border: 1px solid rgba(57,255,20,0.4); }
-  .ch-badge.paid { background: rgba(251,191,36,0.15); color: #fde68a; border: 1px solid rgba(251,191,36,0.35); }
-  .ch-badge.warn { background: rgba(244,63,94,0.16); color: #fecdd3; border: 1px solid rgba(244,63,94,0.35); }
+  .ch-badge.free { background: rgba(57, 255, 20, 0.16); color: #86efac; border: 1px solid rgba(57, 255, 20, 0.42); }
+  .ch-badge.paid { background: rgba(251, 191, 36, 0.15); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35); }
   .ch-cheat {
     display: none;
     margin-top: 9px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: rgba(6, 10, 20, 0.82);
+    background: rgba(6, 10, 20, 0.84);
     border: 1px solid rgba(56, 189, 248, 0.3);
     font-size: 12.5px;
     color: #e0f2fe;
     line-height: 1.48;
   }
   .ch-cheat.open { display: block; }
-  #ch-guide-box {
-    display: none;
-    padding: 15px;
+
+  /* Mode 3: Ask Uncle Josh & Build Together */
+  .uj-welcome {
+    padding: 16px;
     border-radius: 18px;
-    background: linear-gradient(180deg, rgba(30,58,138,0.34), rgba(15,23,42,0.92));
-    border: 1.5px solid rgba(56, 189, 248, 0.45);
+    background: linear-gradient(180deg, rgba(45, 30, 12, 0.62), rgba(15, 23, 42, 0.94));
+    border: 1.5px solid rgba(251, 191, 36, 0.45);
     margin-bottom: 12px;
   }
-  #ch-guide-box.open { display: block; }
-  .ch-why-tag {
-    margin: 7px 0 9px 0;
-    padding: 7px 10px;
-    border-radius: 10px;
-    background: rgba(56, 189, 248, 0.13);
-    border: 1px solid rgba(56, 189, 248, 0.3);
-    color: #bae6fd;
-    font-size: 12.2px;
-    font-weight: 650;
+  .uj-kind-row {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin: 10px 0 12px 0;
   }
-
-
+  .uj-kind-btn {
+    flex: 1;
+    min-width: 110px;
+    padding: 9px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    font-weight: 780;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: center;
+  }
+  .uj-kind-btn.active {
+    border-color: #fbbf24;
+    background: rgba(251, 191, 36, 0.2);
+    color: #fef3c7;
+  }
+  .uj-legal-box {
+    padding: 11px 12px;
+    border-radius: 13px;
+    background: rgba(6, 10, 20, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    font-size: 11.8px;
+    color: #cbd5e1;
+    line-height: 1.45;
+    margin-bottom: 11px;
+  }
+  .uj-crisis-alert {
+    display: none;
+    padding: 12px;
+    border-radius: 13px;
+    background: rgba(127, 29, 29, 0.55);
+    border: 1.5px solid #f87171;
+    color: #fee2e2;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  .uj-note-card {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 8px;
+  }
+  .ch-footer-disclaimer {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 11.3px;
+    color: #94a3b8;
+    line-height: 1.45;
+  }
 </style>
 </head>
 <body>
 <div id="br-studio-overlay" class="open">
   <div class="br-studio-top">
     <a href="index.html" class="br-circle-btn" data-br-back="1" aria-label="Back">‹</a>
-    <div class="br-studio-title">Free Class Finder &amp; CPR Hub</div>
-    <div style="width:40px;"></div>
+    <div class="br-studio-title">Free Classes &amp; CPR</div>
+    <button id="ch-go-resume" class="br-pill gold" type="button" style="padding:6px 11px;font-size:11.5px;">📄 Resume</button>
   </div>
   <div class="br-studio-body">
-
     <div id="ch-view" class="br-room-wrap">
-      <div class="ch-hero">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:17px;font-weight:850;color:#fffbeb;">Free Class Finder, CPR &amp; Career Certs</div>
-            <div id="ch-earned-summary" style="font-size:12.5px;color:#39ff14;margin-top:2px;">0 earned · Tap ✓ Earned on any course to push it straight to your Resume</div>
-          </div>
-          <button id="ch-go-resume" class="br-pill gold" type="button" style="padding:7px 13px;font-size:12px;">📄 Open My Resume ↗</button>
-        </div>
 
-        <div class="ch-pacer-box">
-          <div style="display:flex;align-items:center;gap:9px;">
-            <span class="ch-heart" id="ch-heart-dot"></span>
-            <div>
-              <div style="font-size:12.5px;font-weight:800;color:#fecaca;">110 BPM Hands-Only CPR Tempo Trainer</div>
-              <div style="font-size:11.5px;color:#94a3b8;">AHA/Red Cross exam target: 100–120/min · 2 in deep · 30:2</div>
-            </div>
-          </div>
-          <button id="ch-pacer-btn" class="br-pill" type="button" style="padding:6px 12px;font-size:12px;">▶ Beat 110 BPM</button>
+      <!-- Clean Choice Bar: 1 Question at a Time OR Search & Tabs (plus Ask Uncle Josh) -->
+      <div class="ch-mode-switch" role="tablist" aria-label="Choose how to find classes">
+        <button class="ch-mode-btn active" id="modeBtnOneQ" data-mode="oneq" type="button">🧭 1 Question</button>
+        <button class="ch-mode-btn" id="modeBtnSearch" data-mode="search" type="button">🔍 Search &amp; Tabs</button>
+        <button class="ch-mode-btn josh" id="modeBtnJosh" data-mode="josh" type="button">🤝 Uncle Josh</button>
+      </div>
+
+      <!-- VIEW 1: ONE QUESTION AT A TIME (Zero stacked clutter underneath!) -->
+      <div id="viewOneQ">
+        <div id="oneQStage"></div>
+      </div>
+
+      <!-- VIEW 2: SEARCH BAR WITH TABS DIRECTLY BELOW -->
+      <div id="viewSearchTabs" style="display:none;">
+        <div class="ch-search-wrap">
+          <input id="ch-search" class="ch-search-in" type="text" placeholder="Search 'free cpr', 'boats', 'drones', 'coding'...">
+          <button id="ch-search-clear" class="ch-search-clear" type="button" aria-label="Clear search">✕</button>
+        </div>
+        <div class="ch-tabs-row" id="ch-cat-chips">
+          <button class="ch-tab-pill active" data-cat="free" type="button">★ Free (17)</button>
+          <button class="ch-tab-pill" data-cat="all" type="button">All (33)</button>
+          <button class="ch-tab-pill" data-cat="cpr" type="button">🩺 CPR &amp; Safety</button>
+          <button class="ch-tab-pill" data-cat="trades" type="button">🦺 Trades, Boat &amp; Drone</button>
+          <button class="ch-tab-pill" data-cat="food" type="button">🍔 Food &amp; Shops</button>
+          <button class="ch-tab-pill" data-cat="gov" type="button">🚒 Emergency &amp; Sports</button>
+          <button class="ch-tab-pill" data-cat="tech" type="button">💻 Tech &amp; Design</button>
         </div>
       </div>
 
-      <div class="br-q-box">
-        <div class="br-q-ask">Which kind of certification or skill ticket do you want?</div>
-        <div class="br-q-chips" id="ch-cat-chips">
-          <button class="br-q-chip" id="ch-guide-btn" type="button" style="border-color:#38bdf8;background:rgba(56,189,248,0.16);color:#e0f2fe;">🧭 Not Sure? Help Me Pick</button>
-          <button class="br-q-chip active" data-cat="all" type="button">All (33)</button>
-          <button class="br-q-chip" data-cat="free" type="button">★ 100% Free (17)</button>
-          <button class="br-q-chip" data-cat="cpr" type="button">🩺 CPR, First Aid &amp; Bleed</button>
-          <button class="br-q-chip" data-cat="food" type="button">🍔 Food, Drink &amp; Retail</button>
-          <button class="br-q-chip" data-cat="trades" type="button">🦺 OSHA, Trades, Boat &amp; Drone</button>
-          <button class="br-q-chip" data-cat="gov" type="button">🚒 Emergency &amp; Coaching</button>
-          <button class="br-q-chip" data-cat="tech" type="button">💻 Tech, AI &amp; Business</button>
+      <!-- Compact 110 BPM CPR Tempo Bar (shown only when viewing CPR/Free picks, never cluttering Question 1) -->
+      <div id="ch-pacer-wrap" class="ch-pacer-strip" style="display:none;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="ch-heart" id="ch-heart-dot"></span>
+          <div style="font-size:12px;font-weight:780;color:#fecaca;">110 BPM Hands-Only CPR Beat <span style="color:#94a3b8;font-weight:600;">(2 in deep)</span></div>
         </div>
-        <div class="br-q-bar">
-          <input id="ch-search" class="br-input" style="margin:0;flex:1;" type="text" placeholder="Type anything: 'work on boats', 'free today', 'fix AC', 'first job'...">
+        <button id="ch-pacer-btn" class="br-pill" type="button" style="padding:5px 11px;font-size:11.5px;">▶ Beat</button>
+      </div>
+
+      <!-- Course Cards Container (hidden during Question 1 & Question 2 so only ONE question is on screen!) -->
+      <div id="ch-list" style="display:none;"></div>
+
+      <!-- VIEW 3: ASK UNCLE JOSH / BUILD THIS ROOM TOGETHER / POINT OUT MISTAKES -->
+      <div id="viewJosh" style="display:none;">
+        <div class="uj-welcome">
+          <div style="font-size:16.5px;font-weight:850;color:#fef3c7;margin-bottom:6px;">🤝 We’re Building This Room Together</div>
+          <div style="font-size:13.3px;color:#f1f5f9;line-height:1.52;">
+            I built these rooms as a dad, and I treat every child’s or family’s question and issue with the same care and love I’d offer if they were my own. I’m opening <strong>backRoom</strong> early so we can build it together—suggestions are always welcome because that’s how all of us grow, and please <strong>point out mistakes</strong> whenever you spot one, because you can’t fix mistakes without making them first. Every note forwards straight to Uncle Josh, and I’ll do all I can to help.
+          </div>
+        </div>
+
+        <div class="ch-card">
+          <div style="font-size:13px;font-weight:800;color:#fde68a;">What do you want to send Uncle Josh?</div>
+          <div class="uj-kind-row" id="uj-kind-btns">
+            <button type="button" class="uj-kind-btn active" data-kind="question">💬 Ask a Question</button>
+            <button type="button" class="uj-kind-btn" data-kind="mistake">🛠️ Point Out a Mistake</button>
+            <button type="button" class="uj-kind-btn" data-kind="suggestion">💡 Share a Suggestion</button>
+          </div>
+
+          <label class="br-sub-lbl" for="uj-nick">First name or nickname (optional — no last name, email, or phone needed)</label>
+          <input id="uj-nick" class="br-input" type="text" maxlength="28" placeholder="First name or nickname...">
+
+          <label class="br-sub-lbl" id="uj-msg-lbl" for="uj-msg">Your question for Uncle Josh</label>
+          <textarea id="uj-msg" class="br-textarea" rows="3" maxlength="1500" placeholder="Ask about a free class, a skill you want to learn, or how something works..."></textarea>
+
+          <div id="uj-crisis-box" class="uj-crisis-alert">
+            If you or someone near you is hurt, in danger, or in crisis, please don’t wait for a message reply—call <a href="tel:911" style="color:#fff;text-decoration:underline;">911</a> for emergencies or call/text <a href="tel:988" style="color:#fff;text-decoration:underline;">988</a> (Suicide &amp; Crisis Lifeline) free 24/7 right now.
+          </div>
+
+          <div class="uj-legal-box">
+            <strong style="color:#fde68a;">Safety &amp; Ground Rules:</strong> Parents and guardians always stay in charge. This box isn’t monitored 24/7 and is never for emergencies (call <strong>911</strong> or call/text <strong>988</strong>). Uncle Josh / AlongWithYou shares general educational encouragement and app help as a fellow dad and builder—<strong>not</strong> medical, mental-health counseling, legal, financial, or licensed professional advice, and without stepping into a parent’s or professional’s role. Your note forwards privately to Uncle Josh and replies return right here on your device so you never share an email, phone number, or home address.
+            <label style="display:flex;align-items:flex-start;gap:8px;margin-top:9px;cursor:pointer;color:#f8fafc;font-weight:700;">
+              <input id="uj-consent" type="checkbox" style="margin-top:3px;width:17px;height:17px;flex-shrink:0;accent-color:#fbbf24;">
+              <span>I understand parents/guardians stay in charge, replies are general educational encouragement and app help only (not emergency, medical, counseling, or professional advice), I didn’t include private contact info, and any app suggestions or mistake reports I share can be freely used to improve backRoom for everyone.</span>
+            </label>
+          </div>
+
+          <button id="uj-send-btn" class="br-pill gold" type="button" style="width:100%;justify-content:center;padding:11px 16px;font-size:14px;">📨 Send to Uncle Josh</button>
+        </div>
+
+        <div id="uj-my-notes"></div>
+
+        <!-- Discreet Creator Reply Inbox for Josh -->
+        <div style="margin-top:16px;text-align:right;">
+          <button id="uj-creator-toggle" class="ch-quiet-link" type="button" style="font-size:11.5px;">🔑 Uncle Josh Reply Inbox</button>
+        </div>
+        <div id="uj-creator-panel" class="ch-card" style="display:none;margin-top:8px;">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+            <input id="uj-pin-in" class="br-input" type="password" placeholder="Creator PIN..." style="margin:0;flex:1;">
+            <button id="uj-pin-load" class="br-pill gold" type="button">Load Inbox</button>
+          </div>
+          <div id="uj-creator-list"></div>
         </div>
       </div>
 
-      <div id="ch-guide-box"></div>
-      <div id="ch-list"></div>
+      <!-- Independent Course & Educational Disclaimer Footer -->
+      <div id="ch-legal-foot" class="ch-footer-disclaimer">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <span style="color:#fde68a;font-weight:750;">Spot a broken link, a mistake, or have a question?</span>
+          <button id="ch-jump-josh" class="br-pill" type="button" style="padding:4px 10px;font-size:11.5px;border-color:rgba(251,191,36,0.45);color:#fef3c7;">🤝 Tell Uncle Josh →</button>
+        </div>
+        Independent Educational Directory: External classes and certificates (AHA, Red Cross, ACS, FEMA, FAA, BoatUS, CDC, freeCodeCamp, etc.) are operated by their respective organizations, not backRoom. Always verify your employer or state’s exact hands-on or licensing rules; nothing here is medical, legal, or career-licensing advice.
+      </div>
+
     </div>
-
   </div>
 </div>
 <div id="prop-toast" role="status" aria-live="polite"></div>
 <script src="backroom-shared.js"></script>
 <script>
-document.title = "backRoom · Free Class Finder, CPR & Certs";
-
-
-
-
-
-
+document.title = "backRoom · Free Classes & CPR";
 
 (function () {
-  const COURSES = [{"id": "aha-hands-only-free", "cat": "cpr", "free": true, "title": "AHA Hands-Only CPR & AED Free Video Training", "resumeLabel": "AHA Hands-Only CPR & AED Training", "org": "American Heart Association", "cost": "100% FREE", "time": "15 min", "mode": "100% Free Interactive Video & Rhythm Training (No Login Needed)", "jobs": "Everyone \u2014 Childcare, Coaches, Lifeguards, Shops, Outdoor Crews, Families", "url": "https://cpr.heart.org/en/cpr-courses-and-kits/hands-only-cpr", "cheat": "Exam Keys: 2 steps to save a life: (1) Call 911 immediately (put phone on speaker) & send someone for an AED; (2) Push hard & fast in the center of the chest at 100\u2013120 beats/min (2 inches deep, full chest recoil) to the beat of 'Stayin' Alive' until help arrives."}, {"id": "rc-cpr-adult-ped", "cat": "cpr", "free": false, "title": "Adult & Pediatric First Aid / CPR / AED Online", "resumeLabel": "Red Cross First Aid / CPR / AED", "org": "American Red Cross", "cost": "~$37 Online", "time": "2\u20133 hrs self-paced", "mode": "100% Online (Add Blended Skills Session if OSHA/Lifeguard required)", "jobs": "Childcare, Coaches, Camp Staff, Retail/Shop Leads, Outdoor Guides", "url": "https://www.redcross.org/take-a-class/online-safety-classes/all-online-classes", "cheat": "Exam Keys: Check scene safety first -> Check responsiveness & breathing -> Call 911 & get AED -> Push hard & fast center of chest 100\u2013120/min (Adult 2+ in, Child ~2 in, Infant 1.5 in with 2 fingers/2 thumbs) -> 30 compressions : 2 rescue breaths. Note: If your employer requires an OSHA-compliant workplace or Lifeguard card, pick 'Blended Learning' for the 30-min manikin check."}, {"id": "aha-heartsaver", "cat": "cpr", "free": false, "title": "AHA Heartsaver First Aid CPR AED eLearning", "resumeLabel": "AHA Heartsaver First Aid / CPR / AED", "org": "American Heart Association", "cost": "~$20\u2013$44 Online Part 1", "time": "1.5\u20132.5 hrs", "mode": "Online eLearning + Optional Local Hands-On eCard Check", "jobs": "Fitness Trainers, Security, Construction Leads, Medical Front Desk, Schools", "url": "https://cpr.heart.org/en/training-programs/elearning-and-blended-learning-courses", "cheat": "Exam Keys: Turn AED on immediately when it arrives and follow voice prompts; clear everyone before pressing Shock; resume chest compressions immediately after shock; full chest recoil between pushes."}, {"id": "aha-bls", "cat": "cpr", "free": false, "title": "AHA Basic Life Support (BLS) HeartCode Online", "resumeLabel": "AHA Basic Life Support (BLS)", "org": "American Heart Association", "cost": "~$36 Online Part 1 (+ skills check)", "time": "2 hrs", "mode": "Blended Online + Manikin Check (Gold Standard for Healthcare)", "jobs": "CNA, EMT, Medical/Dental Assistant, Phlebotomist, Hospital Transporter", "url": "https://cpr.heart.org/en/courses/basic-life-support-course-options", "cheat": "Exam Keys: 2-rescuer Infant/Child ratio drops to 15:2 (1-rescuer is always 30:2); check carotid/brachial pulse for at least 5 sec but no more than 10 sec; switch compressors every 2 minutes (5 cycles) to prevent fatigue."}, {"id": "acs-stop-bleed", "cat": "cpr", "free": true, "title": "ACS Stop the Bleed Interactive Course", "resumeLabel": "ACS Stop the Bleed Trauma Training", "org": "American College of Surgeons", "cost": "100% FREE", "time": "30\u201345 min", "mode": "100% Free Interactive Online Module + Quiz Result", "jobs": "Tree/Saw Crews, Shop & Construction Workers, Security, Lifeguards, Coaches", "url": "https://www.stopthebleed.org/get-trained/online-course/", "cheat": "Exam Keys: 3 life-saving bleeding actions: (1) Direct firm two-hand pressure on wound; (2) Wound packing with gauze into deep junctional wounds (groin/shoulder/neck\u2014never pack chest/abdomen) + pressure; (3) Tourniquet applied 2\u20133 inches ABOVE arm/leg wound (never over a joint), tightened until bright-red bleeding stops, and write time applied."}, {"id": "rc-babysitting", "cat": "cpr", "free": false, "title": "Babysitting Basics Online Certification", "resumeLabel": "Red Cross Certified Babysitter", "org": "American Red Cross", "cost": "~$45 Online", "time": "4 hrs self-paced", "mode": "100% Online Printable Red Cross Certificate", "jobs": "Babysitter, Nanny, Mother's Helper, Daycare / Camp Aide, Church Nursery", "url": "https://www.redcross.org/take-a-class/babysitting-child-care", "cheat": "Exam Keys: Conscious choking child -> 5 back blows + 5 abdominal thrusts; Conscious choking infant -> 5 back blows + 5 chest thrusts supporting jaw/head face-down lower than chest; always get emergency contact & allergy sheet before parents leave."}, {"id": "rc-naloxone", "cat": "cpr", "free": false, "title": "First Aid for Opioid Overdose (Naloxone) Online", "resumeLabel": "Red Cross Overdose & Naloxone First Aid", "org": "American Red Cross", "cost": "~$20 (or Free community promos)", "time": "45 min", "mode": "100% Online Certificate", "jobs": "Venue/Concert Security, Hospitality, Shelter/Outreach, Campus RAs, Retail", "url": "https://www.redcross.org/take-a-class/online-safety-classes/all-online-classes", "cheat": "Exam Keys: Signs are pinpoint pupils, blue/gray lips, slow/stopped breathing, unresponsive to sternal rub -> Call 911 -> Administer nasal Naloxone (Narcan) -> Give rescue breaths / CPR immediately -> Stay because Naloxone wears off in 30\u201390 min."}, {"id": "rc-water-safety", "cat": "cpr", "free": true, "title": "Water Safety for Caregivers & Aquatics Online", "resumeLabel": "Red Cross Water Safety Certificate", "org": "American Red Cross", "cost": "100% FREE", "time": "30 min", "mode": "100% Free Online Course", "jobs": "Camp Counselors, Pool/Resort Hosts, Childcare, Junior Swim Helpers", "url": "https://www.redcross.org/take-a-class/swimming/water-safety/water-safety-for-parents-and-caregivers", "cheat": "Exam Keys: 'Reach or Throw, Don't Go' from deck/shore unless trained with rescue tube; active drowning is silent (no waving/yelling, head tilted back at surface); designate an undistracted Water Watcher."}, {"id": "servsafe-food-handler", "cat": "food", "free": false, "title": "ServSafe Food Handler Online Course & Exam", "resumeLabel": "ServSafe Food Handler Certificate", "org": "National Restaurant Association", "cost": "$15 Official Bundle", "time": "90 min (Valid 3 yrs)", "mode": "100% Online Unproctored (3 exam attempts included)", "jobs": "Barista, Line/Prep Cook, Server, Bakery, Food Truck, Grocery/Deli", "url": "https://www.servsafe.com/ServSafe-Food-Handler", "cheat": "Exam Keys: Temperature Danger Zone = 41\u00b0F to 135\u00b0F; Wash hands 20 sec total (10\u201315 sec warm soap scrub); Min internal cooking temps: Poultry & reheats 165\u00b0F, Ground meat 155\u00b0F, Whole steak/pork/seafood 145\u00b0F; Store raw poultry on BOTTOM shelf below beef/produce."}, {"id": "servsafe-allergens", "cat": "food", "free": false, "title": "ServSafe Allergens Online Course", "resumeLabel": "ServSafe Allergens Certified", "org": "National Restaurant Association", "cost": "~$22 Online", "time": "1 hr", "mode": "100% Online Certificate", "jobs": "Cafes, Bakeries, School Kitchens, Hotels, Catering Servers", "url": "https://www.servsafe.com/ServSafe-Allergens", "cheat": "Exam Keys: Major 9 FDA Allergens = Milk, Eggs, Fish, Crustacean Shellfish, Tree Nuts, Peanuts, Wheat, Soy, and Sesame; hand sanitizer does NOT remove allergen proteins (wash with soap & water + fresh gloves/utensils)."}, {"id": "tips-alcohol", "cat": "food", "free": false, "title": "TIPS / ServSafe Responsible Alcohol Service Online", "resumeLabel": "TIPS Responsible Alcohol Server Certified", "org": "360training TIPS / ServSafe", "cost": "~$15\u2013$40 by State", "time": "2\u20133 hrs", "mode": "100% Online State-Recognized Permit", "jobs": "Restaurant Server, Barback, Bartender, Taproom, Banquet & Grocery Cashier", "url": "https://www.gettips.com/", "cheat": "Exam Keys: Only time lowers BAC (coffee/food slows absorption, never sobers someone up); 1 standard drink = 12 oz 5% beer = 5 oz 12% wine = 1.5 oz 80-proof liquor; check ID expiration, hologram, and DOB math calmly."}, {"id": "cannabis-rvt", "cat": "food", "free": false, "title": "State Responsible Vendor & Dispensary Compliance", "resumeLabel": "Dispensary Responsible Vendor Compliance", "org": "State-Approved Responsible Vendor Providers", "cost": "~$25\u2013$55", "time": "2\u20134 hrs", "mode": "100% Online Compliance Certificate", "jobs": "Budtender, Dispensary Receptionist, Inventory/Vault Tech, Delivery", "url": "https://www.360training.com/cannabis-training", "cheat": "Exam Keys: Two-step ID check (at intake door + at POS register, zero expired IDs); strict daily purchase gram/concentrate equivalence caps; child-resistant opaque exit packaging; never make unverified medical cure claims."}, {"id": "osha-10-const", "cat": "trades", "free": false, "title": "OSHA 10-Hour Construction Outreach Card", "resumeLabel": "OSHA 10-Hour Construction Card", "org": "OSHA.gov Authorized Providers (CareerSafe / 360training / ClickSafety)", "cost": "~$32 (CareerSafe Youth) \u2013 $59", "time": "10 hrs (Never expires)", "mode": "100% Online Official DOL Plastic Wallet Card", "jobs": "Construction, Carpentry, Electrical, Solar PV, Plumbing, Roofing, Landscaping", "url": "https://www.osha.gov/training/outreach/training-providers", "cheat": "Exam Keys: OSHA Focus Four Hazards = (1) Falls (#1 cause, fall protection required at 6 feet in Construction), (2) Struck-By, (3) Caught-In/Between, (4) Electrocution; Trenching needs protective system at 5 feet deep; Ladder extends 3 feet above roof landing at 4:1 angle. Only buy from the 8 vendors listed on OSHA.gov!"}, {"id": "osha-10-gen", "cat": "trades", "free": false, "title": "OSHA 10-Hour General Industry Card", "resumeLabel": "OSHA 10-Hour General Industry Card", "org": "OSHA.gov Authorized Providers", "cost": "~$32\u2013$59", "time": "10 hrs (Never expires)", "mode": "100% Online Official DOL Card", "jobs": "Warehouses, Auto Shops, Manufacturing, Welding, Custodial, Stage/Events", "url": "https://www.osha.gov/training/outreach/training-providers", "cheat": "Exam Keys: General Industry fall protection triggers at 4 feet; Lockout/Tagout (LOTO) requires each worker to place their OWN lock before servicing machinery; SDS (Safety Data Sheets) have 16 standardized sections."}, {"id": "boatus-free", "cat": "trades", "free": true, "title": "BoatUS Foundation State Boating Safety Certificate", "resumeLabel": "NASBLA / USCG Boating Safety Certificate", "org": "BoatUS Foundation (USCG & NASBLA Recognized)", "cost": "100% FREE", "time": "3\u20134 hrs self-paced", "mode": "100% Free Online Official State Boater Card", "jobs": "Deckhand, Marina Dockhand, Snorkel/Charter Crew, Kayak/SUP Guide, Lifeguard", "url": "https://boatus.org/free-courses/free-boating-safety-course/", "cheat": "Exam Keys: 'Red, Right, Returning' (keep red even-numbered buoys on starboard/right when returning from open sea); Port = Left/Red light, Starboard = Right/Green light; 1 wearable USCG-approved PFD per person aboard + throwable Type IV on boats 16+ ft."}, {"id": "faa-trust-drone", "cat": "trades", "free": true, "title": "FAA TRUST Recreational Drone Safety Certificate", "resumeLabel": "FAA TRUST UAS Drone Safety Certificate", "org": "Federal Aviation Administration (Approved Admins)", "cost": "100% FREE", "time": "25\u201330 min", "mode": "100% Free Online Instant FAA Completion Certificate", "jobs": "Photo/Video Assistants, Real Estate Media, Ag/Roof Inspection Prep, STEM Mentors", "url": "https://www.faa.gov/uas/recreational_flyers/knowledge_test_updates", "cheat": "Exam Keys: Maximum altitude is 400 feet AGL in uncontrolled Class G airspace; keep drone within Visual Line of Sight (VLOS) at all times; always yield right-of-way to all manned aircraft and emergency helicopters; download & save PDF immediately (admins cannot re-issue by law)."}, {"id": "epa-608-hvac", "cat": "trades", "free": false, "title": "EPA Section 608 HVAC Refrigerant Certification", "resumeLabel": "EPA Section 608 Refrigerant Certified", "org": "SkillCat / Esco / Mainstream Engineering", "cost": "Free Trial / ~$10\u2013$30 Online", "time": "4\u20138 hrs (Lifetime federal license)", "mode": "100% Online Proctored (Type I, II, III & Universal)", "jobs": "HVAC Apprentice, Appliance Repair, Hotel/Apartment Maintenance, Refrigeration", "url": "https://www.epa.gov/section608/section-608-technician-certification-programs", "cheat": "Exam Keys: Core + Type I (small appliances <=5 lbs) + Type II (high-pressure split ACs like R-410A) + Type III (low-pressure chillers) = Universal EPA 608; never vent refrigerants to atmosphere; recovery cylinders are gray body with yellow top."}, {"id": "forklift-theory", "cat": "trades", "free": false, "title": "OSHA 1910.178 Forklift Operator Classroom Theory", "resumeLabel": "OSHA Forklift Safety Theory Certificate", "org": "National Safety Council / CertifyMeOnline", "cost": "~$39\u2013$59", "time": "1\u20132 hrs", "mode": "100% Online Theory (+ employer 10-min site driving eval)", "jobs": "Warehouse Picker, Lumber Yard, Freight Dock, Beverage/Food Distributor", "url": "https://www.osha.gov/powered-industrial-trucks", "cheat": "Exam Keys: Stability Triangle (keep combined center of gravity inside the 3-point triangle); travel with forks low (4\u20136 inches off floor) and tilted slightly back; travel UP ramps load-first and DOWN ramps in reverse when loaded."}, {"id": "fema-is-100", "cat": "gov", "free": true, "title": "FEMA IS-100.c Incident Command System (ICS-100)", "resumeLabel": "FEMA ICS-100 Emergency Management Certificate", "org": "FEMA Emergency Management Institute (.gov)", "cost": "100% FREE", "time": "2 hrs", "mode": "100% Free Official US Federal .gov Certificate", "jobs": "Wildland Fire, EMT, Lifeguard, Security, Search & Rescue, Park Ranger, Events", "url": "https://training.fema.gov/programs/independent-study/courseoverview.aspx?code=is-100.c", "cheat": "Exam Keys: Register free FEMA SID first; 5 major ICS functional sections = Command, Operations, Planning, Logistics, and Finance/Administration; manageable Span of Control is 3 to 7 subordinates (5 is optimal)."}, {"id": "fema-is-700", "cat": "gov", "free": true, "title": "FEMA IS-700.b National Incident Management System", "resumeLabel": "FEMA NIMS IS-700 Certificate", "org": "FEMA Emergency Management Institute (.gov)", "cost": "100% FREE", "time": "2.5 hrs", "mode": "100% Free Official US Federal .gov Certificate", "jobs": "Firefighter/EMS Applicants, Lifeguards, Disaster Crews, Hospital/Campus Safety", "url": "https://training.fema.gov/programs/independent-study/", "cheat": "Exam Keys: Pairs directly with IS-100.c on fire, EMS, and park service applications; stresses plain-language radio communication (zero 10-codes across agencies) and Unified Command."}, {"id": "cdc-heads-up", "cat": "gov", "free": true, "title": "CDC HEADS UP Concussion Training for Youth Sports", "resumeLabel": "CDC HEADS UP Concussion Certified", "org": "U.S. Centers for Disease Control & Prevention (.gov)", "cost": "100% FREE", "time": "30\u201340 min", "mode": "100% Free Official CDC Certificate", "jobs": "Youth Sports Coach, Referee/Umpire, Camp Counselor, Lifeguard, PE/Rec Aide", "url": "https://www.cdc.gov/heads-up/training/youth-sports.html", "cheat": "Exam Keys: Golden rule = 'When in doubt, sit them out'; an athlete does NOT have to lose consciousness to have a concussion; never allow same-day return to play after concussion symptoms without written medical clearance."}, {"id": "bloodborne-pathogens", "cat": "gov", "free": false, "title": "OSHA Bloodborne Pathogens Online Training", "resumeLabel": "Bloodborne Pathogens (OSHA 1910.1030)", "org": "American Red Cross / AHA", "cost": "~$20\u2013$35", "time": "1 hr (Valid 1 yr)", "mode": "100% Online Certificate", "jobs": "Tattoo/Barber/Salon Apprentice, Piercing, Custodial, Childcare, First Aid, Healthcare", "url": "https://cpr.heart.org/en/courses/heartsaver-bloodborne-pathogens-course-options", "cheat": "Exam Keys: Universal Precautions = treat ALL human blood and certain body fluids as infectious (HIV, Hepatitis B, Hepatitis C); never recap needles; dispose sharps immediately in puncture-resistant red biohazard container."}, {"id": "fcc-web-design", "cat": "tech", "free": true, "title": "Responsive Web Design (HTML5 & CSS) Certification", "resumeLabel": "freeCodeCamp Responsive Web Design Cert", "org": "freeCodeCamp.org (501c3 Nonprofit)", "cost": "100% FREE", "time": "Self-paced (5 portfolio projects)", "mode": "100% Free Verified Shareable URL Certificate", "jobs": "Junior Web Developer, Freelance Site Builder, Marketing/E-Commerce Assistant", "url": "https://www.freecodecamp.org/learn/", "cheat": "Portfolio Tip: You earn the certificate as soon as your 5 required projects pass automated browser tests \u2014 paste your verification link right into your Resume's Website/Portfolio field."}, {"id": "fcc-js-python", "cat": "tech", "free": true, "title": "JavaScript Algorithms or Python Scientific Computing", "resumeLabel": "freeCodeCamp JavaScript / Python Certification", "org": "freeCodeCamp.org", "cost": "100% FREE", "time": "Self-paced", "mode": "100% Free Verified Certificate", "jobs": "Junior Software Dev, QA Automation, Data Analyst Intern, Indie Game Scripter", "url": "https://www.freecodecamp.org/learn/", "cheat": "Portfolio Tip: Builds real data structures, DOM scripting, APIs, and Python scripting with zero paywalls."}, {"id": "ibm-skillsbuild", "cat": "tech", "free": true, "title": "IBM SkillsBuild AI, Cybersecurity & IT Support Badges", "resumeLabel": "IBM SkillsBuild AI & Cybersecurity Credential", "org": "IBM SkillsBuild", "cost": "100% FREE", "time": "3\u201310 hrs per badge", "mode": "100% Free Credly-Verified IBM Digital Badge", "jobs": "IT Help Desk, Computer Repair, SOC Cyber Intern, Modern Office & AI Assistant", "url": "https://skillsbuild.org/", "cheat": "High-School & Adult Friendly: Start with 'AI Literacy' or 'Cybersecurity Fundamentals' (3\u20136 hrs) to earn an official IBM digital badge the same weekend."}, {"id": "cisco-netacad", "cat": "tech", "free": true, "title": "Cisco Introduction to Cybersecurity & Networking Basics", "resumeLabel": "Cisco Networking Academy Cybersecurity Badge", "org": "Cisco Networking Academy", "cost": "100% FREE", "time": "6 hrs", "mode": "100% Free Official Cisco Credly Badge", "jobs": "IT Help Desk, Wi-Fi/Low-Voltage Installer, School Tech Tech, Cyber Trainee", "url": "https://www.netacad.com/", "cheat": "Exam Keys: Covers CIA Triad (Confidentiality, Integrity, Availability), phishing/MFA defense, IP/router basics, and securing wireless networks."}, {"id": "google-career-certs", "cat": "tech", "free": false, "title": "Google Career Certificates (IT, Cyber, Data, UX, AI)", "resumeLabel": "Google Career Certificate", "org": "Grow with Google (Coursera / Financial Aid Available)", "cost": "7-Day Free Trial / Financial Aid / ~$49/mo", "time": "4\u201312 weeks (AI Essentials <10 hrs)", "mode": "100% Online Industry Certificate", "jobs": "IT Support Tech, Data Analyst, UX Designer, Digital Marketer, Project Coordinator", "url": "https://grow.google/certificates/", "cheat": "Money-Saver Tip: Apply for Coursera Financial Aid on the enrollment page or knock out 'Google AI Essentials' during a single intensive week."}, {"id": "hubspot-marketing", "cat": "tech", "free": true, "title": "HubSpot Digital Marketing & Social Media Certification", "resumeLabel": "HubSpot Digital Marketing Certified", "org": "HubSpot Academy", "cost": "100% FREE", "time": "4\u20135 hrs", "mode": "100% Free Official Certificate", "jobs": "Social Media Coordinator, Small-Business Assistant, E-Commerce & Content Creator", "url": "https://academy.hubspot.com/", "cheat": "Fast Win: Video modules + multiple-choice exam with instant printable badge recognized by marketing agencies and local businesses."}, {"id": "intuit-bookkeeping", "cat": "tech", "free": true, "title": "Intuit Bookkeeping Professional Foundations", "resumeLabel": "Intuit Bookkeeping Certificate", "org": "Intuit Academy", "cost": "100% FREE (on Intuit Academy)", "time": "12\u201320 hrs", "mode": "100% Free Online Exam & Badge", "jobs": "Bookkeeper Assistant, Office Manager, Billing/Payroll Clerk, Small-Biz Owner", "url": "https://academy.intuit.com/", "cheat": "Exam Keys: Accounting Equation = Assets = Liabilities + Equity; Debits increase Assets & Expenses, Credits increase Liabilities, Equity & Revenue."}, {"id": "canva-design", "cat": "tech", "free": true, "title": "Canva Design School Graphic & Brand Certificates", "resumeLabel": "Canva Graphic Design & Brand Certificate", "org": "Canva Design School", "cost": "100% FREE", "time": "1\u20132 hrs per track", "mode": "100% Free Online Certificate", "jobs": "Social Media Creator, Print/Sign Shop Assistant, Retail Marketing, Club Promo", "url": "https://www.canva.com/designschool/", "cheat": "Covers visual hierarchy, typography pairing, print bleed margins, and social video layouts."}, {"id": "typing-wpm-cert", "cat": "tech", "free": true, "title": "Official Timed WPM Typing Speed Certificate", "resumeLabel": "Verified 55+ WPM Typing Certificate", "org": "Typing.com / Ratatype", "cost": "100% FREE", "time": "5 min timed test", "mode": "100% Free Printable Speed & Accuracy Certificate", "jobs": "911 / Towing Dispatcher, Medical/Legal Receptionist, Data Entry, Unit Secretary", "url": "https://www.typing.com/student/tests", "cheat": "Hiring Secret: City dispatch, hospital reception, and data-entry jobs regularly screen for a verified 45\u201360+ WPM certificate with 96%+ accuracy."}, {"id": "google-skillshop", "cat": "tech", "free": true, "title": "Google Analytics (GA4) & Google Ads Certifications", "resumeLabel": "Google Skillshop Analytics Certified", "org": "Google Skillshop", "cost": "100% FREE", "time": "3\u20134 hrs", "mode": "100% Free Official Google Credential", "jobs": "E-Commerce Coordinator, Digital Marketing Intern, Local Business Web Manager", "url": "https://skillshop.withgoogle.com/", "cheat": "100% free direct from Google with zero subscription trial required."}, {"id": "nsc-defensive-driving", "cat": "trades", "free": false, "title": "NSC Defensive Driving Online Course", "resumeLabel": "NSC Defensive Driving Certificate", "org": "National Safety Council", "cost": "~$25\u2013$40 (Often saves 5\u201310% on auto insurance!)", "time": "4 hrs", "mode": "100% Online Certificate", "jobs": "Delivery Driver, Auto Parts Courier, Valet, Fleet/Box-Truck Helper, Teen Drivers", "url": "https://www.nsc.org/safety-training/defensive-driving", "cheat": "Exam Keys: Minimum 3-to-4 second following distance on dry pavement (add +1 sec each for rain, night, or heavy load); scan 12\u201315 seconds ahead."}];
+  const COURSES = [{"id": "aha-hands-only-free", "cat": "cpr", "free": true, "title": "AHA Free CPR & Heart Health Account + Hands-Only CPR", "resumeLabel": "AHA Hands-Only CPR & AED Training", "org": "American Heart Association", "cost": "100% FREE", "time": "15 min", "mode": "Direct AHA Account Sign-Up + Free Online CPR Training", "jobs": "Everyone \u2014 Childcare, Coaches, Lifeguards, Shops, Outdoor Crews, Families", "url": "https://ahasso.heart.org/Registration", "cheat": "Exam Keys: 2 steps to save a life: (1) Call 911 immediately (put phone on speaker) & send someone for an AED; (2) Push hard & fast in the center of the chest at 100\u2013120 beats/min (2 inches deep, full chest recoil) to the beat of 'Stayin' Alive' until help arrives.", "videoUrl": "https://cpr.heart.org/en/cpr-courses-and-kits/hands-only-cpr"}, {"id": "rc-cpr-adult-ped", "cat": "cpr", "free": false, "title": "Adult & Pediatric First Aid / CPR / AED Online", "resumeLabel": "Red Cross First Aid / CPR / AED", "org": "American Red Cross", "cost": "~$37 Online", "time": "2\u20133 hrs self-paced", "mode": "100% Online (Add Blended Skills Session if OSHA/Lifeguard required)", "jobs": "Childcare, Coaches, Camp Staff, Retail/Shop Leads, Outdoor Guides", "url": "https://www.redcross.org/take-a-class/online-safety-classes/all-online-classes", "cheat": "Exam Keys: Check scene safety first -> Check responsiveness & breathing -> Call 911 & get AED -> Push hard & fast center of chest 100\u2013120/min (Adult 2+ in, Child ~2 in, Infant 1.5 in with 2 fingers/2 thumbs) -> 30 compressions : 2 rescue breaths. Note: If your employer requires an OSHA-compliant workplace or Lifeguard card, pick 'Blended Learning' for the 30-min manikin check."}, {"id": "aha-heartsaver", "cat": "cpr", "free": false, "title": "AHA Heartsaver First Aid CPR AED eLearning", "resumeLabel": "AHA Heartsaver First Aid / CPR / AED", "org": "American Heart Association", "cost": "~$20\u2013$44 Online Part 1", "time": "1.5\u20132.5 hrs", "mode": "Online eLearning + Optional Local Hands-On eCard Check", "jobs": "Fitness Trainers, Security, Construction Leads, Medical Front Desk, Schools", "url": "https://elearning.heart.org/", "cheat": "Exam Keys: Turn AED on immediately when it arrives and follow voice prompts; clear everyone before pressing Shock; resume chest compressions immediately after shock; full chest recoil between pushes."}, {"id": "aha-bls", "cat": "cpr", "free": false, "title": "AHA Basic Life Support (BLS) HeartCode Online", "resumeLabel": "AHA Basic Life Support (BLS)", "org": "American Heart Association", "cost": "~$36 Online Part 1 (+ skills check)", "time": "2 hrs", "mode": "Blended Online + Manikin Check (Gold Standard for Healthcare)", "jobs": "CNA, EMT, Medical/Dental Assistant, Phlebotomist, Hospital Transporter", "url": "https://elearning.heart.org/", "cheat": "Exam Keys: 2-rescuer Infant/Child ratio drops to 15:2 (1-rescuer is always 30:2); check carotid/brachial pulse for at least 5 sec but no more than 10 sec; switch compressors every 2 minutes (5 cycles) to prevent fatigue."}, {"id": "acs-stop-bleed", "cat": "cpr", "free": true, "title": "ACS Stop the Bleed Interactive Course", "resumeLabel": "ACS Stop the Bleed Trauma Training", "org": "American College of Surgeons", "cost": "100% FREE", "time": "30\u201345 min", "mode": "100% Free Interactive Online Module + Quiz Result", "jobs": "Tree/Saw Crews, Shop & Construction Workers, Security, Lifeguards, Coaches", "url": "https://www.stopthebleed.org/get-trained/online-course/", "cheat": "Exam Keys: 3 life-saving bleeding actions: (1) Direct firm two-hand pressure on wound; (2) Wound packing with gauze into deep junctional wounds (groin/shoulder/neck\u2014never pack chest/abdomen) + pressure; (3) Tourniquet applied 2\u20133 inches ABOVE arm/leg wound (never over a joint), tightened until bright-red bleeding stops, and write time applied."}, {"id": "rc-babysitting", "cat": "cpr", "free": false, "title": "Babysitting Basics Online Certification", "resumeLabel": "Red Cross Certified Babysitter", "org": "American Red Cross", "cost": "~$45 Online", "time": "4 hrs self-paced", "mode": "100% Online Printable Red Cross Certificate", "jobs": "Babysitter, Nanny, Mother's Helper, Daycare / Camp Aide, Church Nursery", "url": "https://www.redcross.org/take-a-class/babysitting-child-care", "cheat": "Exam Keys: Conscious choking child -> 5 back blows + 5 abdominal thrusts; Conscious choking infant -> 5 back blows + 5 chest thrusts supporting jaw/head face-down lower than chest; always get emergency contact & allergy sheet before parents leave."}, {"id": "rc-naloxone", "cat": "cpr", "free": false, "title": "First Aid for Opioid Overdose (Naloxone) Online", "resumeLabel": "Red Cross Overdose & Naloxone First Aid", "org": "American Red Cross", "cost": "~$20 (or Free community promos)", "time": "45 min", "mode": "100% Online Certificate", "jobs": "Venue/Concert Security, Hospitality, Shelter/Outreach, Campus RAs, Retail", "url": "https://www.redcross.org/take-a-class/online-safety-classes/all-online-classes", "cheat": "Exam Keys: Signs are pinpoint pupils, blue/gray lips, slow/stopped breathing, unresponsive to sternal rub -> Call 911 -> Administer nasal Naloxone (Narcan) -> Give rescue breaths / CPR immediately -> Stay because Naloxone wears off in 30\u201390 min."}, {"id": "rc-water-safety", "cat": "cpr", "free": true, "title": "Water Safety for Caregivers & Aquatics Online", "resumeLabel": "Red Cross Water Safety Certificate", "org": "American Red Cross", "cost": "100% FREE", "time": "30 min", "mode": "100% Free Online Course", "jobs": "Camp Counselors, Pool/Resort Hosts, Childcare, Junior Swim Helpers", "url": "https://www.redcross.org/take-a-class/classes/water-safety-for-parents-and-caregivers/a6R3o0000012oT8.html", "cheat": "Exam Keys: 'Reach or Throw, Don't Go' from deck/shore unless trained with rescue tube; active drowning is silent (no waving/yelling, head tilted back at surface); designate an undistracted Water Watcher."}, {"id": "servsafe-food-handler", "cat": "food", "free": false, "title": "ServSafe Food Handler Online Course & Exam", "resumeLabel": "ServSafe Food Handler Certificate", "org": "National Restaurant Association", "cost": "$15 Official Bundle", "time": "90 min (Valid 3 yrs)", "mode": "100% Online Unproctored (3 exam attempts included)", "jobs": "Barista, Line/Prep Cook, Server, Bakery, Food Truck, Grocery/Deli", "url": "https://www.servsafe.com/ServSafe-Food-Handler", "cheat": "Exam Keys: Temperature Danger Zone = 41\u00b0F to 135\u00b0F; Wash hands 20 sec total (10\u201315 sec warm soap scrub); Min internal cooking temps: Poultry & reheats 165\u00b0F, Ground meat 155\u00b0F, Whole steak/pork/seafood 145\u00b0F; Store raw poultry on BOTTOM shelf below beef/produce."}, {"id": "servsafe-allergens", "cat": "food", "free": false, "title": "ServSafe Allergens Online Course", "resumeLabel": "ServSafe Allergens Certified", "org": "National Restaurant Association", "cost": "~$22 Online", "time": "1 hr", "mode": "100% Online Certificate", "jobs": "Cafes, Bakeries, School Kitchens, Hotels, Catering Servers", "url": "https://www.servsafe.com/ServSafe-Allergens", "cheat": "Exam Keys: Major 9 FDA Allergens = Milk, Eggs, Fish, Crustacean Shellfish, Tree Nuts, Peanuts, Wheat, Soy, and Sesame; hand sanitizer does NOT remove allergen proteins (wash with soap & water + fresh gloves/utensils)."}, {"id": "tips-alcohol", "cat": "food", "free": false, "title": "TIPS / ServSafe Responsible Alcohol Service Online", "resumeLabel": "TIPS Responsible Alcohol Server Certified", "org": "360training TIPS / ServSafe", "cost": "~$15\u2013$40 by State", "time": "2\u20133 hrs", "mode": "100% Online State-Recognized Permit", "jobs": "Restaurant Server, Barback, Bartender, Taproom, Banquet & Grocery Cashier", "url": "https://www.gettips.com/", "cheat": "Exam Keys: Only time lowers BAC (coffee/food slows absorption, never sobers someone up); 1 standard drink = 12 oz 5% beer = 5 oz 12% wine = 1.5 oz 80-proof liquor; check ID expiration, hologram, and DOB math calmly."}, {"id": "cannabis-rvt", "cat": "food", "free": false, "title": "State Responsible Vendor & Dispensary Compliance", "resumeLabel": "Dispensary Responsible Vendor Compliance", "org": "State-Approved Responsible Vendor Providers", "cost": "~$25\u2013$55", "time": "2\u20134 hrs", "mode": "100% Online Compliance Certificate", "jobs": "Budtender, Dispensary Receptionist, Inventory/Vault Tech, Delivery", "url": "https://www.360training.com/cannabis-training", "cheat": "Exam Keys: Two-step ID check (at intake door + at POS register, zero expired IDs); strict daily purchase gram/concentrate equivalence caps; child-resistant opaque exit packaging; never make unverified medical cure claims."}, {"id": "osha-10-const", "cat": "trades", "free": false, "title": "OSHA 10-Hour Construction Outreach Card", "resumeLabel": "OSHA 10-Hour Construction Card", "org": "OSHA.gov Authorized Providers (CareerSafe / 360training / ClickSafety)", "cost": "~$32 (CareerSafe Youth) \u2013 $59", "time": "10 hrs (Never expires)", "mode": "100% Online Official DOL Plastic Wallet Card", "jobs": "Construction, Carpentry, Electrical, Solar PV, Plumbing, Roofing, Landscaping", "url": "https://www.osha.gov/training/outreach/training-providers", "cheat": "Exam Keys: OSHA Focus Four Hazards = (1) Falls (#1 cause, fall protection required at 6 feet in Construction), (2) Struck-By, (3) Caught-In/Between, (4) Electrocution; Trenching needs protective system at 5 feet deep; Ladder extends 3 feet above roof landing at 4:1 angle. Only buy from the 8 vendors listed on OSHA.gov!"}, {"id": "osha-10-gen", "cat": "trades", "free": false, "title": "OSHA 10-Hour General Industry Card", "resumeLabel": "OSHA 10-Hour General Industry Card", "org": "OSHA.gov Authorized Providers", "cost": "~$32\u2013$59", "time": "10 hrs (Never expires)", "mode": "100% Online Official DOL Card", "jobs": "Warehouses, Auto Shops, Manufacturing, Welding, Custodial, Stage/Events", "url": "https://www.osha.gov/training/outreach/training-providers", "cheat": "Exam Keys: General Industry fall protection triggers at 4 feet; Lockout/Tagout (LOTO) requires each worker to place their OWN lock before servicing machinery; SDS (Safety Data Sheets) have 16 standardized sections."}, {"id": "boatus-free", "cat": "trades", "free": true, "title": "BoatUS Foundation State Boating Safety Certificate", "resumeLabel": "NASBLA / USCG Boating Safety Certificate", "org": "BoatUS Foundation (USCG & NASBLA Recognized)", "cost": "100% FREE", "time": "3\u20134 hrs self-paced", "mode": "100% Free Online Official State Boater Card", "jobs": "Deckhand, Marina Dockhand, Snorkel/Charter Crew, Kayak/SUP Guide, Lifeguard", "url": "https://courses.boatus.org/", "cheat": "Exam Keys: 'Red, Right, Returning' (keep red even-numbered buoys on starboard/right when returning from open sea); Port = Left/Red light, Starboard = Right/Green light; 1 wearable USCG-approved PFD per person aboard + throwable Type IV on boats 16+ ft."}, {"id": "faa-trust-drone", "cat": "trades", "free": true, "title": "FAA TRUST Recreational Drone Safety Certificate", "resumeLabel": "FAA TRUST UAS Drone Safety Certificate", "org": "Federal Aviation Administration (Approved Admins)", "cost": "100% FREE", "time": "25\u201330 min", "mode": "100% Free Online Instant FAA Completion Certificate", "jobs": "Photo/Video Assistants, Real Estate Media, Ag/Roof Inspection Prep, STEM Mentors", "url": "https://trust.pilotinstitute.com/login/signup.php", "cheat": "Exam Keys: Maximum altitude is 400 feet AGL in uncontrolled Class G airspace; keep drone within Visual Line of Sight (VLOS) at all times; always yield right-of-way to all manned aircraft and emergency helicopters; download & save PDF immediately (admins cannot re-issue by law)."}, {"id": "epa-608-hvac", "cat": "trades", "free": false, "title": "EPA Section 608 HVAC Refrigerant Certification", "resumeLabel": "EPA Section 608 Refrigerant Certified", "org": "SkillCat / Esco / Mainstream Engineering", "cost": "Free Trial / ~$10\u2013$30 Online", "time": "4\u20138 hrs (Lifetime federal license)", "mode": "100% Online Proctored (Type I, II, III & Universal)", "jobs": "HVAC Apprentice, Appliance Repair, Hotel/Apartment Maintenance, Refrigeration", "url": "https://www.epa.gov/section608/section-608-technician-certification-programs", "cheat": "Exam Keys: Core + Type I (small appliances <=5 lbs) + Type II (high-pressure split ACs like R-410A) + Type III (low-pressure chillers) = Universal EPA 608; never vent refrigerants to atmosphere; recovery cylinders are gray body with yellow top."}, {"id": "forklift-theory", "cat": "trades", "free": false, "title": "OSHA 1910.178 Forklift Operator Classroom Theory", "resumeLabel": "OSHA Forklift Safety Theory Certificate", "org": "National Safety Council / CertifyMeOnline", "cost": "~$39\u2013$59", "time": "1\u20132 hrs", "mode": "100% Online Theory (+ employer 10-min site driving eval)", "jobs": "Warehouse Picker, Lumber Yard, Freight Dock, Beverage/Food Distributor", "url": "https://www.osha.gov/powered-industrial-trucks", "cheat": "Exam Keys: Stability Triangle (keep combined center of gravity inside the 3-point triangle); travel with forks low (4\u20136 inches off floor) and tilted slightly back; travel UP ramps load-first and DOWN ramps in reverse when loaded."}, {"id": "fema-is-100", "cat": "gov", "free": true, "title": "FEMA IS-100.c Incident Command System (ICS-100)", "resumeLabel": "FEMA ICS-100 Emergency Management Certificate", "org": "FEMA Emergency Management Institute (.gov)", "cost": "100% FREE", "time": "2 hrs", "mode": "100% Free Official US Federal .gov Certificate", "jobs": "Wildland Fire, EMT, Lifeguard, Security, Search & Rescue, Park Ranger, Events", "url": "https://training.fema.gov/is/courseoverview.aspx?code=IS-100.c", "cheat": "Exam Keys: Register free FEMA SID first; 5 major ICS functional sections = Command, Operations, Planning, Logistics, and Finance/Administration; manageable Span of Control is 3 to 7 subordinates (5 is optimal)."}, {"id": "fema-is-700", "cat": "gov", "free": true, "title": "FEMA IS-700.b National Incident Management System", "resumeLabel": "FEMA NIMS IS-700 Certificate", "org": "FEMA Emergency Management Institute (.gov)", "cost": "100% FREE", "time": "2.5 hrs", "mode": "100% Free Official US Federal .gov Certificate", "jobs": "Firefighter/EMS Applicants, Lifeguards, Disaster Crews, Hospital/Campus Safety", "url": "https://training.fema.gov/programs/independent-study/courseoverview.aspx?code=IS-700.b", "cheat": "Exam Keys: Pairs directly with IS-100.c on fire, EMS, and park service applications; stresses plain-language radio communication (zero 10-codes across agencies) and Unified Command."}, {"id": "cdc-heads-up", "cat": "gov", "free": true, "title": "CDC HEADS UP Concussion Training for Youth Sports", "resumeLabel": "CDC HEADS UP Concussion Certified", "org": "U.S. Centers for Disease Control & Prevention (.gov)", "cost": "100% FREE", "time": "30\u201340 min", "mode": "100% Free Official CDC Certificate", "jobs": "Youth Sports Coach, Referee/Umpire, Camp Counselor, Lifeguard, PE/Rec Aide", "url": "https://www.train.org/cdctrain/course/1089818/", "cheat": "Exam Keys: Golden rule = 'When in doubt, sit them out'; an athlete does NOT have to lose consciousness to have a concussion; never allow same-day return to play after concussion symptoms without written medical clearance."}, {"id": "bloodborne-pathogens", "cat": "gov", "free": false, "title": "OSHA Bloodborne Pathogens Online Training", "resumeLabel": "Bloodborne Pathogens (OSHA 1910.1030)", "org": "American Red Cross / AHA", "cost": "~$20\u2013$35", "time": "1 hr (Valid 1 yr)", "mode": "100% Online Certificate", "jobs": "Tattoo/Barber/Salon Apprentice, Piercing, Custodial, Childcare, First Aid, Healthcare", "url": "https://cpr.heart.org/en/courses/heartsaver-bloodborne-pathogens-course-options", "cheat": "Exam Keys: Universal Precautions = treat ALL human blood and certain body fluids as infectious (HIV, Hepatitis B, Hepatitis C); never recap needles; dispose sharps immediately in puncture-resistant red biohazard container."}, {"id": "fcc-web-design", "cat": "tech", "free": true, "title": "Responsive Web Design (HTML5 & CSS) Certification", "resumeLabel": "freeCodeCamp Responsive Web Design Cert", "org": "freeCodeCamp.org (501c3 Nonprofit)", "cost": "100% FREE", "time": "Self-paced (5 portfolio projects)", "mode": "100% Free Verified Shareable URL Certificate", "jobs": "Junior Web Developer, Freelance Site Builder, Marketing/E-Commerce Assistant", "url": "https://www.freecodecamp.org/learn/responsive-web-design-v9", "cheat": "Portfolio Tip: You earn the certificate as soon as your 5 required projects pass automated browser tests \u2014 paste your verification link right into your Resume's Website/Portfolio field."}, {"id": "fcc-js-python", "cat": "tech", "free": true, "title": "JavaScript Algorithms or Python Scientific Computing", "resumeLabel": "freeCodeCamp JavaScript / Python Certification", "org": "freeCodeCamp.org", "cost": "100% FREE", "time": "Self-paced", "mode": "100% Free Verified Certificate", "jobs": "Junior Software Dev, QA Automation, Data Analyst Intern, Indie Game Scripter", "url": "https://www.freecodecamp.org/learn/javascript-v9", "cheat": "Portfolio Tip: Builds real data structures, DOM scripting, APIs, and Python scripting with zero paywalls."}, {"id": "ibm-skillsbuild", "cat": "tech", "free": true, "title": "IBM SkillsBuild AI, Cybersecurity & IT Support Badges", "resumeLabel": "IBM SkillsBuild AI & Cybersecurity Credential", "org": "IBM SkillsBuild", "cost": "100% FREE", "time": "3\u201310 hrs per badge", "mode": "100% Free Credly-Verified IBM Digital Badge", "jobs": "IT Help Desk, Computer Repair, SOC Cyber Intern, Modern Office & AI Assistant", "url": "https://skillsbuild.org/adult-learners/try-it-before-you-register", "cheat": "High-School & Adult Friendly: Start with 'AI Literacy' or 'Cybersecurity Fundamentals' (3\u20136 hrs) to earn an official IBM digital badge the same weekend."}, {"id": "cisco-netacad", "cat": "tech", "free": true, "title": "Cisco Introduction to Cybersecurity & Networking Basics", "resumeLabel": "Cisco Networking Academy Cybersecurity Badge", "org": "Cisco Networking Academy", "cost": "100% FREE", "time": "6 hrs", "mode": "100% Free Official Cisco Credly Badge", "jobs": "IT Help Desk, Wi-Fi/Low-Voltage Installer, School Tech Tech, Cyber Trainee", "url": "https://www.netacad.com/courses/introduction-to-cybersecurity?courseLang=en-US", "cheat": "Exam Keys: Covers CIA Triad (Confidentiality, Integrity, Availability), phishing/MFA defense, IP/router basics, and securing wireless networks."}, {"id": "google-career-certs", "cat": "tech", "free": false, "title": "Google Career Certificates (IT, Cyber, Data, UX, AI)", "resumeLabel": "Google Career Certificate", "org": "Grow with Google (Coursera / Financial Aid Available)", "cost": "7-Day Free Trial / Financial Aid / ~$49/mo", "time": "4\u201312 weeks (AI Essentials <10 hrs)", "mode": "100% Online Industry Certificate", "jobs": "IT Support Tech, Data Analyst, UX Designer, Digital Marketer, Project Coordinator", "url": "https://grow.google/certificates/", "cheat": "Money-Saver Tip: Apply for Coursera Financial Aid on the enrollment page or knock out 'Google AI Essentials' during a single intensive week."}, {"id": "hubspot-marketing", "cat": "tech", "free": true, "title": "HubSpot Digital Marketing & Social Media Certification", "resumeLabel": "HubSpot Digital Marketing Certified", "org": "HubSpot Academy", "cost": "100% FREE", "time": "4\u20135 hrs", "mode": "100% Free Official Certificate", "jobs": "Social Media Coordinator, Small-Business Assistant, E-Commerce & Content Creator", "url": "https://app.hubspot.com/signup-hubspot/academy", "cheat": "Fast Win: Video modules + multiple-choice exam with instant printable badge recognized by marketing agencies and local businesses."}, {"id": "intuit-bookkeeping", "cat": "tech", "free": true, "title": "Intuit Bookkeeping Professional Foundations", "resumeLabel": "Intuit Bookkeeping Certificate", "org": "Intuit Academy", "cost": "100% FREE (on Intuit Academy)", "time": "12\u201320 hrs", "mode": "100% Free Online Exam & Badge", "jobs": "Bookkeeper Assistant, Office Manager, Billing/Payroll Clerk, Small-Biz Owner", "url": "https://academy.intuit.com/courses/intuit-bookkeeping-certification", "cheat": "Exam Keys: Accounting Equation = Assets = Liabilities + Equity; Debits increase Assets & Expenses, Credits increase Liabilities, Equity & Revenue."}, {"id": "canva-design", "cat": "tech", "free": true, "title": "Canva Design School Graphic & Brand Certificates", "resumeLabel": "Canva Graphic Design & Brand Certificate", "org": "Canva Design School", "cost": "100% FREE", "time": "1\u20132 hrs per track", "mode": "100% Free Online Certificate", "jobs": "Social Media Creator, Print/Sign Shop Assistant, Retail Marketing, Club Promo", "url": "https://www.canva.com/design-school/courses/canva-essentials/", "cheat": "Covers visual hierarchy, typography pairing, print bleed margins, and social video layouts."}, {"id": "typing-wpm-cert", "cat": "tech", "free": true, "title": "Official Timed WPM Typing Speed Certificate", "resumeLabel": "Verified 55+ WPM Typing Certificate", "org": "Typing.com / Ratatype", "cost": "100% FREE", "time": "5 min timed test", "mode": "100% Free Printable Speed & Accuracy Certificate", "jobs": "911 / Towing Dispatcher, Medical/Legal Receptionist, Data Entry, Unit Secretary", "url": "https://www.typing.com/student/signup", "cheat": "Hiring Secret: City dispatch, hospital reception, and data-entry jobs regularly screen for a verified 45\u201360+ WPM certificate with 96%+ accuracy."}, {"id": "google-skillshop", "cat": "tech", "free": true, "title": "Google Analytics (GA4) & Google Ads Certifications", "resumeLabel": "Google Skillshop Analytics Certified", "org": "Google Skillshop", "cost": "100% FREE", "time": "3\u20134 hrs", "mode": "100% Free Official Google Credential", "jobs": "E-Commerce Coordinator, Digital Marketing Intern, Local Business Web Manager", "url": "https://skillshop.docebosaas.com/learn", "cheat": "100% free direct from Google with zero subscription trial required."}, {"id": "nsc-defensive-driving", "cat": "trades", "free": false, "title": "NSC Defensive Driving Online Course", "resumeLabel": "NSC Defensive Driving Certificate", "org": "National Safety Council", "cost": "~$25\u2013$40 (Often saves 5\u201310% on auto insurance!)", "time": "4 hrs", "mode": "100% Online Certificate", "jobs": "Delivery Driver, Auto Parts Courier, Valet, Fleet/Box-Truck Helper, Teen Drivers", "url": "https://www.nsc.org/safety-training/defensive-driving", "cheat": "Exam Keys: Minimum 3-to-4 second following distance on dry pavement (add +1 sec each for rain, night, or heavy load); scan 12\u201315 seconds ahead."}];
   let earnedMap = window.BackroomShared.readJSON('br_earned_certs_v1', {});
-  let activeCat = 'all';
+  let activeMode = 'oneq'; // 'oneq' | 'search' | 'josh'
+  let activeCat = 'free';
   let openCheats = {};
+
+  const GUIDE_VIBES = [
+    { id: 'cpr_people', label: '🩺 CPR, First Aid & Saving Lives', picks: ['aha-hands-only-free', 'acs-stop-bleed', 'rc-water-safety', 'rc-cpr-adult-ped', 'aha-bls', 'rc-babysitting', 'fema-is-100'], why: 'Direct life-saving and childcare/healthcare credentials.' },
+    { id: 'outdoor', label: '🌊 Outdoors, Boats & Sports', picks: ['boatus-free', 'cdc-heads-up', 'rc-water-safety', 'aha-hands-only-free', 'acs-stop-bleed', 'osha-10-const'], why: 'Great for boat crews, lifeguards, youth sports, and outdoor jobs.' },
+    { id: 'hands', label: '🔧 Hands-On, Tools, Cars & Building', picks: ['acs-stop-bleed', 'faa-trust-drone', 'fema-is-100', 'osha-10-const', 'epa-608-hvac', 'forklift-theory', 'nsc-defensive-driving'], why: 'Opens doors on job sites, shops, HVAC, delivery, and drone work.' },
+    { id: 'food', label: '☕ Food, Coffee, Shops & Events', picks: ['aha-hands-only-free', 'hubspot-marketing', 'canva-design', 'servsafe-food-handler', 'tips-alcohol', 'rc-naloxone', 'servsafe-allergens'], why: 'Fastest tickets for cafes, kitchens, retail shops, and live events.' },
+    { id: 'tech', label: '💻 Computers, Drones, Design & Office', picks: ['faa-trust-drone', 'fcc-web-design', 'fcc-js-python', 'cisco-netacad', 'ibm-skillsbuild', 'intuit-bookkeeping', 'canva-design', 'typing-wpm-cert', 'google-skillshop'], why: 'Real portfolio badges for coding, cyber, drones, design, and remote work.' }
+  ];
+
+  let oneQState = { step: 0, vibe: null, filter: 'free' };
 
   // Sync already-listed certs from Resume Builder if present
   const resDoc = window.BackroomShared.readJSON('br_pro_resume_v4', null);
@@ -728,12 +1066,19 @@ document.title = "backRoom · Free Class Finder, CPR & Certs";
     });
   }
 
+  function updateResumeBtnBadge() {
+    const cnt = Object.keys(earnedMap).length;
+    const btn = document.getElementById('ch-go-resume');
+    if (btn) btn.textContent = cnt > 0 ? ('📄 Resume (' + cnt + ')') : '📄 Resume';
+  }
+  updateResumeBtnBadge();
+
   function saveEarned(course, isEarned) {
     if (isEarned) earnedMap[course.id] = true;
     else delete earnedMap[course.id];
     window.BackroomShared.writeJSON('br_earned_certs_v1', earnedMap);
+    updateResumeBtnBadge();
 
-    // Push directly into Resume Builder (br_pro_resume_v4)!
     const curRes = window.BackroomShared.readJSON('br_pro_resume_v4', {});
     curRes.certs = Array.isArray(curRes.certs) ? curRes.certs : [];
     if (isEarned) {
@@ -747,18 +1092,20 @@ document.title = "backRoom · Free Class Finder, CPR & Certs";
     window.BackroomShared.writeJSON('br_pro_resume_v4', curRes);
   }
 
-  // 110 BPM Hands-Only CPR Metronome Pacer (545 ms interval = 110 BPM)
+  // 110 BPM Hands-Only CPR Metronome Pacer
   let pacerInt = null;
   const pacerBtn = document.getElementById('ch-pacer-btn');
   const heartDot = document.getElementById('ch-heart-dot');
   function stopPacer() {
     if (pacerInt) { clearInterval(pacerInt); pacerInt = null; }
-    pacerBtn.textContent = '▶ Beat 110 BPM';
-    pacerBtn.classList.remove('gold');
+    if (pacerBtn) {
+      pacerBtn.textContent = '▶ Beat';
+      pacerBtn.classList.remove('gold');
+    }
   }
   pacerBtn.addEventListener('click', () => {
     if (pacerInt) { stopPacer(); return; }
-    pacerBtn.textContent = '⏹ Stop 110 BPM';
+    pacerBtn.textContent = '⏹ Stop';
     pacerBtn.classList.add('gold');
     const beatOnce = () => {
       window.BackroomShared.sfxClick(680);
@@ -780,171 +1127,231 @@ document.title = "backRoom · Free Class Finder, CPR & Certs";
     }
   });
 
+  function setMode(nextMode) {
+    activeMode = nextMode;
+    stopPacer();
+    document.getElementById('modeBtnOneQ').classList.toggle('active', nextMode === 'oneq');
+    document.getElementById('modeBtnSearch').classList.toggle('active', nextMode === 'search');
+    document.getElementById('modeBtnJosh').classList.toggle('active', nextMode === 'josh');
 
-  // 2-Tap Zero-Jargon "Not Sure? Help Me Pick" Matchmaker
-  const GUIDE_VIBES = [
-    { id: 'outdoor', label: '🌊 Outdoors, Boats or Sports', picks: ['aha-hands-only-free', 'boatus-free', 'cdc-heads-up', 'acs-stop-bleed', 'osha-10-const', 'rc-water-safety'], why: 'Great for boat crews, lifeguards, youth sports, parks, and outdoor crews.' },
-    { id: 'hands', label: '🔧 Hands-On, Tools, Cars or Building', picks: ['osha-10-const', 'epa-608-hvac', 'forklift-theory', 'acs-stop-bleed', 'nsc-defensive-driving'], why: 'Shows trade foremen, shop owners, and warehouses you already know job-site safety.' },
-    { id: 'food', label: '☕ Food, Coffee, Shops or Events', picks: ['servsafe-food-handler', 'tips-alcohol', 'cannabis-rvt', 'rc-naloxone', 'servsafe-allergens'], why: 'Lets cafes, restaurants, venues, and dispensaries put you on the schedule right away.' },
-    { id: 'people', label: '🩺 Helping People, Kids or Medical', picks: ['aha-hands-only-free', 'rc-cpr-adult-ped', 'aha-bls', 'rc-babysitting', 'acs-stop-bleed', 'fema-is-100'], why: 'Builds immediate trust with families, clinics, hospitals, camps, and rescue teams.' },
-    { id: 'tech', label: '💻 Computers, Drones, Design or Office', picks: ['faa-trust-drone', 'ibm-skillsbuild', 'fcc-web-design', 'canva-design', 'typing-wpm-cert', 'intuit-bookkeeping'], why: 'Proves real digital, aerial, coding, or office speed with verifiable credentials.' }
-  ];
-  let guideState = { open: false, step: 0, vibe: null, filter: '' };
-  let recommendedWhy = {};
+    document.getElementById('viewOneQ').style.display = (nextMode === 'oneq') ? 'block' : 'none';
+    document.getElementById('viewSearchTabs').style.display = (nextMode === 'search') ? 'block' : 'none';
+    document.getElementById('viewJosh').style.display = (nextMode === 'josh') ? 'block' : 'none';
+    document.getElementById('ch-legal-foot').style.display = (nextMode === 'josh') ? 'none' : 'block';
 
-  function renderGuideBox() {
-    const gBox = document.getElementById('ch-guide-box');
-    const gBtn = document.getElementById('ch-guide-btn');
-    gBtn.classList.toggle('active', guideState.open);
-    if (!guideState.open) {
-      gBox.classList.remove('open');
-      gBox.innerHTML = '';
-      return;
-    }
-    gBox.classList.add('open');
-    if (guideState.step === 0) {
-      gBox.innerHTML = `
-        <div style="font-size:15px;font-weight:800;color:#fef3c7;margin-bottom:9px;">No problem — what kind of work sounds least boring to you?</div>
-        <div class="br-q-chips" id="ch-g-vibes"></div>
-      `;
-      const wrap = document.getElementById('ch-g-vibes');
-      GUIDE_VIBES.forEach(v => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = v.label;
-        b.addEventListener('click', () => {
-          window.BackroomShared.sfxClick(820);
-          guideState.vibe = v;
-          guideState.step = 1;
-          renderGuideBox();
-        });
-        wrap.appendChild(b);
-      });
-    } else if (guideState.step === 1) {
-      gBox.innerHTML = `
-        <div style="font-size:15px;font-weight:800;color:#fef3c7;margin-bottom:9px;">How fast or cheap do you want your first certificate?</div>
-        <div class="br-q-chips" id="ch-g-speed"></div>
-      `;
-      const wrap = document.getElementById('ch-g-speed');
-      [
-        ['★ $0 Completely Free', 'free'],
-        ['⚡ Finish Today (Under 2 Hours)', 'fast'],
-        ['💰 Show Best Overall Ticket', 'all']
-      ].forEach(([lbl, flt]) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'br-q-chip'; b.textContent = lbl;
-        b.addEventListener('click', () => {
-          window.BackroomShared.sfxBell();
-          guideState.filter = flt;
-          guideState.step = 2;
-          renderGuideBox();
-          renderCourses();
-        });
-        wrap.appendChild(b);
-      });
+    if (nextMode === 'oneq') {
+      renderOneQuestionFlow();
+    } else if (nextMode === 'search') {
+      renderCourseCards();
     } else {
-      gBox.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div style="font-size:14px;font-weight:800;color:#7dd3fc;">✓ Top Picks for ${guideState.vibe.label}</div>
-          <div style="display:flex;gap:6px;">
-            <button class="br-pill" id="ch-g-again" type="button" style="padding:5px 11px;font-size:11.5px;">↺ Pick Different Vibe</button>
-            <button class="br-pill" id="ch-g-close" type="button" style="padding:5px 11px;font-size:11.5px;">Show All 33</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('ch-g-again').addEventListener('click', () => { guideState.step = 0; guideState.vibe = null; recommendedWhy = {}; renderGuideBox(); renderCourses(); });
-      document.getElementById('ch-g-close').addEventListener('click', () => { guideState.open = false; guideState.vibe = null; recommendedWhy = {}; renderGuideBox(); renderCourses(); });
+      document.getElementById('ch-list').style.display = 'none';
+      document.getElementById('ch-pacer-wrap').style.display = 'none';
+      renderMyJoshNotes();
+      refreshJoshRepliesFromServer();
     }
   }
 
-  document.getElementById('ch-guide-btn').addEventListener('click', () => {
+  document.getElementById('modeBtnOneQ').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(800);
+    setMode('oneq');
+  });
+  document.getElementById('modeBtnSearch').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(800);
+    setMode('search');
+  });
+  document.getElementById('modeBtnJosh').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(800);
+    setMode('josh');
+  });
+  document.getElementById('ch-jump-josh').addEventListener('click', () => {
     window.BackroomShared.sfxClick(820);
-    guideState.open = !guideState.open;
-    guideState.step = 0;
-    guideState.vibe = null;
-    recommendedWhy = {};
-    if (guideState.open) {
-      document.getElementById('ch-search').value = '';
-      document.querySelectorAll('#ch-cat-chips [data-cat]').forEach(x => x.classList.remove('active'));
-    } else {
-      activeCat = 'all';
-      document.querySelector('#ch-cat-chips [data-cat="all"]').classList.add('active');
+    setMode('josh');
+  });
+
+  function renderOneQuestionFlow() {
+    const stage = document.getElementById('oneQStage');
+    const listEl = document.getElementById('ch-list');
+    const pacerWrap = document.getElementById('ch-pacer-wrap');
+
+    if (oneQState.step === 0) {
+      // STRICTLY ONE QUESTION ON SCREEN — hide list & pacer underneath!
+      listEl.style.display = 'none';
+      pacerWrap.style.display = 'none';
+      stage.innerHTML = `
+        <div class="ch-oneq-card">
+          <div class="ch-step-pill">Question 1 of 2</div>
+          <div class="ch-oneq-title">What kind of skill or work sounds least boring?</div>
+          <div class="ch-big-choices" id="oneq-vibe-list"></div>
+          <button type="button" class="ch-quiet-link" id="oneq-to-search">Or use Search &amp; Tabs instead →</button>
+        </div>
+      `;
+      const vWrap = document.getElementById('oneq-vibe-list');
+      GUIDE_VIBES.forEach(v => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ch-big-choice';
+        b.innerHTML = '<span>' + v.label + '</span><span style="color:#38bdf8;">›</span>';
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxClick(840);
+          oneQState.vibe = v;
+          oneQState.step = 1;
+          renderOneQuestionFlow();
+        });
+        vWrap.appendChild(b);
+      });
+      document.getElementById('oneq-to-search').addEventListener('click', () => setMode('search'));
+      return;
     }
-    renderGuideBox();
-    renderCourses();
+
+    if (oneQState.step === 1) {
+      listEl.style.display = 'none';
+      pacerWrap.style.display = 'none';
+      stage.innerHTML = `
+        <div class="ch-oneq-card">
+          <div class="ch-step-pill">Question 2 of 2 · ${oneQState.vibe.label}</div>
+          <div class="ch-oneq-title">How do you want to start?</div>
+          <div class="ch-big-choices" id="oneq-flt-list"></div>
+          <button type="button" class="ch-quiet-link" id="oneq-back-q1">← Pick a different topic</button>
+        </div>
+      `;
+      const fWrap = document.getElementById('oneq-flt-list');
+      [
+        ['★ 100% Free ($0 Direct Sign-Up)', 'free', true],
+        ['⚡ Quickest Today (Under 2 Hours)', 'fast', false],
+        ['🏆 Show All Top Picks (Free + Paid)', 'all', false]
+      ].forEach(([lbl, flt, isFreeHi]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ch-big-choice' + (isFreeHi ? ' free-hi' : '');
+        b.innerHTML = '<span>' + lbl + '</span><span>›</span>';
+        b.addEventListener('click', () => {
+          window.BackroomShared.sfxBell();
+          oneQState.filter = flt;
+          oneQState.step = 2;
+          renderOneQuestionFlow();
+        });
+        fWrap.appendChild(b);
+      });
+      document.getElementById('oneq-back-q1').addEventListener('click', () => {
+        oneQState.step = 0;
+        renderOneQuestionFlow();
+      });
+      return;
+    }
+
+    // Step 2: Matched Results Header + Filtered Cards
+    stage.innerHTML = `
+      <div class="ch-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-color:rgba(56,189,248,0.45);">
+        <div>
+          <div style="font-size:14px;font-weight:830;color:#e0f2fe;">✓ Matches for ${oneQState.vibe.label}</div>
+          <div style="font-size:11.8px;color:#94a3b8;">${oneQState.filter === 'free' ? '100% Free direct sign-up links' : 'Tap any class to go straight to sign-up'}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="br-pill" id="oneq-restart" style="padding:6px 11px;font-size:11.5px;">↺ Start Over</button>
+          <button type="button" class="br-pill" id="oneq-all-tabs" style="padding:6px 11px;font-size:11.5px;">🔍 All Tabs</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('oneq-restart').addEventListener('click', () => {
+      oneQState.step = 0;
+      oneQState.vibe = null;
+      renderOneQuestionFlow();
+    });
+    document.getElementById('oneq-all-tabs').addEventListener('click', () => setMode('search'));
+    renderCourseCards();
+  }
+
+  // Search & Tabs events
+  const searchIn = document.getElementById('ch-search');
+  const clearBtn = document.getElementById('ch-search-clear');
+  searchIn.addEventListener('input', () => {
+    clearBtn.style.display = searchIn.value ? 'block' : 'none';
+    renderCourseCards();
+  });
+  clearBtn.addEventListener('click', () => {
+    searchIn.value = '';
+    clearBtn.style.display = 'none';
+    renderCourseCards();
+    searchIn.focus();
   });
 
   document.querySelectorAll('#ch-cat-chips [data-cat]').forEach(b => {
     b.addEventListener('click', () => {
       window.BackroomShared.sfxClick(780);
-      guideState.open = false; guideState.vibe = null; recommendedWhy = {}; renderGuideBox();
       activeCat = b.dataset.cat;
       document.querySelectorAll('#ch-cat-chips [data-cat]').forEach(x => x.classList.toggle('active', x === b));
-      renderCourses();
+      renderCourseCards();
     });
   });
-  document.getElementById('ch-search').addEventListener('input', renderCourses);
 
-  function renderCourses() {
-    const q = document.getElementById('ch-search').value.trim().toLowerCase();
+  function renderCourseCards() {
     const box = document.getElementById('ch-list');
-    const earnedCount = Object.keys(earnedMap).length;
-    document.getElementById('ch-earned-summary').textContent =
-      earnedCount + ' earned · Tap ✓ Earned on any course to push it straight to your Resume';
+    const pacerWrap = document.getElementById('ch-pacer-wrap');
+    box.style.display = 'block';
 
     let pool = COURSES.slice();
-    recommendedWhy = {};
-    if (guideState.open && guideState.step === 2 && guideState.vibe) {
-      const v = guideState.vibe;
+    let whyReason = '';
+
+    if (activeMode === 'oneq' && oneQState.step === 2 && oneQState.vibe) {
+      const v = oneQState.vibe;
+      whyReason = v.why;
       let picks = v.picks.map(id => COURSES.find(c => c.id === id)).filter(Boolean);
-      if (guideState.filter === 'free') {
+      if (oneQState.filter === 'free') {
         const freePicks = picks.filter(c => c.free);
-        pool = freePicks.length ? freePicks : COURSES.filter(c => c.free).slice(0, 4);
-      } else if (guideState.filter === 'fast') {
-        const fastPicks = picks.filter(c => /min|1 hr|90 min|2 hr/.test(c.time));
-        pool = fastPicks.length ? fastPicks : picks.slice(0, 3);
+        pool = freePicks.length ? freePicks : COURSES.filter(c => c.free).slice(0, 5);
+      } else if (oneQState.filter === 'fast') {
+        const fastPicks = picks.filter(c => /min|1 hr|90 min|2 hr/i.test(c.time));
+        pool = fastPicks.length ? fastPicks : picks.slice(0, 4);
       } else {
         pool = picks;
       }
-      pool.forEach(c => { recommendedWhy[c.id] = v.why; });
     } else {
+      const q = searchIn.value.trim().toLowerCase();
       if (activeCat === 'free') pool = pool.filter(c => c.free);
       else if (activeCat !== 'all') pool = pool.filter(c => c.cat === activeCat);
+      if (q) {
+        pool = window.BackroomSearch
+          ? window.BackroomSearch.searchCourses(q, pool)
+          : pool.filter(c => (c.title + ' ' + c.jobs + ' ' + c.org).toLowerCase().indexOf(q) !== -1);
+      }
     }
-    const filtered = q
-      ? (window.BackroomSearch ? window.BackroomSearch.searchCourses(q, pool) : pool.filter(c => (c.title + ' ' + c.jobs).toLowerCase().indexOf(q) !== -1))
-      : pool;
+
+    const hasCprVisible = pool.some(c => c.cat === 'cpr');
+    pacerWrap.style.display = hasCprVisible ? 'flex' : 'none';
 
     box.innerHTML = '';
-    if (!filtered.length) {
-      box.innerHTML = `<div class="ch-card" style="text-align:center;color:#94a3b8;">No matching courses — clear search or tap All (33).</div>`;
+    if (!pool.length) {
+      box.innerHTML = '<div class="ch-card" style="text-align:center;color:#94a3b8;">No matching classes in this tab — tap <strong>All (33)</strong> or clear your search.</div>';
       return;
     }
 
-    filtered.forEach(c => {
+    pool.forEach(c => {
       const isEarned = Boolean(earnedMap[c.id]);
       const cheatOpen = Boolean(openCheats[c.id]);
       const card = document.createElement('div');
       card.className = 'ch-card' + (isEarned ? ' earned' : '');
+      const ctaLabel = c.free ? 'Direct Free Sign-Up ↗' : 'Direct Course Sign-Up ↗';
+      const extraVideoBtn = c.videoUrl
+        ? `<a class="br-pill" href="${c.videoUrl}" target="_blank" rel="noopener" style="padding:7px 11px;font-size:12px;">▶ 90s Video</a>`
+        : '';
+
       card.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-          <div>
-            <div style="font-size:15.5px;font-weight:830;color:#fffbeb;">${c.title}</div>
-            <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${c.org} · ${c.mode}</div>
-          </div>
-        </div>
+        <div style="font-size:15.5px;font-weight:830;color:#fffbeb;">${c.title}</div>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${c.org} · ${c.mode}</div>
         <div class="ch-badges">
           <span class="ch-badge ${c.free ? 'free' : 'paid'}">${c.cost}</span>
           <span class="ch-badge">⏱ ${c.time}</span>
         </div>
-        ${recommendedWhy[c.id] ? `<div class="ch-why-tag">🧭 Why this fits: ${recommendedWhy[c.id]}</div>` : ""}
-        <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:10px;"><strong style="color:#fde68a;">Unlocks:</strong> ${c.jobs}</div>
-        <div class="br-action-row" style="justify-content:space-between;">
-          <div style="display:flex;gap:7px;flex-wrap:wrap;">
-            <a class="br-pill gold" href="${c.url}" target="_blank" rel="noopener" style="padding:7px 13px;font-size:12px;">Start Official Course ↗</a>
-            <button class="br-pill ch-cheat-btn" type="button" style="padding:7px 12px;font-size:12px;">${cheatOpen ? '▾ Hide Exam Keys' : '⚡ Exam Cheat-Sheet'}</button>
+        ${whyReason ? `<div style="font-size:12px;color:#7dd3fc;margin-bottom:7px;">✓ ${whyReason}</div>` : ''}
+        <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:10px;"><strong style="color:#fde68a;">Helps with:</strong> ${c.jobs}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <a class="br-pill gold" href="${c.url}" target="_blank" rel="noopener" style="padding:7px 13px;font-size:12px;">${ctaLabel}</a>
+            ${extraVideoBtn}
+            <button class="br-pill ch-cheat-btn" type="button" style="padding:7px 11px;font-size:12px;">${cheatOpen ? '▾ Hide Keys' : '⚡ Exam Keys'}</button>
           </div>
-          <button class="br-pill ch-earn-btn ${isEarned ? 'gold' : ''}" type="button" style="padding:7px 12px;font-size:12px;">
-            ${isEarned ? '✓ On My Resume' : '+ Mark Earned'}
+          <button class="br-pill ch-earn-btn ${isEarned ? 'gold' : ''}" type="button" style="padding:7px 11px;font-size:12px;">
+            ${isEarned ? '✓ On Resume' : '+ Resume'}
           </button>
         </div>
         <div class="ch-cheat ${cheatOpen ? 'open' : ''}">${c.cheat}</div>
@@ -952,19 +1359,274 @@ document.title = "backRoom · Free Class Finder, CPR & Certs";
       card.querySelector('.ch-cheat-btn').addEventListener('click', () => {
         openCheats[c.id] = !openCheats[c.id];
         window.BackroomShared.sfxClick(760);
-        renderCourses();
+        renderCourseCards();
       });
       card.querySelector('.ch-earn-btn').addEventListener('click', () => {
         saveEarned(c, !isEarned);
-        renderCourses();
+        renderCourseCards();
       });
       box.appendChild(card);
     });
   }
 
-  renderCourses();
-})();
+  // =========================================================================
+  // ASK UNCLE JOSH, SPOT A MISTAKE & BUILD-TOGETHER SUGGESTIONS
+  // =========================================================================
+  let ujKind = 'question';
+  const kindLabels = {
+    question: ['Your question for Uncle Josh', 'Ask about a free class, a skill you want to learn, or where to start...'],
+    mistake: ['What mistake or broken link did you spot?', 'Tell Uncle Josh what broke or looked wrong — you can’t fix mistakes without making them...'],
+    suggestion: ['What should we build or make easier together?', 'Share your idea or suggestion to help backRoom grow...']
+  };
 
+  document.querySelectorAll('#uj-kind-btns [data-kind]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(790);
+      ujKind = btn.dataset.kind;
+      document.querySelectorAll('#uj-kind-btns [data-kind]').forEach(b => b.classList.toggle('active', b === btn));
+      const pair = kindLabels[ujKind] || kindLabels.question;
+      document.getElementById('uj-msg-lbl').textContent = pair[0];
+      document.getElementById('uj-msg').placeholder = pair[1];
+    });
+  });
+
+  const ujMsgEl = document.getElementById('uj-msg');
+  const crisisRe = /\b(suicide|kill myself|end my life|self[- ]harm|hurt myself|overdose|bleeding out|chest pain|can't breathe|911)\b/i;
+  ujMsgEl.addEventListener('input', () => {
+    document.getElementById('uj-crisis-box').style.display = crisisRe.test(ujMsgEl.value) ? 'block' : 'none';
+  });
+
+  function readSavedJoshNotes() {
+    const arr = window.BackroomShared.readJSON('br_uncle_josh_notes_v1', []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function writeSavedJoshNotes(arr) {
+    window.BackroomShared.writeJSON('br_uncle_josh_notes_v1', arr);
+  }
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderMyJoshNotes() {
+    const wrap = document.getElementById('uj-my-notes');
+    const list = readSavedJoshNotes();
+    if (!list.length) {
+      wrap.innerHTML = '';
+      return;
+    }
+    const badgeMap = { question: '💬 Question', mistake: '🛠️ Mistake Spotted', suggestion: '💡 Suggestion' };
+    let html = '<div style="font-size:13px;font-weight:800;color:#cbd5e1;margin:12px 0 8px 2px;">Your Notes &amp; Uncle Josh’s Replies (stored privately on this device)</div>';
+    list.forEach(n => {
+      html += `
+        <div class="uj-note-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="ch-badge">${badgeMap[n.kind] || '💬 Note'} · ${escHtml(n.id)}</span>
+            <button type="button" class="br-icon-x" data-delnote="${escHtml(n.id)}" title="Remove note">✕</button>
+          </div>
+          <div style="font-size:13.2px;color:#f8fafc;margin-top:7px;white-space:pre-wrap;">${escHtml(n.message)}</div>
+          ${n.reply
+            ? `<div style="margin-top:9px;padding:9px 11px;border-radius:11px;background:rgba(251,191,36,0.13);border:1px solid rgba(251,191,36,0.4);font-size:13px;color:#fef3c7;"><strong>Uncle Josh:</strong> ${escHtml(n.reply)}</div>`
+            : `<div style="margin-top:7px;font-size:11.5px;color:#94a3b8;">Sent — check back here anytime for Uncle Josh’s reply.</div>`}
+        </div>
+      `;
+    });
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('[data-delnote]').forEach(b => {
+      b.addEventListener('click', async () => {
+        const tid = b.getAttribute('data-delnote');
+        const cur = readSavedJoshNotes();
+        const target = cur.find(x => x.id === tid);
+        writeSavedJoshNotes(cur.filter(x => x.id !== tid));
+        renderMyJoshNotes();
+        if (target && target.readToken) {
+          try {
+            await fetch('/api/uncle-josh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'delete_own', id: tid, readToken: target.readToken })
+            });
+          } catch (_e) {}
+        }
+      });
+    });
+  }
+
+  async function refreshJoshRepliesFromServer() {
+    const cur = readSavedJoshNotes();
+    if (!cur.length) return;
+    const pairs = cur.filter(n => n.id && n.readToken).map(n => n.id + ':' + n.readToken).join(',');
+    if (!pairs) return;
+    try {
+      const resp = await fetch('/api/uncle-josh?tickets=' + encodeURIComponent(pairs));
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data || !Array.isArray(data.notes)) return;
+      const byId = {};
+      data.notes.forEach(n => { byId[n.id] = n; });
+      let changed = false;
+      const updated = cur.map(n => {
+        if (byId[n.id] && byId[n.id].reply && byId[n.id].reply !== n.reply) {
+          changed = true;
+          return Object.assign({}, n, { reply: byId[n.id].reply, repliedAt: byId[n.id].repliedAt });
+        }
+        return n;
+      });
+      if (changed) {
+        writeSavedJoshNotes(updated);
+        renderMyJoshNotes();
+      }
+    } catch (_e) {}
+  }
+
+  document.getElementById('uj-send-btn').addEventListener('click', async () => {
+    const msg = ujMsgEl.value.trim();
+    const nick = document.getElementById('uj-nick').value.trim();
+    const consent = document.getElementById('uj-consent').checked;
+    if (msg.length < 4) {
+      window.BackroomShared.toast('Write your question, mistake, or idea first!');
+      ujMsgEl.focus();
+      return;
+    }
+    if (!consent) {
+      window.BackroomShared.toast('Check the safety & ground-rules box right above Send');
+      return;
+    }
+    const btn = document.getElementById('uj-send-btn');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    try {
+      const resp = await fetch('/api/uncle-josh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'submit',
+          kind: ujKind,
+          nickname: nick || 'Friend',
+          message: msg,
+          acceptedTerms: true,
+          roomContext: 'Free Classes & CPR'
+        })
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data && data.ok && data.note) {
+        const cur = readSavedJoshNotes();
+        cur.unshift(data.note);
+        writeSavedJoshNotes(cur.slice(0, 25));
+        ujMsgEl.value = '';
+        document.getElementById('uj-crisis-box').style.display = 'none';
+        window.BackroomShared.sfxBell();
+        window.BackroomShared.toast('Forwarded to Uncle Josh! Check back here anytime for his reply.');
+        renderMyJoshNotes();
+      } else {
+        // Offline / preview fallback saves locally so their note is never lost
+        const localNote = {
+          id: 'UJ-LOCAL-' + Math.floor(1000 + Math.random() * 9000),
+          readToken: '',
+          kind: ujKind,
+          nickname: nick || 'Friend',
+          message: msg,
+          createdAt: Date.now(),
+          reply: ''
+        };
+        const cur = readSavedJoshNotes();
+        cur.unshift(localNote);
+        writeSavedJoshNotes(cur.slice(0, 25));
+        ujMsgEl.value = '';
+        window.BackroomShared.sfxBell();
+        window.BackroomShared.toast((data && data.error) ? data.error : 'Saved note on device!');
+        renderMyJoshNotes();
+      }
+    } catch (_err) {
+      window.BackroomShared.toast('Check connection and try again');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '📨 Send to Uncle Josh';
+    }
+  });
+
+  // Creator Inbox for Uncle Josh to read & reply right from his phone
+  document.getElementById('uj-creator-toggle').addEventListener('click', () => {
+    const p = document.getElementById('uj-creator-panel');
+    p.style.display = (p.style.display === 'none') ? 'block' : 'none';
+  });
+
+  async function loadCreatorInbox() {
+    const pin = document.getElementById('uj-pin-in').value.trim();
+    const box = document.getElementById('uj-creator-list');
+    if (!pin) { window.BackroomShared.toast('Enter Creator PIN'); return; }
+    try {
+      const resp = await fetch('/api/uncle-josh', { headers: { 'X-Creator-Pin': pin } });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.ok) {
+        box.innerHTML = '<div style="color:#fca5a5;font-size:12.5px;">Invalid Creator PIN.</div>';
+        return;
+      }
+      const notes = data.notes || [];
+      if (!notes.length) {
+        box.innerHTML = '<div style="color:#94a3b8;font-size:12.5px;">No messages yet!</div>';
+        return;
+      }
+      box.innerHTML = '';
+      notes.forEach(n => {
+        const d = document.createElement('div');
+        d.className = 'uj-note-card';
+        d.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:12.5px;color:#fde68a;">[${escHtml(n.kind)}] ${escHtml(n.nickname)} (${escHtml(n.id)})</strong>
+            <button type="button" class="br-icon-x" data-cdel="${escHtml(n.id)}">✕</button>
+          </div>
+          <div style="font-size:13px;color:#f8fafc;margin:6px 0;white-space:pre-wrap;">${escHtml(n.message)}</div>
+          <div style="display:flex;gap:6px;">
+            <input type="text" class="br-input" data-creply="${escHtml(n.id)}" value="${escHtml(n.reply || '').replace(/"/g, '&quot;')}" placeholder="Write Uncle Josh reply..." style="margin:0;flex:1;font-size:14px !important;padding:7px 10px;">
+            <button type="button" class="br-pill gold" data-csend="${escHtml(n.id)}" style="padding:6px 11px;font-size:12px;">Reply</button>
+          </div>
+        `;
+        d.querySelector('[data-csend]').addEventListener('click', async () => {
+          const val = d.querySelector('[data-creply]').value.trim();
+          await fetch('/api/uncle-josh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Creator-Pin': pin },
+            body: JSON.stringify({ action: 'reply', id: n.id, reply: val })
+          });
+          window.BackroomShared.toast('Reply saved for ' + n.id);
+          loadCreatorInbox();
+        });
+        d.querySelector('[data-cdel]').addEventListener('click', async () => {
+          await fetch('/api/uncle-josh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Creator-Pin': pin },
+            body: JSON.stringify({ action: 'creator_delete', id: n.id })
+          });
+          loadCreatorInbox();
+        });
+        box.appendChild(d);
+      });
+    } catch (_e) {
+      box.innerHTML = '<div style="color:#fca5a5;font-size:12.5px;">Could not load inbox.</div>';
+    }
+  }
+  document.getElementById('uj-pin-load').addEventListener('click', loadCreatorInbox);
+
+  // Deep-link support (?tab=josh, #josh, ?tab=search, or BACKROOM_SUBTAB postMessage)
+  function applyInitialSubtab() {
+    try {
+      const sp = new URLSearchParams(window.location.search || '');
+      const h = (window.location.hash || '').replace(/^#/, '');
+      const tab = sp.get('tab') || h;
+      if (tab === 'josh' || tab === 'unclejosh') { setMode('josh'); return; }
+      if (tab === 'search' || tab === 'free') { setMode('search'); return; }
+    } catch (_e) {}
+    setMode('oneq');
+  }
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.type === 'BACKROOM_SUBTAB') {
+      if (ev.data.subtab === 'josh') setMode('josh');
+      else if (ev.data.subtab === 'search') setMode('search');
+    }
+  });
+
+  applyInitialSubtab();
+})();
 </script>
 </body>
 </html>

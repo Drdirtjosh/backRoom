@@ -1,5 +1,5 @@
 /* backRoom Service Worker v9 — Weak-Signal & Offline Instant Cache */
-const CACHE_NAME = "backroom-signal-cache-v27-v18-4";
+const CACHE_NAME = "backroom-signal-cache-v28-v18-5";
 const CORE_SHELL = [
   './',
   './index.html',

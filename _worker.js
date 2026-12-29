@@ -23,7 +23,8 @@ const MEM_STORE = {
   mpRooms: {},
   forgePasses: {},
   customTickets: [],
-  uncleJoshNotes: []
+  uncleJoshNotes: [],
+  writerQuotas: {}
 };
 
 const WORDS_PER_PAGE = 250;
@@ -403,6 +404,579 @@ async function runGeminiSafetyScreen(apiKey, title, author, ageShelf, fullText) 
   const txt = (((data.candidates || [])[0] || {}).content || {}).parts?.[0]?.text || "";
   if (!txt) return null;
   return JSON.parse(txt);
+}
+
+
+// =============================================================================
+// BOOKMAKER-GRADE NOVEL WRITER & STORY BIBLE ENGINE (/api/novel-writer)
+// =============================================================================
+const WRITER_DAILY_TURN_CAP = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+let _brCachedGateway = "";
+let _brCachedWriterModel = "";
+const _brUnavailableModels = new Set();
+
+function getBackroomGeminiKey(env) {
+  if (!env || typeof env !== "object") return "";
+  const direct = env.GEMINI_API_KEY || env.GOOGLE_AI_API_KEY || env.GOOGLE_API_KEY || env.GEMINI_KEY || env.API_KEY;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  for (const k of Object.keys(env)) {
+    const norm = String(k || "").trim().toUpperCase();
+    const val = env[k];
+    if (typeof val !== "string" || !val.trim()) continue;
+    const cleanVal = val.trim();
+    if (norm === "GEMINI_API_KEY" || norm === "GOOGLE_AI_API_KEY" || norm === "GOOGLE_API_KEY" || norm === "GEMINI_KEY") {
+      return cleanVal;
+    }
+    if (/^AIza[0-9A-Za-z_-]{28,}$/.test(cleanVal) || /^AQ\.[0-9A-Za-z_-]{20,}$/.test(cleanVal)) {
+      return cleanVal;
+    }
+  }
+  return "";
+}
+
+function escapeRawNewlinesInJsonStrings(str) {
+  let out = "";
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (esc) {
+      out += ch;
+      esc = false;
+      continue;
+    }
+    if (ch === "\\") {
+      out += ch;
+      esc = true;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = !inStr;
+      out += ch;
+      continue;
+    }
+    if (inStr && ch === "\n") {
+      out += "\\n";
+      continue;
+    }
+    if (inStr && ch === "\r") {
+      continue;
+    }
+    if (inStr && ch === "\t") {
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseLooseWriterJson(rawTxt) {
+  if (!rawTxt || typeof rawTxt !== "string") return null;
+  const cleaned = rawTxt.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const candidates = [cleaned];
+  const fb = cleaned.indexOf("{");
+  const lb = cleaned.lastIndexOf("}");
+  if (fb !== -1 && lb > fb) candidates.push(cleaned.slice(fb, lb + 1));
+  for (const cand of candidates) {
+    try {
+      return JSON.parse(cand);
+    } catch (_e1) {
+      try {
+        return JSON.parse(escapeRawNewlinesInJsonStrings(cand));
+      } catch (_e2) {}
+    }
+  }
+  return null;
+}
+
+function buildWriterGenerateUrl(gateway, modelId, apiKey) {
+  if (gateway === "vertex") {
+    return `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  }
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+function getWriterGateways(apiKey) {
+  if (_brCachedGateway === "vertex") return ["vertex", "aistudio"];
+  if (_brCachedGateway === "aistudio") return ["aistudio", "vertex"];
+  if (String(apiKey || "").startsWith("AQ.")) return ["vertex", "aistudio"];
+  return ["aistudio", "vertex"];
+}
+
+async function fetchWithWriterTimeout(url, init, timeoutMs) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, Object.assign({}, init, { signal: ctrl.signal }));
+    clearTimeout(tid);
+    return r;
+  } catch (_e) {
+    clearTimeout(tid);
+    return null;
+  }
+}
+
+async function callBackroomWriterJson(env, systemInstruction, userPrompt, temperature = 0.65) {
+  const apiKey = getBackroomGeminiKey(env);
+  const customModel = (env && env.NOVEL_WRITER_MODEL) ? String(env.NOVEL_WRITER_MODEL).trim() : "";
+  const baseRoster = [customModel, "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean);
+  const ordered = (_brCachedWriterModel && !_brUnavailableModels.has(_brCachedWriterModel))
+    ? [_brCachedWriterModel, ...baseRoster.filter(m => m !== _brCachedWriterModel)]
+    : baseRoster;
+  const models = ordered.filter(m => !_brUnavailableModels.has(m));
+  if (!models.length) {
+    _brUnavailableModels.clear();
+    models.push(...baseRoster);
+  }
+
+  let lastErr = "";
+  if (apiKey) {
+    const gateways = getWriterGateways(apiKey);
+    const deadGateways = new Set();
+
+    for (const modelId of models) {
+      const is3Plus = modelId.startsWith("gemini-3");
+      const is25Flash = modelId === "gemini-2.5-flash";
+      const is25Lite = modelId.startsWith("gemini-2.5-flash-lite");
+      const omitTemp = modelId.startsWith("gemini-3.6") || modelId.startsWith("gemini-3.7") || modelId.startsWith("gemini-3.8") || modelId.startsWith("gemini-4");
+
+      const genCfg = {
+        maxOutputTokens: 6144,
+        responseMimeType: "application/json"
+      };
+      if (!omitTemp && typeof temperature === "number") genCfg.temperature = temperature;
+      if (is3Plus) genCfg.thinkingConfig = { thinkingLevel: "LOW" };
+      else if (is25Flash) genCfg.thinkingConfig = { thinkingBudget: 256 };
+      else if (is25Lite) genCfg.thinkingConfig = { thinkingBudget: 0 };
+
+      for (const gw of gateways) {
+        if (deadGateways.has(gw)) continue;
+        const isVertex = gw === "vertex";
+        const sysObj = isVertex
+          ? { role: "system", parts: [{ text: systemInstruction }] }
+          : { parts: [{ text: systemInstruction }] };
+        const endpoint = buildWriterGenerateUrl(gw, modelId, apiKey);
+
+        let resp = await fetchWithWriterTimeout(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: sysObj,
+            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+            generationConfig: genCfg
+          })
+        }, 25000);
+
+        if (resp && resp.status === 400 && genCfg.thinkingConfig) {
+          const bareCfg = omitTemp
+            ? { maxOutputTokens: 6144, responseMimeType: "application/json" }
+            : { temperature, maxOutputTokens: 6144, responseMimeType: "application/json" };
+          resp = await fetchWithWriterTimeout(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: sysObj,
+              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+              generationConfig: bareCfg
+            })
+          }, 25000);
+        }
+
+        if (!resp) {
+          lastErr = `Timed out waiting for ${modelId}`;
+          continue;
+        }
+        if (!resp.ok) {
+          const errJson = await resp.json().catch(() => null);
+          const errMsg = String(errJson?.error?.message || `HTTP ${resp.status}`);
+          lastErr = errMsg.slice(0, 180);
+          if (resp.status === 401 || resp.status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|credentials/i.test(errMsg)) {
+            deadGateways.add(gw);
+            continue;
+          }
+          if (resp.status === 404 || /not found|no longer available|retired|deprecated/i.test(errMsg)) {
+            if (gw === (String(apiKey).startsWith("AQ.") ? "vertex" : "aistudio")) {
+              _brUnavailableModels.add(modelId);
+            }
+          }
+          continue;
+        }
+
+        const data = await resp.json().catch(() => null);
+        const blockReason = data?.promptFeedback?.blockReason || "";
+        const finishReason = data?.candidates?.[0]?.finishReason || "";
+        if (blockReason || /^(?:SAFETY|PROHIBITED_CONTENT|BLOCKLIST)$/i.test(String(finishReason))) {
+          return { _safetyBlocked: true, reason: "That scene pushed past our teen-safe story boundary—try steering the conflict a slightly different way." };
+        }
+
+        const allParts = data?.candidates?.[0]?.content?.parts || [];
+        const nonThought = allParts
+          .filter(p => p && !p.thought && typeof p.text === "string")
+          .map(p => p.text)
+          .join("\n")
+          .trim();
+        const parsed = parseLooseWriterJson(nonThought);
+        if (parsed && typeof parsed === "object") {
+          _brCachedGateway = gw;
+          _brCachedWriterModel = modelId;
+          parsed._model = modelId;
+          return parsed;
+        }
+        for (let i = allParts.length - 1; i >= 0; i--) {
+          const pTxt = allParts[i] && typeof allParts[i].text === "string" ? allParts[i].text : "";
+          const alt = parseLooseWriterJson(pTxt);
+          if (alt && typeof alt === "object") {
+            _brCachedGateway = gw;
+            _brCachedWriterModel = modelId;
+            alt._model = modelId;
+            return alt;
+          }
+        }
+      }
+    }
+  }
+
+  // Optional Cloudflare Workers AI fallback if bound on the Worker
+  if (env && env.AI && typeof env.AI.run === "function") {
+    try {
+      const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        messages: [
+          { role: "system", content: systemInstruction + "\nRespond with ONLY valid JSON." },
+          { role: "user", content: userPrompt }
+        ],
+        temperature: 0.6,
+        max_tokens: 4096
+      });
+      const raw = (out && typeof out === "object" && out.response && typeof out.response === "object")
+        ? out.response
+        : parseLooseWriterJson(typeof out === "string" ? out : String((out && (out.response || out.result)) || ""));
+      if (raw && typeof raw === "object") {
+        raw._model = "cf-llama-3.3-70b";
+        return raw;
+      }
+    } catch (_cfErr) {}
+  }
+
+  return {
+    _failed: true,
+    reason: !apiKey
+      ? "GEMINI_API_KEY is not set on this Cloudflare Worker yet."
+      : (lastErr || "Story writer is busy right now—try sending that again in a moment.")
+  };
+}
+
+const BOOKMAKER_NOVEL_LAWS =
+  "MANDATORY BOOKMAKER STORYTELLING & COMPREHENSIVE LOGIC LAWS:\n" +
+  "1. PICK ONE REAL, DISTINCT STORY SHAPE (ZERO COOKIE-CUTTER TEMPLATES!): Match the user's exact world, genre, tone, and premise using the ONE narrative engine that genuinely fits:\n" +
+  "   - Trail-of-Clues Mystery (spotting a concrete anomaly where each real clue logically unlocks the next discovery and raises personal cost)\n" +
+  "   - High-Stakes Pursuit or Lost-and-Found (one specific target, mistake, or missing thing drives every chapter forward without wandering)\n" +
+  "   - Mix-Up or Cover-Up Spiraling Sideways (trying to patch or hide an everyday slip creates bigger, logical consequences)\n" +
+  "   - Building, Fixing, or Pulling Off Something Real (first try fails for an obvious physical/human reason; noticing a real detail unlocks the next move)\n" +
+  "   - Rivalry, Tryout, or Pressure Test (skill, nerve, and an unexpected character turn decide the outcome)\n" +
+  "   - Stepping Up for Someone Stuck or Overlooked (helping someone pulls the lead into an earned conflict)\n" +
+  "   - Hidden World or Strange Discovery (crossing into an overlooked place with clear internal rules and real stakes)\n" +
+  "2. STRICT CAUSE-AND-EFFECT ('Because of that...' / 'But when...'): Every scene and every chapter MUST directly cause the next. Never drop a plot thread, never repeat an earlier scene, and never materialize unintroduced props or convenient coincidences.\n" +
+  "3. MANDATORY CAST & COMPANION INTRODUCTION RULE: NEVER refer to a secondary character in action or dialogue before introducing who they are and their concrete relationship to the protagonist right in prose when they first enter! Keep cast names, pronouns, relationships, and POV 100% consistent across all chapters.\n" +
+  "4. PROP & DETAIL COMMON SENSE: Every item, place, or quirk the Editor mentions must play a physically believable, logical role in causing trouble or solving the problem—never pulled out and forgotten.\n" +
+  "5. NATURAL SPOKEN AMERICAN ENGLISH & ZERO AI CLICHE FIREWALL: Write vivid, clean, page-turning YA / crossover fiction (ages 13–18+) in 100% natural spoken American English with all articles ('a', 'an', 'the') intact. ZERO dropped-article telegraph lines, ZERO stiff AI clichés ('little did they know', 'a wave of emotion', 'shivers down spine', 'let out a breath they didn't know they were holding', 'a testament to'), ZERO obscure tech/laptop-model/frame-rate jargon, and ZERO preachy lecturing. Keep content PG-13 / teen-safe.\n";
+
+function formatPlotSummaryFromBible(bible) {
+  if (!bible || typeof bible !== "object") return "";
+  const lines = [];
+  if (bible.premise) lines.push("Premise & World: " + String(bible.premise).trim());
+  if (bible.protagonist) lines.push("Lead & Stakes: " + String(bible.protagonist).trim());
+  if (Array.isArray(bible.cast) && bible.cast.length) {
+    lines.push("Cast & Bonds: " + bible.cast.map(c => String(c || "").trim()).filter(Boolean).join(" · "));
+  }
+  if (bible.plotShape) {
+    lines.push("Story Engine: " + String(bible.plotShape).trim() + (bible.pov === "first" ? " (First-Person Voice)" : " (Close Third-Person Voice)"));
+  }
+  if (Array.isArray(bible.arcBeats) && bible.arcBeats.length) {
+    lines.push("Chapter-by-Chapter Story Plan:\n" + bible.arcBeats.map((b, idx) => {
+      const clean = String(b || "").trim().replace(/^(?:ch(?:apter)?\s*\d+\s*[:.—-]\s*)/i, "");
+      return "Ch " + (idx + 1) + ": " + clean;
+    }).join("\n"));
+  }
+  return lines.join("\n\n");
+}
+
+function normalizeChapterProse(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map(p => String(p || "").trim()).filter(Boolean).join("\n\n");
+  }
+  const txt = String(raw || "").replace(/\r\n/g, "\n").trim();
+  if (!txt) return "";
+  // Ensure clean double-newline paragraph breaks even if model used single newlines
+  const doubleSplit = txt.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+  if (doubleSplit.length >= 4) return doubleSplit.join("\n\n");
+  return txt.split(/\n+/).map(p => p.trim()).filter(Boolean).join("\n\n");
+}
+
+async function handleBackroomNovelWriter(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const mode = String(body.mode || "plan_and_ch1").trim();
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const authorKey = String(body.deviceId || ip).slice(0, 64);
+  const pin = request.headers.get("X-Creator-Pin") || "";
+  const isCreator = isCreatorPinValid(pin, env);
+
+  // Child-safe prompt check ($0 before hitting Gemini)
+  const userTextToCheck = [body.world, body.hero, body.spark, body.direction, body.instruction, body.title].filter(Boolean).join(" ");
+  const safety = runChildSafePromptFilter(body.title || "", userTextToCheck);
+  if (!safety.safe) {
+    return jsonResp({ ok: false, error: safety.reason.replace(/game theme/gi, "story").replace(/\s*—\s*no build.*$/i, "") }, 400);
+  }
+
+  // Per-author rolling 24h anti-abuse guard
+  if (!isCreator) {
+    const wQuotas = await kvRead(env, "writerQuotas", {});
+    const now = Date.now();
+    const recent = (Array.isArray(wQuotas[authorKey]) ? wQuotas[authorKey] : []).filter(ts => (now - Number(ts || 0)) < DAY_MS);
+    if (recent.length >= WRITER_DAILY_TURN_CAP) {
+      return jsonResp({ ok: false, error: "You've hit today's 60-chapter AI writer limit—use Dump to keep editing by hand or pick back up tomorrow!" }, 429);
+    }
+    recent.push(now);
+    wQuotas[authorKey] = recent;
+    await kvWrite(env, "writerQuotas", wQuotas);
+  }
+
+  if (mode === "plan_and_ch1") {
+    const world = String(body.world || "").trim().slice(0, 600);
+    const hero = String(body.hero || "").trim().slice(0, 600);
+    const spark = String(body.spark || "").trim().slice(0, 600);
+    const userTitle = String(body.title || "").trim().slice(0, 90);
+    const wantFirstPerson = /\b(first person|1st person|\bi\s+am\b|\bmy\s+name\s+is\b)\b/i.test(world + " " + hero + " " + spark);
+
+    const sys =
+      "You are the teen Editor's dedicated YA & crossover book author inside backRoom. " +
+      "Your job is to take the Editor's 3 setup answers, design a rock-solid, comprehensive multi-chapter Story Bible so the whole book makes total sense from beginning to end, AND write a gripping, complete Chapter 1.\n\n" +
+      BOOKMAKER_NOVEL_LAWS +
+      "CHAPTER 1 CRAFT TARGET:\n" +
+      "- Write a complete, immersive Chapter 1 of roughly 950 to 1,350 words across 14 to 20 paragraphs (separated by '\\n\\n' in 'chapterText').\n" +
+      "- Ground the exact world, protagonist, and want the Editor asked for right away (never substitute a generic town or random mystery if they asked for something else).\n" +
+      "- Bring the Chapter 1 kickoff spark to life through concrete physical details, earned dialogue, real cause-and-effect, and a genuine chapter-ending turn that directly sets up Chapter 2 in 'arcBeats'.\n" +
+      "- Return STRICT JSON ONLY with exact keys:\n" +
+      "{\n" +
+      '  "title": "Specific, natural book title (honor Editor title if already custom)",\n' +
+      '  "storyBible": {\n' +
+      '    "plotShape": "Chosen story shape + genre/tone in 4-9 words",\n' +
+      '    "pov": "' + (wantFirstPerson ? "first" : "third") + '",\n' +
+      '    "premise": "1-2 crisp sentences locking setting, world rules, and central conflict",\n' +
+      '    "protagonist": "Name, pronouns, voice, and core motivation/stakes",\n' +
+      '    "cast": ["Supporting Character Name — concrete relationship to lead & distinct personality"],\n' +
+      '    "keyPropsAndRules": ["Concrete item, clue, or rule that must stay consistent"],\n' +
+      '    "arcBeats": [\n' +
+      '      "Chapter 1 beat (inciting turn & immediate consequence)",\n' +
+      '      "Chapter 2 beat (because of Ch 1, what they try next & what complicates it)",\n' +
+      '      "Chapter 3 beat (midpoint twist or reversal that raises the personal stakes)",\n' +
+      '      "Chapter 4 beat (hardest jam & the concrete detail/choice that unlocks a path)",\n' +
+      '      "Chapter 5 beat (climax & earned payoff)"\n' +
+      '    ]\n' +
+      "  },\n" +
+      '  "chapterTitle": "Chapter 1: <Short Vivid Subtitle>",\n' +
+      '  "chapterText": "Full 14-20 paragraph Chapter 1 prose separated by \\n\\n (prose only, no heading inside chapterText)",\n' +
+      '  "chapterBeatSummary": "2-sentence factual summary of what actually happened, where they ended up, and what thread leads into Chapter 2",\n' +
+      '  "writerReply": "Short 1-sentence note to the Editor inviting edits or Chapter 2"\n' +
+      "}";
+
+    const usr =
+      (userTitle && userTitle !== "Untitled Novel" ? `Editor's Chosen Title: ${userTitle}\n` : "") +
+      `1. World / Setting / Vibe: ${world}\n` +
+      `2. Main Character & Core Want: ${hero}\n` +
+      `3. What Kicks Off Chapter 1: ${spark}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.68);
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Could not generate Chapter 1 right now." }, out && out._safetyBlocked ? 400 : 502);
+    }
+    const chapterText = normalizeChapterProse(out.chapterText || out.text || out.paragraphs);
+    if (chapterText.split(/\s+/).length < 180) {
+      return jsonResp({ ok: false, error: "Writer returned an incomplete draft—tap Send once more to retry." }, 502);
+    }
+    const bible = (out.storyBible && typeof out.storyBible === "object") ? out.storyBible : {};
+    const finalTitle = (userTitle && userTitle !== "Untitled Novel")
+      ? userTitle
+      : String(out.title || "Untitled Story").trim().slice(0, 90);
+    const plotSummary = formatPlotSummaryFromBible(bible) || String(out.plotSummary || "").trim();
+
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      title: finalTitle,
+      storyBible: bible,
+      plotSummary,
+      chapterTitle: String(out.chapterTitle || "Chapter 1").trim().slice(0, 100),
+      chapterText,
+      chapterBeatSummary: String(out.chapterBeatSummary || ("Chapter 1: " + spark)).trim(),
+      writerReply: String(out.writerReply || "Mapped our 5-chapter story plan and drafted Chapter 1—read through or send any edit note.").trim()
+    });
+  }
+
+  if (mode === "next_chapter") {
+    const chapterNum = Math.max(2, Math.min(40, Number(body.chapterNum) || 2));
+    const title = String(body.title || "Untitled Story").trim().slice(0, 90);
+    const bible = (body.storyBible && typeof body.storyBible === "object") ? body.storyBible : {};
+    const plotSummary = String(body.plotSummary || "").trim().slice(0, 3500);
+    const summaries = Array.isArray(body.chapterSummaries) ? body.chapterSummaries.slice(0, 39) : [];
+    const prevTail = String(body.prevChapterTail || "").trim().slice(-2800);
+    const direction = String(body.direction || "").trim().slice(0, 800);
+
+    const sys =
+      `You are co-writing Chapter ${chapterNum} of "${title}" for your teen Editor inside backRoom.\n\n` +
+      BOOKMAKER_NOVEL_LAWS +
+      `CONTINUITY & CHAPTER ${chapterNum} RULES:\n` +
+      `- Open Chapter ${chapterNum} seamlessly from the exact ending state, location, active props, and unresolved tension at the end of Chapter ${chapterNum - 1} (shown below). NEVER repeat Chapter ${chapterNum - 1}'s scenes and NEVER contradict manual edits the Editor made!\n` +
+      `- Honor the Editor's direction for Chapter ${chapterNum} 100% while advancing the Story Bible's overall arc with real cause-and-effect.\n` +
+      `- If the Editor steers the plot in a fresh direction, adapt 'updatedArcBeats' cleanly so remaining chapters still build to a cohesive, satisfying payoff.\n` +
+      `- Write a complete, gripping Chapter ${chapterNum} of roughly 950 to 1,350 words across 14 to 20 paragraphs separated by '\\n\\n'.\n` +
+      "- Return STRICT JSON ONLY:\n" +
+      "{\n" +
+      `  "chapterTitle": "Chapter ${chapterNum}: <Short Vivid Subtitle>",\n` +
+      '  "chapterText": "Full 14-20 paragraph chapter prose separated by \\n\\n (no chapter heading inside chapterText)",\n' +
+      `  "chapterBeatSummary": "2-sentence factual summary of what happened in Chapter ${chapterNum}, any new clue/change, and the hook into Chapter ${chapterNum + 1}",\n` +
+      '  "updatedArcBeats": ["Ch 1 beat...", "Ch 2 beat...", "Ch 3 beat...", "Ch 4 beat...", "Ch 5 beat..."],\n' +
+      '  "writerReply": "Short 1-sentence note to the Editor"\n' +
+      "}";
+
+    const usr =
+      `Book Title: ${title}\n` +
+      `Story Bible JSON:\n${JSON.stringify(bible)}\n\n` +
+      (plotSummary ? `Current Plot Blueprint:\n${plotSummary}\n\n` : "") +
+      (summaries.length ? `What Happened in Earlier Chapters:\n${summaries.map((s, i) => `Ch ${i + 1}: ${s}`).join("\n")}\n\n` : "") +
+      (prevTail ? `Closing Scene of Chapter ${chapterNum - 1} (Pick up cleanly from here!):\n${prevTail}\n\n` : "") +
+      `Editor's Direction for Chapter ${chapterNum}: ${direction || "Follow the next beat in our Story Plan with strong cause-and-effect."}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.68);
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || `Could not draft Chapter ${chapterNum} right now.` }, out && out._safetyBlocked ? 400 : 502);
+    }
+    const chapterText = normalizeChapterProse(out.chapterText || out.text || out.paragraphs);
+    if (chapterText.split(/\s+/).length < 180) {
+      return jsonResp({ ok: false, error: "Writer returned an incomplete chapter—tap Send again to retry." }, 502);
+    }
+    const nextBible = Object.assign({}, bible);
+    if (Array.isArray(out.updatedArcBeats) && out.updatedArcBeats.length) {
+      nextBible.arcBeats = out.updatedArcBeats;
+    }
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      chapterTitle: String(out.chapterTitle || `Chapter ${chapterNum}`).trim().slice(0, 100),
+      chapterText,
+      chapterBeatSummary: String(out.chapterBeatSummary || (`Chapter ${chapterNum}: ` + direction)).trim(),
+      storyBible: nextBible,
+      plotSummary: Object.keys(nextBible).length ? formatPlotSummaryFromBible(nextBible) : plotSummary,
+      writerReply: String(out.writerReply || `Chapter ${chapterNum} is ready—read through or send any edits.`).trim()
+    });
+  }
+
+  if (mode === "edit_chapter") {
+    const chapterNum = Math.max(1, Math.min(40, Number(body.chapterNum) || 1));
+    const title = String(body.title || "Untitled Story").trim().slice(0, 90);
+    const chapterTitle = String(body.chapterTitle || `Chapter ${chapterNum}`).trim().slice(0, 100);
+    const bible = (body.storyBible && typeof body.storyBible === "object") ? body.storyBible : {};
+    const summaries = Array.isArray(body.chapterSummaries) ? body.chapterSummaries.slice(0, 39) : [];
+    const currentText = String(body.currentText || "").trim().slice(0, 16000);
+    const instruction = String(body.instruction || "").trim().slice(0, 1000);
+
+    const sys =
+      `You are revising ${chapterTitle} of "${title}" per your teen Editor's exact note inside backRoom.\n\n` +
+      BOOKMAKER_NOVEL_LAWS +
+      "REVISION & EDITOR AUTHORITY RULES:\n" +
+      "- Carry out the Editor's instruction faithfully and completely—whether tightening pacing, changing POV (fixing EVERY pronoun and verb tense cleanly), rewriting a weak scene, changing tone/humor, expanding dialogue, or redoing the chapter from scratch.\n" +
+      "- Keep untouched parts of the chapter cohesive so there are ZERO stitched prompt seams and ZERO contradictions with earlier chapters.\n" +
+      "- Unless the Editor explicitly asked for a shorter chapter, keep full chapter richness (~900–1,400 words across crisp paragraphs separated by '\\n\\n').\n" +
+      "- Return STRICT JSON ONLY:\n" +
+      "{\n" +
+      '  "chapterTitle": "Updated chapter heading if needed, otherwise keep existing",\n' +
+      '  "chapterText": "Complete revised chapter prose separated by \\n\\n",\n' +
+      '  "chapterBeatSummary": "Updated 2-sentence factual summary of this chapter so later chapters stay 100% consistent with this edit",\n' +
+      '  "updatedPov": "first or third",\n' +
+      '  "writerReply": "Crisp 1-sentence confirmation of what you changed"\n' +
+      "}";
+
+    const usr =
+      `Book Title: ${title}\n` +
+      `Story Bible:\n${JSON.stringify(bible)}\n\n` +
+      (summaries.length ? `Chapter Summaries So Far:\n${summaries.map((s, i) => `Ch ${i + 1}: ${s}`).join("\n")}\n\n` : "") +
+      `Current ${chapterTitle} Manuscript:\n${currentText}\n\n` +
+      `Editor's Revision Note:\n${instruction}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.55);
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || `Could not revise Chapter ${chapterNum} right now.` }, out && out._safetyBlocked ? 400 : 502);
+    }
+    const chapterText = normalizeChapterProse(out.chapterText || out.text || out.paragraphs);
+    if (chapterText.split(/\s+/).length < 80) {
+      return jsonResp({ ok: false, error: "Revision came back incomplete—try sending your edit note again." }, 502);
+    }
+    const nextBible = Object.assign({}, bible);
+    if (out.updatedPov === "first" || out.updatedPov === "third") {
+      nextBible.pov = out.updatedPov;
+    }
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      chapterTitle: String(out.chapterTitle || chapterTitle).trim().slice(0, 100),
+      chapterText,
+      chapterBeatSummary: String(out.chapterBeatSummary || "").trim(),
+      storyBible: nextBible,
+      writerReply: String(out.writerReply || `Updated Chapter ${chapterNum} per your note.`).trim()
+    });
+  }
+
+  if (mode === "edit_plot") {
+    const title = String(body.title || "Untitled Story").trim().slice(0, 90);
+    const bible = (body.storyBible && typeof body.storyBible === "object") ? body.storyBible : {};
+    const plotSummary = String(body.plotSummary || "").trim().slice(0, 4000);
+    const summaries = Array.isArray(body.chapterSummaries) ? body.chapterSummaries.slice(0, 39) : [];
+    const instruction = String(body.instruction || "").trim().slice(0, 1000);
+
+    const sys =
+      `You are updating the master Story Bible & multi-chapter roadmap for "${title}" per your teen Editor's plot note.\n\n` +
+      BOOKMAKER_NOVEL_LAWS +
+      "Update the Story Bible ('plotShape', 'pov', 'premise', 'protagonist', 'cast', 'keyPropsAndRules', 'arcBeats') so every future chapter follows the Editor's new plot direction with tight cause-and-effect.\n" +
+      "Return STRICT JSON ONLY:\n" +
+      "{\n" +
+      '  "title": "Updated or existing book title",\n' +
+      '  "storyBible": {\n' +
+      '    "plotShape": "...",\n' +
+      '    "pov": "first or third",\n' +
+      '    "premise": "...",\n' +
+      '    "protagonist": "...",\n' +
+      '    "cast": ["..."],\n' +
+      '    "keyPropsAndRules": ["..."],\n' +
+      '    "arcBeats": ["Ch 1...", "Ch 2...", "Ch 3...", "Ch 4...", "Ch 5..."]\n' +
+      "  },\n" +
+      '  "writerReply": "Crisp 1-sentence confirmation of how the story plan was updated"\n' +
+      "}";
+
+    const usr =
+      `Current Title: ${title}\n` +
+      `Current Story Bible:\n${JSON.stringify(bible)}\n\n` +
+      `Current Plot Overview:\n${plotSummary}\n\n` +
+      (summaries.length ? `Chapters Already Written:\n${summaries.map((s, i) => `Ch ${i + 1}: ${s}`).join("\n")}\n\n` : "") +
+      `Editor's Plot Direction:\n${instruction}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.55);
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Could not update the story plan right now." }, out && out._safetyBlocked ? 400 : 502);
+    }
+    const nextBible = (out.storyBible && typeof out.storyBible === "object") ? out.storyBible : bible;
+    const nextPlot = formatPlotSummaryFromBible(nextBible) || plotSummary;
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      title: String(out.title || title).trim().slice(0, 90),
+      storyBible: nextBible,
+      plotSummary: nextPlot,
+      writerReply: String(out.writerReply || "Updated our Story Plan—future chapters will follow this arc.").trim()
+    });
+  }
+
+  return jsonResp({ ok: false, error: "Unknown writer mode." }, 400);
 }
 
 export default {
@@ -978,6 +1552,11 @@ export default {
           return jsonResp({ ok: true });
         }
       }
+    }
+
+    // 0. POST /api/novel-writer — Bookmaker-Grade Story Bible & Chapter Co-Writer
+    if (url.pathname === "/api/novel-writer" && request.method === "POST") {
+      return handleBackroomNovelWriter(request, env);
     }
 
     // 1. GET /api/rack-books — Approved community books on the Reading Rack

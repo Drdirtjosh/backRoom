@@ -654,6 +654,8 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           hero: "",
           spark: "",
           plotSummary: "",
+          storyBible: null,
+          chapterSummaries: [],
           storyLog: [],
           chapters: [],
           pendingNextChapterNum: null
@@ -816,413 +818,130 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       }
 
       // -----------------------------------------------------------------------
-      // Natural-Language Story Parser & Full-Chapter YA Literary Author Engine
-      // Built to Josh's Standards:
-      // 1. Natural spoken American English (zero pasted prompt seams, zero clichés)
-      // 2. Full 20-to-24-paragraph YA chapters (~1,250–1,550 words, never a short blurb)
-      // 3. Companion Grounding Law: introduce every secondary character & their bond
-      //    with the protagonist BEFORE they speak a single line of dialogue
-      // 4. Relatable everyday stakes, concrete cause-and-effect, forward consequences,
-      //    and a genuine surprise chapter turn (zero cartoon villains, zero typos)
+      // Bookmaker-Grade Live Gemini Story Bible & Chapter Co-Writer Engine
+      // (Zero hardcoded Mad-Libs templates — real multi-chapter cause-and-effect)
       // -----------------------------------------------------------------------
-      function parseStorySeed(novel) {
-        const normQuotes = function (txt) {
-          return String(txt || "").replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').trim();
-        };
-        const rawWorld = normQuotes(novel.world);
-        const rawHero = normQuotes(novel.hero);
-        const rawSpark = normQuotes(novel.spark);
+      const CRAFT_STORAGE_KEY = "backroom_earned_book_craft_v1";
 
-        // 1. Clean Setting Noun Phrase (Never leave "It's in a..." capitalized mid-sentence!)
-        let place = rawWorld
-          .replace(/^(?:it(?:'s|\s+is)\s+(?:a\s+story\s+|a\s+book\s+)?(?:set\s+|taking\s+place\s+)?(?:in|at|on|around|about)?\s*)/i, "")
-          .replace(/^(?:there(?:'s|\s+is)\s+)/i, "")
-          .replace(/^(?:the\s+(?:book|story)\s+is\s+(?:set\s+)?(?:in|at|about)\s+)/i, "")
-          .replace(/^(?:(?:a\s+(?:book|story)\s+)?(?:set|located)\s+(?:in|at|on)\s+)/i, "")
-          .replace(/^(?:(?:in|at|on|around|about)\s+)/i, "")
-          .replace(/[.!?]+$/, "")
-          .trim();
-
-        // Separate trailing temporal clause if user wrote "a foggy town right before everyone woke up"
-        let timeAtmosphere = "in the quiet hour before the rest of the streets came awake";
-        const timeSplit = place.match(/^(.*?)\s+((?:right\s+)?(?:before|after|during|while|when|at\s+night|at\s+dawn|before\s+sunrise|in\s+the\s+middle\s+of).*)$/i);
-        if (timeSplit && timeSplit[1].trim().length >= 4) {
-          place = timeSplit[1].trim();
-          timeAtmosphere = timeSplit[2].trim();
-          timeAtmosphere = timeAtmosphere.replace(/\bwoke\s+up\b/i, "wakes up");
-        }
-        if (!place) {
-          place = "a quiet coastal town";
-        } else {
-          // Lowercase leading article ("A foggy town" -> "a foggy town") unless proper noun
-          place = place.replace(/^(A|An|The)\s+/, function (m, art) { return art.toLowerCase() + " "; });
-        }
-
-        const lowerWorld = rawWorld.toLowerCase();
-        const isFoggy = /fog|mist|haze|harbor|coast|rain|storm/.test(lowerWorld);
-        const isCity = /city|subway|downtown|block|neon|apartment/.test(lowerWorld);
-
-        // 2. Extract Protagonist Name, Pronouns & Core Motivation cleanly
-        const skipCapWords = new Set([
-          "A", "An", "The", "My", "His", "Her", "Their", "He", "She", "They",
-          "It", "Its", "It's", "Someone", "Kid", "Teen", "Boy", "Girl", "Guy",
-          "About", "Named", "Called", "Who", "In", "On", "At", "From"
-        ]);
-        let name = "";
-        const namedHit = rawHero.match(/(?:named|called|is)\s+([A-Z][a-zA-Z'-]{1,16})/);
-        if (namedHit && !skipCapWords.has(namedHit[1])) {
-          name = namedHit[1];
-        } else {
-          const heroTokens = rawHero.split(/[\s,.;:!?()]+/);
-          for (let i = 0; i < Math.min(heroTokens.length, 7); i++) {
-            const cleaned = heroTokens[i].replace(/[^A-Za-z'-]/g, "");
-            if (cleaned.length >= 2 && /^[A-Z][a-zA-Z'-]+$/.test(cleaned) && !skipCapWords.has(cleaned)) {
-              name = cleaned;
-              break;
-            }
-          }
-        }
-        if (!name) {
-          const firstWord = (rawHero.split(/\s+/)[0] || "").replace(/[^A-Za-z'-]/g, "");
-          name = firstWord.length >= 2 && !skipCapWords.has(firstWord.charAt(0).toUpperCase() + firstWord.slice(1))
-            ? firstWord.charAt(0).toUpperCase() + firstWord.slice(1)
-            : "George";
-        }
-
-        // Infer pronouns thoughtfully
-        const lowerHero = (" " + rawHero.toLowerCase() + " ");
-        const commonMale = new Set(["george", "leo", "marcus", "jack", "sam", "eli", "noah", "liam", "ethan", "lucas", "mason", "logan", "jacob", "alex", "miles", "cole", "evan", "owen", "nate", "ryan", "dylan", "caleb", "isaac", "josh", "kai", "ren", "taro"]);
-        const commonFemale = new Set(["maya", "elena", "chloe", "Zoe", "zoe", "lily", "hannah", "grace", "claire", "ava", "mia", "ella", "sophia", "leah", "nora", "ruby", "sadie", "iris", "jade", "sakura", "mina"]);
-        let subj = "he", obj = "him", poss = "his", refl = "himself";
-        if (/\b(she|her|girl|sister|daughter|woman)\b/.test(lowerHero) || commonFemale.has(name.toLowerCase())) {
-          subj = "she"; obj = "her"; poss = "her"; refl = "herself";
-        } else if (/\b(they|them|their|nonbinary)\b/.test(lowerHero)) {
-          subj = "they"; obj = "them"; poss = "their"; refl = "themselves";
-        } else if (/\b(he|him|his|boy|brother|son|guy)\b/.test(lowerHero) || commonMale.has(name.toLowerCase())) {
-          subj = "he"; obj = "him"; poss = "his"; refl = "himself";
-        }
-
-        // Clean character want/description clause
-        let motivation = rawHero
-          .replace(new RegExp("^" + name + "\\s*[,:-]?\\s*", "i"), "")
-          .replace(/^(?:is\s+)?(?:a|an)\s+(?:\d+[- ]year[- ]old\s+)?(?:kid|teen|teenager|guy|boy|girl|student)?\s*(?:named\s+[A-Za-z'-]+\s*)?(?:who\s+)?/i, "")
-          .replace(/^(?:he|she|they)\s+/i, "")
-          .replace(/[.!?]+$/, "")
-          .trim();
-        if (!motivation || motivation.toLowerCase() === name.toLowerCase()) {
-          motivation = "wants to figure out what people in town have been quietly covering up before the summer ends";
-        } else if (!/^(?:wants|tries|trying|needs|looking|working|has|can't|cannot|keeps|searching|hoping|stuck|figuring)/i.test(motivation)) {
-          motivation = "is carrying one persistent goal—" + motivation.charAt(0).toLowerCase() + motivation.slice(1);
-        }
-
-        // 3. Clean Inciting Spark Clause
-        let sparkClause = rawSpark
-          .replace(/^(?:it\s+starts\s+(?:when|with)\s+)/i, "")
-          .replace(/^(?:chapter\s*1\s+starts\s+(?:when|with)\s+)/i, "")
-          .replace(/^(?:when\s+)/i, "")
-          .replace(/^(?:he's|she's|he\s+is|she\s+is)\s+/i, name + " was ")
-          .replace(/^(?:they're|they\s+are)\s+/i, name + " were ")
-          .replace(/^(?:he|she|they)\s+/i, name + " ")
-          .replace(/[.!?]+$/, "")
-          .trim();
-        if (!sparkClause) {
-          sparkClause = name + " spots an unlocked side door and a brass key sitting where nothing should have been left out";
-        } else {
-          // Ensure smooth capitalization only if starting with protagonist's name
-          if (!sparkClause.toLowerCase().startsWith(name.toLowerCase())) {
-            sparkClause = sparkClause.charAt(0).toLowerCase() + sparkClause.slice(1);
-          }
-        }
-
-        // Companion / Ally (Explicitly grounded before speaking per Josh's Companion Law!)
-        const allyName = name.toLowerCase() === "nora" ? "Sam" : "Nora";
-
-        return {
-          name: name,
-          subj: subj,
-          Subj: subj.charAt(0).toUpperCase() + subj.slice(1),
-          obj: obj,
-          poss: poss,
-          Poss: poss.charAt(0).toUpperCase() + poss.slice(1),
-          refl: refl,
-          isPlural: subj === "they",
-          place: place,
-          timeAtmosphere: timeAtmosphere,
-          isFoggy: isFoggy,
-          isCity: isCity,
-          motivation: motivation,
-          sparkClause: sparkClause,
-          allyName: allyName
-        };
+      function recordEarnedBookCraft(kind, wordDelta) {
+        try {
+          const raw = JSON.parse(localStorage.getItem(CRAFT_STORAGE_KEY) || "{}");
+          const rec = (raw && typeof raw === "object") ? raw : {};
+          rec.promptEdits = (Number(rec.promptEdits) || 0) + (kind === "prompt_edit" ? 1 : 0);
+          rec.manualDumps = (Number(rec.manualDumps) || 0) + (kind === "manual_dump" ? 1 : 0);
+          rec.chaptersCreated = (Number(rec.chaptersCreated) || 0) + (kind === "chapter_created" ? 1 : 0);
+          rec.manualWordsShaped = (Number(rec.manualWordsShaped) || 0) + Math.max(0, Number(wordDelta) || 0);
+          rec.updatedAt = Date.now();
+          localStorage.setItem(CRAFT_STORAGE_KEY, JSON.stringify(rec));
+        } catch (_e) {}
       }
 
-      function craftCleanTitle(novel) {
-        const seed = parseStorySeed(novel);
-        const w = (novel.world + " " + novel.spark).toLowerCase();
-        if (/fog|mist/.test(w) && /woke|wake|morning|dawn/.test(w)) return "Before the Fog Lifts";
-        if (/fog|mist/.test(w)) return "Through the Harbor Fog";
-        if (/key/.test(w)) return "The Brass Key on Fourth Street";
-        if (/arcade|machine/.test(w)) return "After Closing at Starlight Arcade";
-        if (/train|station|track/.test(w)) return "The Last Platform Out";
-        if (/car|garage|mechanic|engine/.test(w)) return "Redline Before Sunrise";
-        if (/radio|signal|frequency/.test(w)) return "Static Before Daylight";
-        if (/letter|note|notebook|journal/.test(w)) return "The Margin Note";
-        if (/woods|forest|pine|trail/.test(w)) return "Past the Timberline";
-
-        // Clean noun extraction fallback (never awkward "THE FOGGY OF TOWN")
-        const nouns = ["Signal", "Lantern", "Hour", "Watch", "Street", "Ledger", "Crossing"];
-        const pick = nouns[seed.name.length % nouns.length];
-        return seed.name + "'s " + pick;
-      }
-
-      function composePlotOverview(novel) {
-        const s = parseStorySeed(novel);
-        return [
-          "Setting: " + (s.place.charAt(0).toUpperCase() + s.place.slice(1)) + ", " + s.timeAtmosphere + ".",
-          "Protagonist: " + s.name + ", who " + s.motivation + ".",
-          "Chapter 1 Opening Hook: The story kicks into motion around one concrete turn—" + s.sparkClause + ".",
-          "Where We Take It: Each full chapter expands the stakes step by step through real choices, consequences, and unexpected turns. You can steer what happens next in prompts, dive straight into the page with Dump, or rewind any chapter whenever you want a fresh angle."
-        ].join("\n\n");
-      }
-
-      // Full 22-Paragraph YA Novel Chapter (~1,350+ words) obeying all authorship rules
-      function writeFullLocalChapter(novel, chapterNum, directionNote) {
-        const s = parseStorySeed(novel);
-        const was = s.isPlural ? "were" : "was";
-        const had = "had";
-        const has = s.isPlural ? "have" : "has";
-        const verbS = s.isPlural ? "" : "s";
-        const weatherLine = s.isFoggy
-          ? "Thick gray fog sat low along the curbs, blurring every porch bulb and stop sign past half a block until the familiar streets looked half-erased."
-          : s.isCity
-          ? "Sodium streetlights hummed above damp pavement while delivery trucks idled two avenues over, leaving the side blocks suspended in an eerie hush."
-          : "Cool air settled across the empty pavement, carrying the smell of damp cedar, wet asphalt, and coffee brewing behind darkened kitchen blinds.";
-
-        if (chapterNum === 1) {
-          return [
-            // SCENE I — Sensory Cold Open & Character Grounding (6 paragraphs)
-            "There is a narrow window of time in " + s.place + ", " + s.timeAtmosphere + ", when the whole place feels like it belongs to whoever happens to be awake first. " + weatherLine + " No doors were slamming yet, no engines were gunning at the corner, and none of the daytime noise had started competing for attention.",
-
-            s.name + " pulled " + s.poss + " jacket zipper up to the collarbone and walked along the edge of the sidewalk with both hands tucked into " + s.poss + " pockets. At seventeen, " + s.name + " had learned that moving early was the easiest way to think clearly without three different people asking where " + s.subj + " " + was + " headed or what " + s.subj + " planned to do with the rest of the week. Every boot step landed with a crisp, measured scrape against the concrete.",
-
-            "Even on an ordinary morning, " + s.name + " wasn't out wandering just to kill an hour. Beneath every routine errand sat the real reason " + s.subj + " couldn't quite relax like everyone else: " + s.name + " " + s.motivation + ". It wasn't the kind of thing you brought up around a crowded lunch table, because people either offered easy advice that didn't fit or changed the subject the second things got uncomfortable.",
-
-            "Two blocks past the hardware store, the automatic timer inside Ramirez's corner bakery clicked on, throwing a warm rectangle of amber light across the wet bricks outside. Inside the glass, trays of unbaked dough sat lined up on steel racks, waiting for the ovens to reach temperature. " + s.name + " checked " + s.poss + " watch out of habit, noting how slow the minutes moved when nobody else on the street had rolled out of bed.",
-
-            "Up ahead, the row of older storefronts narrowed toward the turnoff by the service alley, where delivery crates and locked utility meters sat tucked behind weathered fencing. Most mornings, " + s.name + " cut straight past without breaking stride, counting fence posts until the main road opened up.",
-
-            "This time, a small break in that familiar pattern stopped " + s.name + " mid-step before " + s.subj + " even consciously named what looked wrong.",
-
-            // SCENE II — Real-Time Unfolding of the User's Spark & Everyday Dilemma (6 paragraphs)
-            "Right where the streetlamps thinned out, the first real disruption took shape: " + s.sparkClause + ". " + s.name + " stood completely still for a three-count, scanning both ends of the block to see if anyone else was out there to witness it. Nothing moved except a loose paper receipt tumbling lazily across the crosswalk in the draft.",
-
-            "The smart, uncomplicated move—the one ninety-nine percent of people in town would have made without thinking twice—was to keep walking, pretend " + s.subj + " hadn't seen a thing, and let somebody else deal with it once the sun came up. Getting pulled into somebody else's mess before breakfast rarely paid off, and " + s.name + " already had enough on " + s.poss + " plate.",
-
-            "Instead, curiosity won out over caution by about half an inch. " + s.name + " stepped closer, crouching down just far enough to get a clear look without disturbing anything obvious. Up close, the details refused to write themselves off as a random accident.",
-
-            "Resting right beside the scuff marks on the threshold was a heavy brass tag stamped with three faded digits—418—strung on a knotted loop of dark cord that had been snapped cleanly rather than frayed. Beneath it, somebody had wedged a folded square of lined ledger paper to keep the latch from clicking all the way shut, as if they had left in a hurry and expected to slip back inside before anyone noticed.",
-
-            s.name + " reached out with two fingers, nudging the edge of the folded paper without pulling it loose from the jamb. Written across the top crease in hurried black marker were two initials and today's date, underlined twice hard enough to dent the paper.",
-
-            "Before " + s.name + " could decide whether to pocket the brass tag or leave it exactly where it lay, the unmistakable rattle of a bicycle chain coasting to a stop echoed from the end of the block.",
-
-            // SCENE III — Grounded Companion Arrival & Subtext-Rich Teen Dialogue (6 paragraphs)
-            s.name + " straightened up quickly and turned toward the street. Coasting up to the curb on a battered silver commuter bike with one squeaky front brake was " + s.allyName + " Alvarez—a sharp-eyed kid from " + s.name + "'s fourth-period history class who opened " + (s.allyName === "Sam" ? "his" : "her") + " uncle's coffee cart near the station three mornings a week and noticed roughly twice as much about this town as " + (s.allyName === "Sam" ? "he" : "she") + " ever let on in school.",
-
-            s.allyName + " planted one sneaker on the asphalt, squinting past the handlebars at the half-latched doorway behind " + s.name + ". \"Tell me you didn't pry that open yourself,\" " + s.allyName + " said, keeping " + (s.allyName === "Sam" ? "his" : "her") + " voice low enough that it barely carried across the sidewalk.",
-
-            "\"It was already propped like that when I walked up thirty seconds ago,\" " + s.name + " said, stepping half a pace sideways so " + s.allyName + " could see the folded ledger square wedged into the latch. \"Look at the date on the crease. Somebody set that there within the last hour.\"",
-
-            s.allyName + " leaned the bike against the lamppost, walked over with careful, unhurried steps, and crouched down beside the frame without touching the handle. For a long second neither of them spoke. \"Wait a minute,\" " + s.allyName + " murmured, tilting " + (s.allyName === "Sam" ? "his" : "her") + " chin toward the brass tag on the concrete. \"Four-eighteen isn't a street address. Those are the locker numbers from the old freight annex behind the water tower—the building the town council swore they welded shut last November.\"",
-
-            s.name + " felt a quiet jolt settle behind " + s.poss + " ribs. \"If the annex has been welded shut since November, why is somebody carrying around key four-eighteen and propping doors open before sunrise?\"",
-
-            "\"Better question,\" " + s.allyName + " said, glancing back toward the main intersection where a pair of headlights finally swept across the mist and turned down Third Street. \"Why did they snap the cord in such a rush that they dropped the key on the way out?\"",
-
-            // SCENE IV — Forward Consequence, Surprise Turn & Earned Chapter Hook (4 paragraphs)
-            "Right on cue, a muted mechanical chime sounded from just inside the cracked doorway—not an alarm, but the distinct double-buzz of an old desk phone vibrating against bare wood in an empty room. Both of them froze. Whoever was calling that line expected someone to be standing inside right now to pick it up.",
-
-            s.allyName + " looked straight at " + s.name + ", all dry humor gone from " + (s.allyName === "Sam" ? "his" : "her") + " face. \"If we walk away right now, we never saw that tag and we go get coffee like normal people. The second you pick that key up, we're in the middle of whatever just went sideways in there.\"",
-
-            "Inside the dark hallway, the phone buzzed a second time, longer and more insistent, rattling faintly against the floorboards. When it cut off, a small green indicator light blinked on from a wall box just visible through the two-inch gap—followed by the soft click of an automated tape or voice message beginning to record in the dark.",
-
-            s.name + " didn't waste another second debating the safe choice. Crouching down, " + s.name + " scooped the cold brass tag off the concrete, closed " + s.poss + " fist around the stamped numbers, and met " + s.allyName + "'s eyes as the first pale strip of daylight broke over the rooftops behind them. Whatever was being recorded on the other side of that door, walking past it was no longer an option."
-          ].join("\n\n");
+      function getLeadDisplayName(novel) {
+        if (novel && novel.storyBible && typeof novel.storyBible.protagonist === "string") {
+          const first = novel.storyBible.protagonist.split(/[\s,—–-]+/)[0].replace(/[^A-Za-z'-]/g, "");
+          if (first.length >= 2) return first;
         }
-
-        // Full 20-Paragraph Chapter for Chapter 2, 3, 4+ (Elaborating directly from Editor's direction!)
-        const cleanBeat = String(directionNote || "they follow the trail straight to its source")
-          .replace(/^(?:have\s+them|make\s+them|let's\s+have|next\s+|in\s+this\s+chapter\s*[,:-]?\s*)/i, "")
-          .replace(/[.!?]+$/, "")
-          .trim();
-
-        return [
-          "Daylight had a funny way of making " + s.place + " look harmless again, as if storefronts, crosswalks, and parked pickups could vote unanimously to pretend the predawn hours hadn't happened. By mid-morning, delivery vans were double-parked along the curb and shopkeepers were sweeping yesterday's grit off their mats without a second glance toward the alley.",
-
-          s.name + " kept the brass tag tucked deep inside " + s.poss + " right front pocket, where the stamped ridge of the numbers pressed against " + s.poss + " thumb every time " + s.subj + " shifted weight. Having physical proof changed the temperature of every conversation; you couldn't talk yourself into believing you had imagined a cold piece of metal.",
-
-          "Across from the corner bench, " + s.allyName + " arrived five minutes early with two paper cups of dark roast and the focused expression of somebody who had spent the last two hours cross-checking a hunch instead of paying attention to morning announcements. Without a word, " + s.allyName + " handed one cup to " + s.name + " and sat down with " + (s.allyName === "Sam" ? "his" : "her") + " backpack resting across both knees.",
-
-          "\"I checked the municipal map at my uncle's counter before the rush started,\" " + s.allyName + " said quietly, watching a city maintenance truck roll past the intersection. \"The annex behind the water tower wasn't torn down—they just took the sign off the gate and transferred the lease to a private storage company with a P.O. box two counties over.\"",
-
-          s.name + " took a slow sip from the paper cup and looked down the avenue toward the ridge. Everything pointed straight toward the next real move: " + cleanBeat + ". Waiting around for someone older or more official to connect the dots was a guaranteed way to watch the trail get swept clean before sundown.",
-
-          "\"Then we don't wait until tonight,\" " + s.name + " said, setting the lid firmly back onto the cup. \"People guard things at night because they expect trouble in the dark. Nobody expects two teenagers to walk right up and check the seams while everyone else is busy eating lunch.\"",
-
-          s.allyName + " studied " + s.name + " for half a second, weighing the risk against the logic, before letting out a short breath that landed somewhere between a laugh and a agreement. \"You realize if my uncle asks why I'm twenty minutes late getting back with change for the register, you're the one explaining this.\"",
-
-          "\"Fair deal,\" " + s.name + " answered, already stepping off the curb.",
-
-          "The route across the older side of town took twelve minutes on foot, cutting behind the lumberyard fence where tall weeds grew up through cracked rail ties that hadn't carried a freight car in twenty years. Every block farther from the main strip stripped away another layer of fresh paint until only sun-bleached brick and rusted corrugated siding remained.",
-
-          "Even out here, " + s.name + " couldn't shake how tightly this tangled back into why " + s.subj + " had started paying attention in the first place—the stubborn fact that " + s.name + " " + s.motivation + ". Every piece they turned over felt less like a random town secret and more like part of the exact puzzle " + s.name + " had been circling for months.",
-
-          "When the chain-link perimeter finally came into view behind a stand of overgrown sumac, the first surprise was sitting right in the gravel turnaround. Fresh tire tracks—wide commercial treads, pressed deep enough into damp dirt to hold sharp edges—curved right up to a side rollup bay that should have been rusted shut for years.",
-
-          s.allyName + " caught " + s.name + "'s sleeve before they stepped clear of the treeline. \"Hold up,\" " + s.allyName + " whispered, nodding toward the corner of the loading dock. \"Look at the padlock on the chain.\"",
-
-          "Hanging from the steel hasp was a brand-new brass lock shining bright gold against forty-year-old gray iron—and dangling beside the doorframe was an electronic keypad whose tiny status LED pulsed steady emerald green. Somebody wasn't just using the building; they were paying to keep power running to it twenty-four hours a day.",
-
-          "Carefully keeping the brick wall between themselves and the gravel drive, " + s.name + " and " + s.allyName + " edged along the concrete apron toward the narrower personnel door at the rear corner. Here, tucked under an overhang choked with dry pine needles, sat a row of weathered metal dispatch boxes numbered in flaking white stencil.",
-
-          "412. 414. 416.",
-
-          s.name + " stopped directly in front of box 418. Unlike the rusted hinges on every neighboring compartment, the keyhole on 418 had a faint sheen of graphite oil around the cylinder. Slowly, " + s.name + " pulled the brass tag from " + s.poss + " pocket, lined the teeth up with the slot, and slid the key home.",
-
-          "The cylinder turned with a smooth, well-oiled click that sounded twice as loud as it had any right to in the quiet yard.",
-
-          "Inside the narrow steel box sat a waterproof canvas pouch no thicker than a paperback book, along with a small rechargeable flashlight and a laminated access card bearing the seal of the regional transit authority. " + s.name + " unzipped the canvas pouch halfway and froze.",
-
-          "Clipped to the top page of a handwritten logbook was a black-and-white security printout timestamped from earlier that week—and standing clearly under the streetlight at the edge of the frame wasn't a stranger at all, but someone " + s.name + " recognized from their own street.",
-
-          "\"No way,\" " + s.allyName + " breathed over " + s.name + "'s shoulder, staring at the timestamp in the bottom corner of the printout. \"Look at the notes written underneath the photo. They weren't hiding from the town—they were tracking who comes down that block every morning.\"",
-
-          "Before " + s.name + " could flip to the second sheet of the logbook, the crunch of gravel echoed from the front gate as a heavy vehicle turned off the access road and rolled slowly into the yard.",
-
-          "With zero room to retreat back across the open lumberyard fence without being spotted in full daylight, " + s.name + " slipped the logbook into " + s.poss + " jacket, latched box 418 without a sound, and nodded toward the recessed stairwell leading down beside the loading bay—knowing that whatever happened in the next three minutes was going to blow the lid off everything they thought they knew."
-        ].join("\n\n");
+        const raw = String((novel && novel.hero) || "").trim();
+        if (!raw) return "our lead";
+        const hit = raw.match(/(?:named|called|is)\s+([A-Z][a-zA-Z'-]{1,16})/);
+        if (hit) return hit[1];
+        const tok = (raw.split(/[\s,.;:!?()]+/)[0] || "").replace(/[^A-Za-z'-]/g, "");
+        if (tok.length >= 2 && !/^(a|an|the|my|kid|teen|boy|girl|guy|someone)$/i.test(tok)) {
+          return tok.charAt(0).toUpperCase() + tok.slice(1);
+        }
+        return "our lead";
       }
 
-      async function requestCloudChapterOrFallback(systemPrompt, userMessage, fallbackFn) {
-        const customUrl = window.BACKROOM_WRITER_URL;
-        if (customUrl && typeof customUrl === "string" && customUrl.startsWith("https://")) {
+      function extractChapterTail(text, maxWords) {
+        const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return "";
+        if (words.length <= maxWords) return String(text || "").trim();
+        const paras = String(text || "").trim().split(/\n\n+/).filter(Boolean);
+        const picked = [];
+        let count = 0;
+        for (let i = paras.length - 1; i >= 0; i--) {
+          const w = paras[i].split(/\s+/).filter(Boolean).length;
+          picked.unshift(paras[i]);
+          count += w;
+          if (count >= maxWords) break;
+        }
+        return picked.join("\n\n");
+      }
+
+      function getWriterEndpoints() {
+        const list = [];
+        if (window.BACKROOM_WRITER_URL && typeof window.BACKROOM_WRITER_URL === "string") {
+          list.push(window.BACKROOM_WRITER_URL.trim());
+        }
+        const proto = (window.location && window.location.protocol) || "";
+        const host = (window.location && window.location.hostname) || "";
+        if ((proto === "https:" || proto === "http:") && host && !/googleusercontent\.com|usercontent\.goog/i.test(host)) {
+          list.push("/api/novel-writer");
+        }
+        list.push("https://backroom.alongwithyou.app/api/novel-writer");
+        return Array.from(new Set(list.filter(Boolean)));
+      }
+
+      async function callNovelWriterApi(payload) {
+        const bodyObj = Object.assign({}, payload, { deviceId: getDeviceAuthorId() });
+        const endpoints = getWriterEndpoints();
+        let lastError = "";
+
+        for (let i = 0; i < endpoints.length; i++) {
+          const url = endpoints[i];
           try {
-            const resp = await fetch(customUrl, {
+            const resp = await fetch(url, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ system: systemPrompt, message: userMessage })
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify(bodyObj)
             });
-            if (resp.ok) {
-              const data = await resp.json();
-              if (data && typeof data.text === "string" && data.text.trim().split(/\s+/).length >= 500) {
-                return data.text.trim();
-              }
+            const data = await resp.json().catch(function () { return null; });
+            if (resp.ok && data && data.ok) {
+              return data;
             }
-          } catch (e) {}
+            if (data && data.error) {
+              lastError = String(data.error);
+              if (resp.status === 400 || resp.status === 429) {
+                return { ok: false, error: lastError };
+              }
+            } else if (resp.status === 404) {
+              lastError = "Live writer route (/api/novel-writer) isn't deployed on the server yet—upload _worker.js + novel_editor.html to backRoom GitHub.";
+            } else {
+              lastError = "Writer server returned HTTP " + resp.status + ".";
+            }
+          } catch (_err) {
+            lastError = "Couldn't reach the live backRoom writer right now—check connection or deploy _worker.js to backRoom.";
+          }
         }
-        return fallbackFn();
+        return { ok: false, error: lastError || "Writer service unavailable right now." };
       }
 
-      function applyPromptEditToFullChapter(novel, chObj, instruction) {
-        const note = instruction.trim();
-        const lower = note.toLowerCase();
-        const s = parseStorySeed(novel);
+      function startFreshNovelInEditor() {
+        const fresh = createBlankNovel();
+        state.novels.unshift(fresh);
+        state.activeNovelId = fresh.id;
+        state.activeSection = "plot";
+        state.directDumpOpen = false;
+        saveNovels();
+        renderEditBookView();
+        document.getElementById("writerStatusNote").textContent =
+          "Writer: Started a fresh book! Tell me what our world or setting is like.";
+      }
 
-        // 1. Explicit word/name swap ("change George to Leo", "replace X with Y")
-        const swapMatch = note.match(/(?:change|replace|swap|rename)\s+["']?([^"']+?)["']?\s+(?:to|with|into)\s+["']?([^"'.!]+)["']?/i);
-        if (swapMatch) {
-          const fromStr = swapMatch[1].trim();
-          const toStr = swapMatch[2].trim();
-          const escaped = fromStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const re = new RegExp(escaped, "gi");
-          if (re.test(chObj.text)) {
-            return {
-              text: chObj.text.replace(re, toStr),
-              reply: "Updated \"" + fromStr + "\" to \"" + toStr + "\" throughout Chapter " + chObj.number + "."
-            };
-          }
+      function setWriterBusyUi(isBusy, statusMsg) {
+        state.busyWriting = isBusy;
+        const statusEl = document.getElementById("writerStatusNote");
+        const sendBtn = document.getElementById("sendPromptBtn");
+        const inputEl = document.getElementById("editorPromptInput");
+        if (statusMsg && statusEl) statusEl.textContent = statusMsg;
+        if (sendBtn) {
+          sendBtn.disabled = isBusy;
+          sendBtn.textContent = isBusy ? "Writing..." : "Send";
+          sendBtn.classList.toggle("opacity-60", isBusy);
         }
-
-        // 2. Full chapter redo ("redo", "do over", "start over", "rewrite whole")
-        if (/(redo|do over|start over|from scratch|rewrite the whole|completely rewrite)/i.test(lower)) {
-          const newDir = note.replace(/^(redo|do over|start over|rewrite[^:,-]*)[,:\s-]*/i, "").trim();
-          if (newDir) {
-            if (chObj.number === 1) novel.spark = newDir;
-          }
-          const fresh = writeFullLocalChapter(novel, chObj.number === 1 && newDir ? 2 : chObj.number, newDir || novel.spark);
-          return {
-            text: fresh,
-            reply: "Rewrote all of Chapter " + chObj.number + " around your new direction."
-          };
+        if (inputEl) {
+          inputEl.disabled = isBusy;
         }
-
-        // 3. First-person voice conversion
-        if (lower.includes("first person") || lower.includes("1st person")) {
-          const escName = s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const converted = chObj.text
-            .replace(new RegExp("\\b" + escName + "'s\\b", "g"), "my")
-            .replace(new RegExp("\\b" + escName + "\\b", "g"), "I");
-          return {
-            text: converted,
-            reply: "Converted Chapter " + chObj.number + " into first-person voice."
-          };
-        }
-
-        // 4. Tighten / shorten
-        if (/(shorter|tighten|tighter|trim|cut the last)/i.test(lower)) {
-          const parts = chObj.text.split(/\n\n+/).filter(Boolean);
-          if (parts.length > 6) {
-            const trimmed = lower.includes("last")
-              ? parts.slice(0, parts.length - 2)
-              : parts.filter(function (_, idx) { return idx % 5 !== 3; });
-            return {
-              text: trimmed.join("\n\n"),
-              reply: "Tightened pacing across Chapter " + chObj.number + "."
-            };
-          }
-        }
-
-        // 5. Dialogue expansion
-        if (/(dialogue|conversation|argue|talk|more speaking)/i.test(lower)) {
-          const parts = chObj.text.split(/\n\n+/).filter(Boolean);
-          const mid = Math.max(4, Math.floor(parts.length * 0.65));
-          const block = [
-            "\"Hold on—stop walking for two seconds and actually think that through,\" " + s.allyName + " said, stepping around to face " + s.name + " under the awning. \"Once you pull on a thread like this in a town our size, people notice who's asking questions.\"",
-            "\"Let them notice,\" " + s.name + " answered without raising " + s.poss + " voice. \"Pretending everything is fine hasn't fixed a single thing so far. I'd rather know what's actually going on than spend another month guessing.\"",
-            s.allyName + " exhaled slowly, looking down the street before nodding once. \"All right. Just promise me we keep backup proof before we confront anybody.\""
-          ].join("\n\n");
-          parts.splice(mid, 0, block);
-          return {
-            text: parts.join("\n\n"),
-            reply: "Expanded the dialogue exchange in Chapter " + chObj.number + "."
-          };
-        }
-
-        // 6. Custom Scene / Detail Elaboration Woven Cleanly in Natural Prose (Zero pasted prompt seams!)
-        const parts = chObj.text.split(/\n\n+/).filter(Boolean);
-        let cleanDetail = note
-          .replace(/^(?:please\s+)?(?:add|include|make\s+it\s+so|have|put\s+in|show\s+that|let's\s+have)\s+/i, "")
-          .replace(/[.!?]+$/, "")
-          .trim();
-        cleanDetail = cleanDetail.charAt(0).toLowerCase() + cleanDetail.slice(1);
-
-        const newBeat = [
-          "Right in the middle of that moment, something shifted that neither of them could brush off: " + cleanDetail + ". Every small sound around the block seemed to sharpen at once, forcing " + s.name + " to slow down and take stock of every exit in sight.",
-          "It wasn't a coincidence, and " + s.name + " didn't waste time trying to explain it away. Instead, " + s.subj + " locked the detail into memory—knowing it changed how they would have to play their very next move."
-        ].join("\n\n");
-
-        if (/(beginning|opening|start|first paragraph)/i.test(lower)) {
-          parts.splice(1, 0, newBeat);
-        } else if (/(end|ending|cliffhanger|last paragraph)/i.test(lower)) {
-          parts.push(newBeat);
-        } else {
-          parts.splice(Math.max(2, parts.length - 3), 0, newBeat);
-        }
-
-        return {
-          text: parts.join("\n\n"),
-          reply: "Wove your new scene beat into Chapter " + chObj.number + "."
-        };
       }
 
       // -----------------------------------------------------------------------
@@ -1230,59 +949,79 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       // -----------------------------------------------------------------------
       async function handleEditorPrompt(rawInput) {
         const text = (rawInput || "").trim();
-        if (!text || state.busyWriting) return;
+        if (state.busyWriting) return;
         const novel = getActiveNovel();
         const statusEl = document.getElementById("writerStatusNote");
         const inputEl = document.getElementById("editorPromptInput");
+
+        // Allow empty submit ONLY if pendingNextChapterNum is armed (auto-follows Story Plan)
+        if (!text && !novel.pendingNextChapterNum) return;
+
         inputEl.value = "";
         inputEl.blur();
 
-        const authorStandardsPrompt =
-          "Write a COMPLETE, full-length YA novel chapter (1,200 to 1,600 words across ~20–24 rich paragraphs—never a short summary or 4-paragraph blurb) for ages 15–18+. " +
-          "Use natural spoken American English with intact articles and zero AI clichés or typos. " +
-          "Introduce any secondary character and their concrete relationship to the protagonist BEFORE they speak dialogue. " +
-          "Build real cause-and-effect, relatable everyday teen stakes, authentic subtext-rich dialogue, and a compelling surprise turn at the end of the chapter. Return prose paragraphs only.";
-
-        // Case A: Next-Chapter Direction
-        if (novel.pendingNextChapterNum) {
-          const nextNum = novel.pendingNextChapterNum;
-          novel.pendingNextChapterNum = null;
-          state.busyWriting = true;
-          statusEl.textContent = "Writer: Writing full Chapter " + nextNum + "...";
-
-          const drafted = await requestCloudChapterOrFallback(
-            authorStandardsPrompt,
-            "Book: " + novel.title + "\nPlot:\n" + novel.plotSummary + "\nEditor direction for Chapter " + nextNum + ": " + text,
-            function () { return writeFullLocalChapter(novel, nextNum, text); }
-          );
-
-          novel.chapters.push({
-            number: nextNum,
-            title: "Chapter " + nextNum,
-            text: drafted,
-            prevText: null
-          });
-          novel.storyLog.push("Chapter " + nextNum + ": " + text);
-          novel.plotSummary = composePlotOverview(novel) +
-            (novel.storyLog.length ? "\n\nStory Arc So Far:\n• " + novel.storyLog.join("\n• ") : "");
-
-          state.activeSection = novel.chapters.length - 1;
-          state.busyWriting = false;
-          saveNovels();
-          renderEditBookView();
-          document.getElementById("formattedPageScroll").scrollTop = 0;
-          statusEl.textContent = "Writer: Full Chapter " + nextNum + " is ready—read through and send any edits.";
+        // Quick command to start a brand-new book without toolbar clutter
+        if (/^(?:new\s+book|start\s+(?:a\s+)?new\s+book|fresh\s+book)$/i.test(text)) {
+          startFreshNovelInEditor();
           return;
         }
 
-        // Case B: Guided 3-Step Initial Plot Builder
+        if (!Array.isArray(novel.chapterSummaries)) novel.chapterSummaries = [];
+
+        // Case A: Drafting Chapter 2, 3, 4+ from Story Bible + Previous Chapter Continuity
+        if (novel.pendingNextChapterNum) {
+          const nextNum = novel.pendingNextChapterNum;
+          const prevCh = novel.chapters[novel.chapters.length - 1];
+          const direction = text || "Follow the next chapter beat in our Story Plan with strong cause-and-effect.";
+
+          setWriterBusyUi(true, "Writer: Mapping continuity & writing Chapter " + nextNum + "...");
+          const res = await callNovelWriterApi({
+            mode: "next_chapter",
+            chapterNum: nextNum,
+            title: novel.title,
+            storyBible: novel.storyBible || { world: novel.world, hero: novel.hero, spark: novel.spark },
+            plotSummary: novel.plotSummary,
+            chapterSummaries: novel.chapterSummaries,
+            prevChapterTail: prevCh ? extractChapterTail(prevCh.text, 420) : "",
+            direction: direction
+          });
+
+          if (!res || !res.ok) {
+            setWriterBusyUi(false, "Writer: " + ((res && res.error) || "Couldn't write Chapter " + nextNum + "—try again."));
+            inputEl.value = text;
+            toast((res && res.error) || "Writer connection needed");
+            return;
+          }
+
+          novel.pendingNextChapterNum = null;
+          novel.chapters.push({
+            number: nextNum,
+            title: res.chapterTitle || ("Chapter " + nextNum),
+            text: res.chapterText,
+            prevText: null
+          });
+          novel.chapterSummaries[nextNum - 1] = res.chapterBeatSummary || ("Chapter " + nextNum + ": " + direction);
+          if (res.storyBible) novel.storyBible = res.storyBible;
+          if (res.plotSummary) novel.plotSummary = res.plotSummary;
+          novel.storyLog.push("Chapter " + nextNum + ": " + direction);
+          recordEarnedBookCraft("chapter_created", 0);
+
+          state.activeSection = novel.chapters.length - 1;
+          setWriterBusyUi(false, "Writer: " + (res.writerReply || ("Chapter " + nextNum + " is ready—read through or send any edits.")));
+          saveNovels();
+          renderEditBookView();
+          document.getElementById("formattedPageScroll").scrollTop = 0;
+          return;
+        }
+
+        // Case B: Guided 3-Step Setup -> Real Story Bible + Chapter 1
         if (state.activeSection === "plot" && novel.plotStep < 3) {
           if (novel.plotStep === 0) {
             novel.world = text;
             novel.plotStep = 1;
             saveNovels();
             renderEditBookView();
-            statusEl.textContent = "Writer: Great setting. Who's our main character, and what are they after?";
+            statusEl.textContent = "Writer: Locked the world. Who's our main character, and what can't they walk away from?";
             return;
           }
           if (novel.plotStep === 1) {
@@ -1290,84 +1029,126 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             novel.plotStep = 2;
             saveNovels();
             renderEditBookView();
-            statusEl.textContent = "Writer: Got our lead. What kicks off Chapter 1?";
+            statusEl.textContent = "Writer: Got our lead. What concrete moment kicks off Chapter 1?";
             return;
           }
           if (novel.plotStep === 2) {
+            const prevSpark = novel.spark;
             novel.spark = text;
-            novel.plotStep = 3;
-            if (novel.title === "Untitled Novel") {
-              novel.title = craftCleanTitle(novel);
-            }
-            novel.plotSummary = composePlotOverview(novel);
-            state.busyWriting = true;
-            statusEl.textContent = "Writer: Writing full Chapter 1...";
-            renderEditBookView();
+            setWriterBusyUi(true, "Writer: Building your 5-chapter Story Plan & writing Chapter 1...");
 
-            const ch1Text = await requestCloudChapterOrFallback(
-              authorStandardsPrompt,
-              "Title: " + novel.title + "\n" + novel.plotSummary,
-              function () { return writeFullLocalChapter(novel, 1, novel.spark); }
-            );
-
-            novel.chapters.push({
-              number: 1,
-              title: "Chapter 1",
-              text: ch1Text,
-              prevText: null
+            const res = await callNovelWriterApi({
+              mode: "plan_and_ch1",
+              title: novel.title,
+              world: novel.world,
+              hero: novel.hero,
+              spark: novel.spark
             });
-            novel.storyLog.push("Chapter 1: " + parseStorySeed(novel).sparkClause);
+
+            if (!res || !res.ok) {
+              novel.spark = prevSpark;
+              setWriterBusyUi(false, "Writer: " + ((res && res.error) || "Couldn't reach the AI writer—try sending again."));
+              inputEl.value = text;
+              toast((res && res.error) || "Writer connection needed");
+              return;
+            }
+
+            novel.plotStep = 3;
+            if (!novel.title || novel.title === "Untitled Novel") {
+              novel.title = res.title || "Untitled Novel";
+            }
+            novel.storyBible = res.storyBible || null;
+            novel.plotSummary = res.plotSummary || "";
+            novel.chapters = [{
+              number: 1,
+              title: res.chapterTitle || "Chapter 1",
+              text: res.chapterText,
+              prevText: null
+            }];
+            novel.chapterSummaries = [res.chapterBeatSummary || ("Chapter 1: " + novel.spark)];
+            novel.storyLog = ["Chapter 1: " + novel.spark];
+            recordEarnedBookCraft("chapter_created", 0);
+
             state.activeSection = 0;
-            state.busyWriting = false;
+            setWriterBusyUi(false, "Writer: " + (res.writerReply || "Story Plan & Chapter 1 are ready! Tap Plot to view the full arc, or send an edit note."));
             saveNovels();
             renderEditBookView();
             document.getElementById("formattedPageScroll").scrollTop = 0;
-            statusEl.textContent = "Writer: Full Chapter 1 is ready! Tap any word for Dictionary/Wiki, or send an edit note.";
             return;
           }
         }
 
-        // Case C: Plot Note after setup
+        // Case C: Updating the Story Bible / Plot Roadmap on the Plot Tab
         if (state.activeSection === "plot" && novel.plotStep >= 3) {
-          novel.storyLog.push("Plot Note: " + text);
-          novel.plotSummary = novel.plotSummary + "\n\nEditor Note: " + text;
+          setWriterBusyUi(true, "Writer: Reworking our Story Plan...");
+          const res = await callNovelWriterApi({
+            mode: "edit_plot",
+            title: novel.title,
+            storyBible: novel.storyBible || { world: novel.world, hero: novel.hero, spark: novel.spark },
+            plotSummary: novel.plotSummary,
+            chapterSummaries: novel.chapterSummaries,
+            instruction: text
+          });
+
+          if (!res || !res.ok) {
+            setWriterBusyUi(false, "Writer: " + ((res && res.error) || "Couldn't update the plot plan right now."));
+            inputEl.value = text;
+            toast((res && res.error) || "Plot update failed");
+            return;
+          }
+
+          if (res.title && novel.title === "Untitled Novel") novel.title = res.title;
+          if (res.storyBible) novel.storyBible = res.storyBible;
+          if (res.plotSummary) novel.plotSummary = res.plotSummary;
+          novel.storyLog.push("Plot Edit: " + text);
+          recordEarnedBookCraft("prompt_edit", 0);
+
+          setWriterBusyUi(false, "Writer: " + (res.writerReply || "Updated our Story Plan."));
           saveNovels();
           renderEditBookView();
-          statusEl.textContent = "Writer: Updated our plot notes.";
           return;
         }
 
-        // Case D: Editing / Redoing a Full Chapter
+        // Case D: Real AI Revision / Redo of the Active Chapter
         if (typeof state.activeSection === "number") {
           const chObj = novel.chapters[state.activeSection];
           if (!chObj) return;
-          state.busyWriting = true;
-          statusEl.textContent = "Writer: Updating Chapter " + chObj.number + "...";
+
+          setWriterBusyUi(true, "Writer: Revising Chapter " + chObj.number + " around your note...");
+          const res = await callNovelWriterApi({
+            mode: "edit_chapter",
+            chapterNum: chObj.number,
+            title: novel.title,
+            chapterTitle: chObj.title,
+            storyBible: novel.storyBible || { world: novel.world, hero: novel.hero, spark: novel.spark },
+            chapterSummaries: novel.chapterSummaries,
+            currentText: chObj.text,
+            instruction: text
+          });
+
+          if (!res || !res.ok) {
+            setWriterBusyUi(false, "Writer: " + ((res && res.error) || "Couldn't revise Chapter " + chObj.number + " right now."));
+            inputEl.value = text;
+            toast((res && res.error) || "Chapter edit failed");
+            return;
+          }
+
           chObj.prevText = chObj.text;
-
-          let usedCloud = false;
-          if (window.BACKROOM_WRITER_URL && String(window.BACKROOM_WRITER_URL).startsWith("https://")) {
-            const cloudEdited = await requestCloudChapterOrFallback(
-              "Revise this full YA chapter cleanly per the teen Editor's note while keeping the full chapter length (1,200+ words), natural spoken American English, grounded characters, and zero typos. Return prose only.",
-              "Chapter:\n" + chObj.text + "\n\nEditor Note:\n" + text,
-              function () { return ""; }
-            );
-            if (cloudEdited) {
-              chObj.text = cloudEdited;
-              usedCloud = true;
-              statusEl.textContent = "Writer: Updated Chapter " + chObj.number + ".";
-            }
+          chObj.text = res.chapterText;
+          if (res.chapterTitle) chObj.title = res.chapterTitle;
+          if (res.chapterBeatSummary) {
+            novel.chapterSummaries[chObj.number - 1] = res.chapterBeatSummary;
           }
-
-          if (!usedCloud) {
-            const res = applyPromptEditToFullChapter(novel, chObj, text);
-            chObj.text = res.text;
-            statusEl.textContent = "Writer: " + res.reply;
+          if (res.storyBible) {
+            novel.storyBible = res.storyBible;
           }
+          novel.storyLog.push("Ch " + chObj.number + " Edit: " + text);
+          recordEarnedBookCraft("prompt_edit", 0);
 
-          state.busyWriting = false;
+          setWriterBusyUi(false, "Writer: " + (res.writerReply || ("Updated Chapter " + chObj.number + ".")));
           saveNovels();
           renderEditBookView();
+          return;
         }
       }
 
@@ -1547,11 +1328,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             const nextNum = novel.chapters.length + 1;
             novel.pendingNextChapterNum = nextNum;
             state.directDumpOpen = false;
-            const lead = parseStorySeed(novel).name;
+            const lead = getLeadDisplayName(novel);
+            const plannedBeat = (novel.storyBible && Array.isArray(novel.storyBible.arcBeats) && novel.storyBible.arcBeats[nextNum - 1])
+              ? " (Plan: " + novel.storyBible.arcBeats[nextNum - 1] + ")"
+              : "";
             document.getElementById("writerStatusNote").textContent =
-              "Writer: Where should Chapter " + nextNum + " take " + lead + " next?";
+              "Writer: Direction for Chapter " + nextNum + " with " + lead + "—or tap Send to follow our plan." + plannedBeat;
             const inp = document.getElementById("editorPromptInput");
-            inp.placeholder = "What happens next in Chapter " + nextNum + "?";
+            inp.placeholder = "Steer Chapter " + nextNum + ", or tap Send to follow our Story Plan...";
             inp.focus();
           });
           pillsRow.appendChild(addChBtn);
@@ -1591,7 +1375,15 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         }
 
         if (state.activeSection === "plot") {
-          pageTag.textContent = "Plot";
+          pageTag.innerHTML = novel.plotStep > 0
+            ? '<span>Story Plan</span> · <button id="inlineNewBookLink" type="button" class="text-amber-800 hover:underline font-bold">New Book</button>'
+            : "Story Plan";
+          const newBkLink = document.getElementById("inlineNewBookLink");
+          if (newBkLink) {
+            newBkLink.addEventListener("click", function () {
+              startFreshNovelInEditor();
+            });
+          }
           undoBtn.classList.add("hidden");
 
           if (novel.plotStep < 3) {
@@ -1627,12 +1419,16 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
             bodyContent.appendChild(intro);
             promptInput.placeholder =
-              novel.plotStep === 0 ? "e.g. A foggy coastal town right before sunrise..." :
-              novel.plotStep === 1 ? "e.g. George, trying to find out why the old annex is lit up..." :
-              "e.g. He finds a propped door and a stamped brass key...";
+              novel.plotStep === 0 ? "e.g. A volcano town in Hawaiʻi, a night skate park, an orbital junkyard..." :
+              novel.plotStep === 1 ? "e.g. Kai, trying to pay back a wrecked boat motor before Friday..." :
+              "e.g. He opens the hull hatch and finds something breathing inside...";
           } else {
-            renderParagraphsWithTappableWords(bodyContent, novel.plotSummary);
-            promptInput.placeholder = "Add or change anything in the plot...";
+            bodyContent.innerHTML = "";
+            const planWrap = document.createElement("div");
+            planWrap.className = "space-y-4";
+            renderParagraphsWithTappableWords(planWrap, novel.plotSummary || "Story Plan ready—type any plot adjustment below.");
+            bodyContent.appendChild(planWrap);
+            promptInput.placeholder = "Change any upcoming chapter beat, cast detail, or twist...";
           }
           return;
         }
@@ -2383,8 +2179,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           if (state.activeSection === "plot") {
             nov.plotSummary = val;
           } else if (typeof state.activeSection === "number" && nov.chapters[state.activeSection]) {
-            nov.chapters[state.activeSection].prevText = nov.chapters[state.activeSection].text;
+            const oldTxt = String(nov.chapters[state.activeSection].text || "");
+            nov.chapters[state.activeSection].prevText = oldTxt;
             nov.chapters[state.activeSection].text = val;
+            const changedWords = Math.abs(val.split(/\s+/).filter(Boolean).length - oldTxt.split(/\s+/).filter(Boolean).length) + 12;
+            recordEarnedBookCraft("manual_dump", changedWords);
           }
           state.directDumpOpen = false;
           saveNovels();

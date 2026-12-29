@@ -3192,20 +3192,69 @@ export default {
       }
     }
 
-    // Static Asset Passthrough (internally resolves any clean-URL 301/302/307/308 redirect so Safari SW/iframes always get direct 200 OK)
+    // Static Asset Passthrough (maps "/" -> "/index.html" under html_handling:"none" and guarantees text/html on 200 OK)
     if (env && env.ASSETS) {
-      let res = await env.ASSETS.fetch(request);
+      let assetReq = request;
+      let effectiveHtmlPath = url.pathname;
+      if (url.pathname === "/") {
+        effectiveHtmlPath = "/index.html";
+        assetReq = new Request(new URL("/index.html", url.origin).toString(), { method: request.method, headers: request.headers });
+      }
+      let res = await env.ASSETS.fetch(assetReq);
+      if (res && res.status === 404 && url.pathname !== "/" && !url.pathname.includes(".")) {
+        const cleanBase = url.pathname.replace(/\/+$/, "");
+        if (cleanBase) {
+          const tryHtml = await env.ASSETS.fetch(new Request(new URL(cleanBase + ".html", url.origin).toString(), { method: request.method, headers: request.headers }));
+          if (tryHtml && tryHtml.status !== 404) {
+            res = tryHtml;
+            effectiveHtmlPath = cleanBase + ".html";
+          } else {
+            const tryIdx = await env.ASSETS.fetch(new Request(new URL(cleanBase + "/index.html", url.origin).toString(), { method: request.method, headers: request.headers }));
+            if (tryIdx && tryIdx.status !== 404) {
+              res = tryIdx;
+              effectiveHtmlPath = cleanBase + "/index.html";
+            }
+          }
+        }
+      }
       if (res && [301, 302, 307, 308].includes(res.status)) {
         const loc = res.headers.get("Location");
         if (loc) {
           const nextUrl = new URL(loc, url.origin);
           if (nextUrl.origin === url.origin) {
-            res = await env.ASSETS.fetch(new Request(nextUrl.toString(), { method: request.method, headers: request.headers }));
+            const nextPath = nextUrl.pathname === "/" ? "/index.html" : nextUrl.pathname;
+            effectiveHtmlPath = nextPath;
+            res = await env.ASSETS.fetch(new Request(new URL(nextPath, url.origin).toString(), { method: request.method, headers: request.headers }));
           }
         }
       }
-      if (url.pathname === "/" || url.pathname.endsWith(".html") || url.pathname.endsWith(".js") || !url.pathname.includes(".")) {
+      if ((url.pathname === "/" || url.pathname === "/index.html") && res && res.ok) {
+        let htmlTxt = await res.text();
+        if (htmlTxt.indexOf('property="og:title"') === -1) {
+          const ogTags =
+            '\n<meta property="og:title" content="backRoom — Teen Creative Treehouse, Comic Studios &amp; Real-Life Fix-It Guides">' +
+            '\n<meta property="og:description" content="30 step-by-step skate, bike, car, and home fix-it walkthroughs, posable manga &amp; 1930s ink comic studios, microscope lab, and book builders. Free in your browser, zero ads.">' +
+            '\n<meta property="og:image" content="https://backroom.alongwithyou.app/icon-512.png">' +
+            '\n<meta property="og:url" content="https://backroom.alongwithyou.app/">' +
+            '\n<meta property="og:type" content="website">' +
+            '\n<meta name="twitter:card" content="summary">' +
+            '\n<meta name="description" content="30 step-by-step skate, bike, car, and home fix-it walkthroughs, posable manga &amp; 1930s ink comic studios, microscope lab, and book builders. Free in your browser, zero ads.">';
+          htmlTxt = htmlTxt.replace("<head>", "<head>" + ogTags);
+        }
         const headers = new Headers(res.headers);
+        headers.delete("Content-Length");
+        headers.set("Content-Type", "text/html; charset=utf-8");
+        headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+        headers.set("Permissions-Policy", "camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)");
+        return new Response(htmlTxt, { status: 200, headers });
+      }
+      if (effectiveHtmlPath.endsWith(".html") || url.pathname.endsWith(".js")) {
+        const headers = new Headers(res.headers);
+        if (res.ok && effectiveHtmlPath.endsWith(".html")) {
+          headers.set("Content-Type", "text/html; charset=utf-8");
+        } else if (res.ok && url.pathname.endsWith(".js")) {
+          headers.set("Content-Type", "application/javascript; charset=utf-8");
+        }
         headers.set("Cache-Control", "public, max-age=0, must-revalidate");
         headers.set("Permissions-Policy", "camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)");
         return new Response(res.body, { status: res.status, statusText: res.statusText, headers });

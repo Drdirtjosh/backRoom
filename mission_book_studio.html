@@ -152,12 +152,28 @@
       <!-- Formatted Reader Sheet -->
       <div id="formattedPageScroll" class="paper-sheet flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden px-4 sm:px-9 py-5 sm:py-7">
         <div class="max-w-xl w-full min-w-0 mx-auto">
-          <div class="flex items-center justify-between gap-2 border-b border-stone-400/50 pb-2.5 mb-4 min-w-0">
+          <div class="flex items-center justify-between gap-1.5 border-b border-stone-400/50 pb-2.5 mb-3 min-w-0 flex-wrap sm:flex-nowrap">
             <input id="missionTitleInput" type="text" value="Untitled Mission" aria-label="Mission Title" class="min-w-0 flex-1 bg-transparent font-bold uppercase tracking-wider text-amber-950/90 focus:outline-none focus:text-black truncate" />
-            <button id="ageToggleBadge" type="button" class="shrink-0 px-2.5 py-0.5 rounded-full bg-stone-800/10 border border-stone-800/20 text-[11px] font-extrabold text-stone-700 hover:bg-stone-800/15">
-              Ages 12–14
-            </button>
-            <span id="pageHeaderTag" class="shrink-0 text-xs font-semibold text-stone-500">Setup</span>
+            <div class="shrink-0 flex items-center gap-1.5">
+              <button id="ageToggleBadge" type="button" class="shrink-0 px-2 py-0.5 rounded-full bg-stone-800/10 border border-stone-800/20 text-[11px] font-extrabold text-stone-700 hover:bg-stone-800/15">
+                Ages 12–14
+              </button>
+              <span id="pageHeaderTag" class="shrink-0 text-[11px] font-semibold text-stone-500">Setup</span>
+              <button id="stepBackMissionBtn" type="button" title="Go back one step" class="hidden shrink-0 px-2 py-1 rounded-lg bg-stone-900/10 hover:bg-stone-900/20 border border-stone-500/30 text-[11px] font-extrabold text-stone-800 transition">
+                ← Back Step
+              </button>
+              <button id="deleteMissionBtn" type="button" title="Delete stage or mission" class="shrink-0 px-2 py-1 rounded-lg bg-rose-900/10 hover:bg-rose-900/20 border border-rose-700/30 text-[11px] font-extrabold text-rose-800 transition">
+                🗑 Delete
+              </button>
+            </div>
+          </div>
+          <div id="deleteMissionConfirmStrip" class="hidden mb-3.5 p-2.5 rounded-2xl bg-rose-950/10 border border-rose-700/35 flex flex-wrap items-center justify-between gap-2 font-sans text-xs">
+            <span id="deleteMissionConfirmPrompt" class="font-bold text-rose-950">Delete this mission?</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="confirmDeleteStageBtn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-amber-800 text-amber-50 font-extrabold hover:bg-amber-900 transition">Remove Last Stage</button>
+              <button id="confirmDeleteMissionBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-700 text-white font-extrabold hover:bg-rose-800 transition">Delete Whole Mission</button>
+              <button id="cancelDeleteMissionBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/80 border border-stone-300 text-stone-700 font-bold hover:bg-white transition">Cancel</button>
+            </div>
           </div>
 
           <div id="pageBodyContent" class="book-serif w-full min-w-0 text-[#1d1710] space-y-4" style="font-size: 18px; line-height: 1.66;"></div>
@@ -185,8 +201,11 @@
       <div class="flex items-center justify-between gap-2 px-1 min-w-0">
         <p id="writerStatusNote" class="min-w-0 flex-1 text-xs text-amber-200/90 truncate">Writer: Tell me where our mission takes place.</p>
         <div class="shrink-0 flex items-center gap-3">
+          <button id="undoDeleteMissionBtn" type="button" class="hidden text-xs font-bold text-emerald-300 hover:underline">
+            ↶ Restore Deleted
+          </button>
           <button id="undoDraftBtn" type="button" class="hidden text-xs font-bold text-sky-300 hover:underline">
-            Undo
+            ← Back Step
           </button>
           <button id="quickShareBtn" type="button" class="hidden text-xs font-bold text-amber-300 hover:underline">
             Share Link
@@ -1877,18 +1896,205 @@
         } catch (e) {}
       }
 
-      function snapshotForUndo(m) {
-        m.prevSnapshot = JSON.stringify({
+      function snapshotForUndo(m, lastInput) {
+        if (!m) return;
+        if (!Array.isArray(m.stepHistory)) m.stepHistory = [];
+        const snap = {
           title: m.title,
+          age: m.age,
           hero: m.hero,
+          plotStep: m.plotStep,
+          seedPlace: m.seedPlace,
+          seedHero: m.seedHero,
+          seedTemptation: m.seedTemptation,
+          seedTwistMoral: m.seedTwistMoral,
+          unlockedStage: m.unlockedStage,
           spotHex: m.spotHex,
+          userPickedSpot: m.userPickedSpot,
           moralTitle: m.moralTitle,
           moralBody: m.moralBody,
           plotSummary: m.plotSummary,
-          blueprint: m.blueprint,
-          pageOrder: m.pageOrder,
-          pages: m.pages
-        });
+          blueprint: m.blueprint ? JSON.parse(JSON.stringify(m.blueprint)) : null,
+          pageOrder: m.pageOrder ? JSON.parse(JSON.stringify(m.pageOrder)) : [],
+          pages: m.pages ? JSON.parse(JSON.stringify(m.pages)) : null,
+          activeSection: state.activeSection,
+          lastInput: String(lastInput || "")
+        };
+        m.stepHistory.push(snap);
+        if (m.stepHistory.length > 15) {
+          m.stepHistory = m.stepHistory.slice(-15);
+        }
+      }
+
+      function canStepMissionBackward(m) {
+        if (!m) return false;
+        if (state.directDumpOpen) return true;
+        if (m.pendingStage) return true;
+        if (Array.isArray(m.stepHistory) && m.stepHistory.length > 0) return true;
+        if (m.prevSnapshot) return true;
+        if (m.plotStep > 0) return true;
+        return false;
+      }
+
+      function stepMissionBackward() {
+        if (state.writerBusy) return;
+        const m = getActiveMission();
+        state.deleteConfirmOpen = false;
+        const statusEl = document.getElementById("writerStatusNote");
+        const inputEl = document.getElementById("editorPromptInput");
+
+        if (state.directDumpOpen) {
+          state.directDumpOpen = false;
+          renderEditView();
+          statusEl.textContent = "Writer: Closed direct edit sheet.";
+          return;
+        }
+
+        if (m.pendingStage) {
+          m.pendingStage = null;
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Stepped back—canceled next stage prompt.";
+          return;
+        }
+
+        if (Array.isArray(m.stepHistory) && m.stepHistory.length > 0) {
+          const snap = m.stepHistory.pop();
+          Object.assign(m, snap);
+          delete m.activeSection;
+          delete m.lastInput;
+          m.pendingStage = null;
+          state.activeSection = snap.activeSection || (m.plotStep >= 3 ? "q1" : "plot");
+          saveMissions();
+          renderEditView();
+          if (snap.lastInput && state.activeSection === "plot" && m.plotStep < 3 && inputEl) {
+            inputEl.value = snap.lastInput;
+            inputEl.focus();
+          }
+          statusEl.textContent = "Writer: Stepped back one step.";
+          toast("Stepped back");
+          return;
+        }
+
+        if (m.prevSnapshot) {
+          try {
+            const snap = JSON.parse(m.prevSnapshot);
+            Object.assign(m, snap);
+            m.prevSnapshot = null;
+            saveMissions();
+            renderEditView();
+            statusEl.textContent = "Writer: Restored previous draft.";
+            toast("Restored previous draft");
+            return;
+          } catch (_e) {}
+        }
+
+        // Legacy fallback for pre-existing saved missions without stepHistory yet
+        if (m.plotStep >= 3) {
+          const stg = m.unlockedStage || 1;
+          if (stg > 1) {
+            m.unlockedStage = stg - 1;
+            state.activeSection = m.unlockedStage === 3 ? "q3" : (m.unlockedStage === 2 ? "q2" : "q1");
+            saveMissions();
+            renderEditView();
+            statusEl.textContent = "Writer: Stepped back to Stage " + m.unlockedStage + ".";
+            toast("Stepped back a stage");
+            return;
+          }
+          const prevHook = m.seedTemptation || "";
+          m.plotStep = 2;
+          m.seedTemptation = "";
+          state.activeSection = "plot";
+          saveMissions();
+          renderEditView();
+          if (inputEl && prevHook) inputEl.value = prevHook;
+          statusEl.textContent = "Writer: Stepped back to Question 3.";
+          return;
+        }
+
+        if (m.plotStep === 2) {
+          const prevHero = m.seedHero || "";
+          m.plotStep = 1;
+          m.seedHero = "";
+          state.activeSection = "plot";
+          saveMissions();
+          renderEditView();
+          if (inputEl && prevHero) inputEl.value = prevHero;
+          statusEl.textContent = "Writer: Stepped back to Question 2.";
+          return;
+        }
+
+        if (m.plotStep === 1) {
+          const prevPlace = m.seedPlace || "";
+          m.plotStep = 0;
+          m.seedPlace = "";
+          state.activeSection = "plot";
+          saveMissions();
+          renderEditView();
+          if (inputEl && prevPlace) inputEl.value = prevPlace;
+          statusEl.textContent = "Writer: Stepped back to Question 1.";
+        }
+      }
+
+      function removeLastMissionStage() {
+        const m = getActiveMission();
+        const stg = m.unlockedStage || 1;
+        if (m.plotStep < 3 || stg <= 1) return;
+        snapshotForUndo(m, "");
+        m.unlockedStage = stg - 1;
+        m.pendingStage = null;
+        state.deleteConfirmOpen = false;
+        state.activeSection = m.unlockedStage === 3 ? "q3" : (m.unlockedStage === 2 ? "q2" : "q1");
+        saveMissions();
+        renderEditView();
+        document.getElementById("writerStatusNote").textContent =
+          "Writer: Removed last stage. Tap '← Back Step' if you want it back.";
+        toast("Removed last stage");
+      }
+
+      function deleteMissionById(targetId) {
+        const idx = state.missions.findIndex(function (x) { return x && x.id === targetId; });
+        if (idx === -1) return;
+        const removed = state.missions.splice(idx, 1)[0];
+        state.lastDeletedMission = JSON.parse(JSON.stringify(removed));
+        state.deleteConfirmOpen = false;
+        state.directDumpOpen = false;
+
+        if (state.missions.length === 0) {
+          const fresh = createBlankMission();
+          state.missions = [fresh];
+          state.activeMissionId = fresh.id;
+          state.activeSection = "plot";
+        } else if (state.activeMissionId === targetId) {
+          state.activeMissionId = state.missions[0].id;
+          const nextAct = getActiveMission();
+          state.activeSection = nextAct.plotStep >= 3 ? "q1" : "plot";
+        }
+        saveMissions();
+        if (state.tab === "edit") {
+          renderEditView();
+          const inp = document.getElementById("editorPromptInput");
+          if (inp) inp.value = "";
+          document.getElementById("writerStatusNote").textContent =
+            "Writer: Deleted “" + (removed.title || "Untitled Mission") + "”. Where does our fresh mission take place?";
+        }
+        renderReadRack();
+        toast("Deleted “" + (removed.title || "mission") + "”");
+      }
+
+      function restoreLastDeletedMission() {
+        if (!state.lastDeletedMission) return;
+        const restored = state.lastDeletedMission;
+        state.lastDeletedMission = null;
+        state.missions.unshift(restored);
+        state.activeMissionId = restored.id;
+        state.activeSection = restored.plotStep >= 3 ? "q1" : "plot";
+        saveMissions();
+        renderEditView();
+        renderReadRack();
+        document.getElementById("writerStatusNote").textContent =
+          "Writer: Restored “" + (restored.title || "mission") + "”.";
+        toast("Restored deleted mission");
       }
 
       function toast(msg) {
@@ -2201,6 +2407,7 @@
         // Case B: Strictly ONE Single Question at a Time during initial setup (3 crisp questions -> Pass 1 Blueprint + Pass 2 Pages!)
         if (m.plotStep < 3) {
           if (m.plotStep === 0) {
+            snapshotForUndo(m, text);
             m.seedPlace = text;
             m.plotStep = 1;
             saveMissions();
@@ -2209,6 +2416,7 @@
             return;
           }
           if (m.plotStep === 1) {
+            snapshotForUndo(m, text);
             m.seedHero = text;
             m.plotStep = 2;
             saveMissions();
@@ -2217,6 +2425,7 @@
             return;
           }
           if (m.plotStep === 2) {
+            snapshotForUndo(m, text);
             m.seedTemptation = text;
             m.plotStep = 3;
             m.unlockedStage = 1;
@@ -2458,8 +2667,56 @@
         document.getElementById("formattedPageScroll").classList.toggle("hidden", state.directDumpOpen);
         document.getElementById("directDumpWrap").classList.toggle("hidden", !state.directDumpOpen);
 
+        if (m.plotStep > 0 || state.missions.length > 1) {
+          const newPill = document.createElement("button");
+          newPill.type = "button";
+          newPill.className = "px-2.5 py-1 rounded-xl border border-sky-400/35 bg-sky-400/10 text-sky-300 text-xs font-extrabold shrink-0 hover:bg-sky-400/20";
+          newPill.textContent = "+ New";
+          newPill.addEventListener("click", function () {
+            const fresh = createBlankMission();
+            state.missions.unshift(fresh);
+            state.activeMissionId = fresh.id;
+            state.activeSection = "plot";
+            state.deleteConfirmOpen = false;
+            state.directDumpOpen = false;
+            saveMissions();
+            renderEditView();
+            document.getElementById("writerStatusNote").textContent = "Writer: Started a fresh mission! Where does it take place?";
+          });
+          pillsRow.appendChild(newPill);
+        }
+
+        const canBack = canStepMissionBackward(m);
+        const isBlankOnly = m.plotStep === 0 && state.missions.length <= 1 && (m.title === "Untitled Mission" || !m.title);
         const undoBtn = document.getElementById("undoDraftBtn");
-        undoBtn.classList.toggle("hidden", !m.prevSnapshot);
+        const stepBackBtn = document.getElementById("stepBackMissionBtn");
+        const delBtn = document.getElementById("deleteMissionBtn");
+        const delStrip = document.getElementById("deleteMissionConfirmStrip");
+        const delStgBtn = document.getElementById("confirmDeleteStageBtn");
+        const delPrompt = document.getElementById("deleteMissionConfirmPrompt");
+        const undoDelBtn = document.getElementById("undoDeleteMissionBtn");
+
+        if (undoBtn) undoBtn.classList.toggle("hidden", !canBack);
+        if (stepBackBtn) stepBackBtn.classList.toggle("hidden", !canBack);
+        if (delBtn) delBtn.classList.toggle("hidden", isBlankOnly);
+        if (undoDelBtn) undoDelBtn.classList.toggle("hidden", !state.lastDeletedMission);
+
+        if (delStrip) {
+          if (state.deleteConfirmOpen && !isBlankOnly) {
+            delStrip.classList.remove("hidden");
+            if (m.plotStep >= 3 && (m.unlockedStage || 1) > 1) {
+              const stgLbl = m.unlockedStage === 4 ? "Endings" : ("Q" + m.unlockedStage);
+              delPrompt.textContent = "Remove " + stgLbl + " or delete the whole mission?";
+              delStgBtn.textContent = "Remove " + stgLbl;
+              delStgBtn.classList.remove("hidden");
+            } else {
+              delPrompt.textContent = "Delete “" + (m.title || "Untitled Mission") + "” and start fresh?";
+              delStgBtn.classList.add("hidden");
+            }
+          } else {
+            delStrip.classList.add("hidden");
+          }
+        }
 
         const pageTag = document.getElementById("pageHeaderTag");
         const bodyContent = document.getElementById("pageBodyContent");
@@ -2824,6 +3081,7 @@
       function buildSharePlayUrl(m) {
         const slim = JSON.parse(JSON.stringify(m));
         delete slim.prevSnapshot;
+        delete slim.stepHistory;
         if (slim.pages) {
           Object.values(slim.pages).forEach(function (p) {
             if (Array.isArray(p.strokes)) {
@@ -2914,11 +3172,17 @@
               '<h3 class="mt-1 text-base font-extrabold text-white truncate">' + escapeHtml(m.title || "Untitled Mission") + '</h3>' +
               '<p class="mt-0.5 text-xs text-stone-300 line-clamp-2">' + escapeHtml(ready ? (m.pages.p1.text.split(/\n+/)[0] || "") : "Answer 3 quick setup questions to lock a full story blueprint.") + '</p>' +
             '</div>' +
-            '<div class="flex items-center gap-2 pt-1">' +
-              (ready ? '<button type="button" data-read-id="' + escapeHtml(m.id) + '" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Read &amp; Play</button>' : '') +
-              '<button type="button" data-edit-id="' + escapeHtml(m.id) + '" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">Edit</button>' +
-              (ready ? '<button type="button" data-share-id="' + escapeHtml(m.id) + '" class="ml-auto px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-400/30 text-amber-300 text-xs font-bold">Share</button>' : '') +
-            '</div>';
+            (state.rackDeleteConfirmId === m.id
+              ? '<div class="flex items-center gap-2 pt-1 border-t border-rose-500/30">' +
+                  '<button type="button" data-mdel-yes="' + escapeHtml(m.id) + '" class="flex-1 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">Confirm Delete?</button>' +
+                  '<button type="button" data-mdel-no="1" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancel</button>' +
+                '</div>'
+              : '<div class="flex flex-wrap items-center gap-2 pt-1">' +
+                  (ready ? '<button type="button" data-read-id="' + escapeHtml(m.id) + '" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Read &amp; Play</button>' : '') +
+                  '<button type="button" data-edit-id="' + escapeHtml(m.id) + '" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">Edit</button>' +
+                  '<button type="button" data-mdel-ask="' + escapeHtml(m.id) + '" aria-label="Delete mission" class="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/30 text-rose-200 text-xs font-bold">🗑 Delete</button>' +
+                  (ready ? '<button type="button" data-share-id="' + escapeHtml(m.id) + '" class="ml-auto px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-400/30 text-amber-300 text-xs font-bold">Share</button>' : '') +
+                '</div>');
           shelf.appendChild(card);
         });
 
@@ -2942,6 +3206,25 @@
           b.addEventListener("click", function () {
             const target = state.missions.find(function (x) { return x.id === b.getAttribute("data-share-id"); });
             if (target) copySafe(buildSharePlayUrl(target), "Copied playable mission link!");
+          });
+        });
+        shelf.querySelectorAll("[data-mdel-ask]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            state.rackDeleteConfirmId = b.getAttribute("data-mdel-ask");
+            renderReadRack();
+          });
+        });
+        shelf.querySelectorAll("[data-mdel-no]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            state.rackDeleteConfirmId = null;
+            renderReadRack();
+          });
+        });
+        shelf.querySelectorAll("[data-mdel-yes]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            const id = b.getAttribute("data-mdel-yes");
+            state.rackDeleteConfirmId = null;
+            deleteMissionById(id);
           });
         });
 
@@ -3250,17 +3533,24 @@
           toast("Saved to your mission");
         });
 
-        document.getElementById("undoDraftBtn").addEventListener("click", function () {
+        document.getElementById("undoDraftBtn").addEventListener("click", stepMissionBackward);
+        document.getElementById("stepBackMissionBtn").addEventListener("click", stepMissionBackward);
+        document.getElementById("undoDeleteMissionBtn").addEventListener("click", restoreLastDeletedMission);
+
+        document.getElementById("deleteMissionBtn").addEventListener("click", function () {
+          state.deleteConfirmOpen = !state.deleteConfirmOpen;
+          renderEditView();
+        });
+        document.getElementById("cancelDeleteMissionBtn").addEventListener("click", function () {
+          state.deleteConfirmOpen = false;
+          renderEditView();
+        });
+        document.getElementById("confirmDeleteStageBtn").addEventListener("click", function () {
+          removeLastMissionStage();
+        });
+        document.getElementById("confirmDeleteMissionBtn").addEventListener("click", function () {
           const m = getActiveMission();
-          if (!m.prevSnapshot) return;
-          try {
-            const snap = JSON.parse(m.prevSnapshot);
-            Object.assign(m, snap);
-            m.prevSnapshot = null;
-            saveMissions();
-            renderEditView();
-            document.getElementById("writerStatusNote").textContent = "Writer: Restored previous draft.";
-          } catch (e) {}
+          deleteMissionById(m.id);
         });
 
         document.getElementById("quickShareBtn").addEventListener("click", function () {

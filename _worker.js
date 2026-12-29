@@ -1814,10 +1814,32 @@ export default {
       return handleBackroomMissionWriter(request, env);
     }
 
-    // 1. GET /api/rack-books — Approved community books on the Reading Rack
+    // 1. GET / POST /api/rack-books — Approved community books on the Reading Rack (+ Author Self-Delete)
     if (url.pathname === "/api/rack-books" && request.method === "GET") {
       const books = await kvRead(env, "rackBooks", []);
       return jsonResp({ ok: true, books: Array.isArray(books) ? books : [] });
+    }
+    if (url.pathname === "/api/rack-books" && (request.method === "POST" || request.method === "DELETE")) {
+      const body = await request.json().catch(() => ({}));
+      if (body.action === "delete" && body.bookId) {
+        const targetId = String(body.bookId);
+        const pubId = targetId.startsWith("pub_") ? targetId : ("pub_" + targetId);
+        const ip = request.headers.get("CF-Connecting-IP") || "local";
+        const callerKey = String(body.deviceId || ip).slice(0, 64);
+        const pin = request.headers.get("X-Creator-Pin") || "";
+        const isCreator = isCreatorPinValid(pin, env);
+        const books = await kvRead(env, "rackBooks", []);
+        const filtered = (Array.isArray(books) ? books : []).filter(b => {
+          if (!b) return false;
+          const matches = (b.id === targetId || b.id === pubId || b.sourceBookId === targetId);
+          if (!matches) return true;
+          if (isCreator || !b.deviceId || b.deviceId === callerKey) return false;
+          return true;
+        });
+        await kvWrite(env, "rackBooks", filtered);
+        return jsonResp({ ok: true, deleted: true });
+      }
+      return jsonResp({ ok: false, error: "Invalid rack-books action." }, 400);
     }
 
     // 2. POST /api/screen-book — AI + Deterministic Kid-Safety, Anti-Spam & Weekly 45-Page Cap
@@ -1876,6 +1898,7 @@ export default {
         const pubBook = {
           id: "pub_" + String(body.bookId || now.toString(36)),
           sourceBookId: String(body.bookId || ""),
+          deviceId: authorKey,
           title,
           author,
           badge: ageShelf,

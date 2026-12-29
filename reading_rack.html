@@ -407,9 +407,23 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       <!-- Scrollable Cream Book Page (Tap any word for Dictionary / Wikipedia) -->
       <div id="formattedPageScroll" class="paper-sheet flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden px-4 sm:px-9 py-5 sm:py-8">
         <div class="max-w-xl w-full min-w-0 mx-auto">
-          <div class="flex items-center justify-between gap-2 border-b border-stone-300/80 pb-2.5 mb-4 min-w-0">
+          <div class="flex items-center justify-between gap-1.5 border-b border-stone-300/80 pb-2.5 mb-3 min-w-0">
             <input id="bookTitleInput" type="text" value="Untitled Novel" aria-label="Book Title" class="min-w-0 flex-1 bg-transparent font-bold uppercase tracking-wider text-amber-900/85 focus:outline-none focus:text-amber-950 truncate" />
-            <span id="pageHeaderTag" class="shrink-0 text-xs font-semibold text-stone-500">Plot</span>
+            <span id="pageHeaderTag" class="shrink-0 text-[11px] font-semibold text-stone-500">Plot</span>
+            <button id="stepBackBtn" type="button" title="Go back one step" class="hidden shrink-0 px-2.5 py-1 rounded-lg bg-stone-900/10 hover:bg-stone-900/20 border border-stone-500/30 text-[11px] font-extrabold text-stone-800 transition">
+              ← Back Step
+            </button>
+            <button id="deleteWorkBtn" type="button" title="Delete chapter or book" class="shrink-0 px-2.5 py-1 rounded-lg bg-rose-900/10 hover:bg-rose-900/20 border border-rose-700/30 text-[11px] font-extrabold text-rose-800 transition">
+              🗑 Delete
+            </button>
+          </div>
+          <div id="deleteConfirmStrip" class="hidden mb-3.5 p-2.5 rounded-2xl bg-rose-950/10 border border-rose-700/35 flex flex-wrap items-center justify-between gap-2 font-sans text-xs">
+            <span id="deleteConfirmPrompt" class="font-bold text-rose-950">Delete this work?</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="confirmDeleteChapterBtn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-amber-800 text-amber-50 font-extrabold hover:bg-amber-900 transition">Delete Chapter</button>
+              <button id="confirmDeleteBookBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-700 text-white font-extrabold hover:bg-rose-800 transition">Delete Whole Book</button>
+              <button id="cancelDeleteWorkBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/80 border border-stone-300 text-stone-700 font-bold hover:bg-white transition">Cancel</button>
+            </div>
           </div>
 
           <div id="pageBodyContent" class="book-serif w-full min-w-0 text-[#1d1710] space-y-4" style="font-size: 19px; line-height: 1.74;"></div>
@@ -434,9 +448,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     <div class="shrink-0 w-full min-w-0 space-y-1">
       <div class="flex items-center justify-between gap-2 px-1 min-w-0">
         <p id="writerStatusNote" class="min-w-0 flex-1 text-xs text-amber-200/90 truncate">Writer: Tell me what our book is about to build our starting plot.</p>
-        <button id="undoDraftBtn" type="button" class="hidden shrink-0 text-xs font-bold text-sky-300 hover:underline">
-          Undo
-        </button>
+        <div class="shrink-0 flex items-center gap-2.5">
+          <button id="undoDeleteNovelBtn" type="button" class="hidden shrink-0 text-xs font-bold text-emerald-300 hover:underline">
+            ↶ Restore Deleted Book
+          </button>
+          <button id="undoDraftBtn" type="button" class="hidden shrink-0 text-xs font-bold text-sky-300 hover:underline">
+            ← Back Step
+          </button>
+        </div>
       </div>
 
       <form id="editorPromptForm" class="w-full min-w-0 flex items-center gap-1.5 bg-slate-900/95 border border-amber-400/30 rounded-2xl p-1.5 shadow-lg">
@@ -671,9 +690,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       // -----------------------------------------------------------------------
       const JOSH_BOOKS = [{"id": "when-winter-had-teeth", "title": "When Winter Had Teeth", "author": "Joshua Eisman", "badge": "7 Dark Winter Tales", "coverTone": "from-rose-950 via-stone-900 to-slate-950", "chapters": [{"heading": "Introduction: When Winter Had Teeth", "body": "Somewhere along the way, we decided that December ought to smell exclusively of peppermint and polite goodwill. We hung bright bulbs on the evergreens, taught our children to leave warm cookies for a rosy-cheeked philanthropist in velvet, and agreed—quietly, collectively—to forget what the darkest weeks of the year actually used to feel like.\n\nOur ancestors did not have that luxury. For centuries across Europe, midwinter was not a cozy retail season; it was a siege. The sun shrank to a pale rumor on the horizon, the frost crept through stone walls, and the pantry dwindled one long night at a time. When the wind howled down an Alpine pass or rattled the shutters of an Icelandic turf house, nobody assumed it was just the weather. The old world knew better. Winter had teeth, and it walked on two legs—or four, or occasionally beneath a bedsheet holding a horse’s skull.\n\nNaturally, parents made the best of it. Long before the polite threat of a lump of coal, folklore offered a far more persuasive cast of holiday enforcers. Need the spinning finished before Twelfth Night? Remind the household that Frau Perchta carries a knife and a strong opinion about lazy hands. Worried the children won’t stay inside after dusk? Mention the giantess in the lava fields with a boiling cauldron and an appetite for misbehavior. These were not merely bedtime stories; they were survival manuals dressed in furs, iron chains, and pitch-black humor.\n\nIn the pages ahead, you will meet seven of winter’s oldest and strangest visitors, told as the stories they were always meant to be—with just enough history tucked into the snowdrifts to show where the legends came from, and why they refused to die. Pull your chair a little closer to the fire, check the latch on the door, and remember: the holidays were scary long before they were merry."}, {"heading": "Chapter I: Krampus", "body": "If you have ever stood in a high Austrian valley in early December, you know that twilight does not fall there—it drops like a cellar door. One minute the peaks are pink with alpine alpenglow; the next, the pines are black as iron, and the only sound in the village is the crisp crunch of boots hurrying home before the fifth of the month turns to night.\n\nOn the evening of December fifth—Krampusnacht—every sensible child in the valley polishes their shoes, sets them neatly by the hearth, and suddenly remembers all the chores they forgot in July. It is remarkable what a little seasonal dread can do for household productivity.\n\nThe old story begins on a night much like that, in a timbered village tucked so deep into the Tyrolean Alps that the sun barely cleared the ridge until noon. Saint Nicholas was already on his rounds, dressed in his red bishop’s robes, carrying a heavy sack of walnuts, gilded apples, and spiced honey cakes for the dutiful. Beside him walked his business partner—a creature who had never once been described as jolly.\n\nHe stood a full head taller than the tallest woodsman, draped in matted black goat hair that smelled of wet wool, woodsmoke, and frozen iron. Two curved, ridged horns crowned his skull. A long, impossibly red tongue lolled between yellowed fangs. Around his waist and wrists dragged thick, rusted chains—not to hold him back, mind you, but to announce his arrival from three streets away. Over one shoulder he carried a bundle of stinging birch switches; strapped to his back was a tall wicker basket, large enough to fit a remarkably stubborn ten-year-old.\n\nIn a cottage at the edge of the lane lived a boy named Lukas, who had spent the entire autumn perfecting the art of being a menace. He had untied the baker’s donkey, hidden his sister’s wooden clogs in the hayloft, and informed his mother—at top volume—that he did not believe in goat-demons, saints, or bedtimes.\n\nWhen the wind died just after nine o’clock, Lukas was still awake, grinning under his feather quilt. Then he heard it.\n\nClank. Drag. Clank.\n\nIt was not the wind. Wind does not pause at the garden gate. Wind does not scrape a cloven hoof across the wooden threshold, nor does it rattle a heavy brass cowbell right beneath the bedroom shutters.\n\nLukas pulled the quilt up to his nose. The candle on the washstand guttered sideways as if someone had exhaled through the keyhole. Across the frosted windowpane stretched a shadow with two unmistakable horns—and a long, clawed hand that tapped once, twice, three times against the glass.\n\nDownstairs, the front door groaned open. Footsteps—one pair light and steady, the other heavy, uneven, and dragging iron—crossed the floorboards. Saint Nicholas spoke softly to Lukas’s parents, his voice warm as mulled cider. Then came a lower sound: a wet, rattling snort, followed by the unmistakable swish of birch twigs testing the air.\n\nLukas did not wait to find out how roomy the wicker basket really was. He squeezed his eyes shut, whispered every apology he had saved up since Easter, and swore on his wooden clogs that he would shovel snow until April. When morning finally broke, pale and silver over the peaks, the bedroom was empty. On the windowsill sat a single, neatly tied birch twig painted gold—a polite reminder that his file was still open—and outside in the fresh snow, two deep cloven hoofprints led straight back up the mountain.\n\nWhere the Myth Meets the Snow\n\nKrampus is older than Christmas cards, older than Santa Claus, and very likely older than Christianity in the Alps. His name comes from the Old High German word krampen, meaning “claw,” and folklorists trace his shaggy, horned silhouette straight back to pre-Christian midwinter solstice rituals—when Alpine villagers wore animal skins, carved grotesque masks, and rang deafening bells to chase away the dead spirits of winter and wake the sleeping earth.\n\nWhen Christianity spread through Austria, Bavaria, Slovenia, and northern Italy, the Church couldn’t quite evict the mountain demons, so it did the next best thing: it hired them. By the 17th century, Krampus had been paired with Saint Nicholas as the ultimate good-cop, bad-cop routine. Even the rusted chains were a Christian addition, symbolizing the binding of the Devil.\n\nAuthorities tried to ban Krampus more than once—the Catholic Church frowned on him in the 12th century, and Austria’s fascist government outlawed him in the 1930s—yet he proved entirely un-bannable. Today, Krampuslauf (“Krampus runs”) still roar through Alpine towns every December, with hundreds of costumed locals sprinting through the snow by torchlight, proving that sometimes the best way to survive winter is to dress up like it."}, {"heading": "Chapter II: The Kallikantzari", "body": "Most holiday monsters have the good manners to arrive one at a time. Greece, Bulgaria, Serbia, and Turkey took a different approach: why settle for one menacing visitor when you can have an entire subterranean union of chaotic, goat-legged goblins who spend eleven months of the year trying to end the world?\n\nMeet the Kallikantzari.\n\nDeep beneath the olive groves and limestone hills, far below the roots of the oldest cypress trees, stands the World Tree—the colossal timber pillar that holds up the earth itself. For 353 days of the year, the Kallikantzari huddle in the dark around its base, hacking, chewing, and sawing away at the trunk with jagged iron blades. They are not particularly handsome workers: scrawny, pitch-black, tangled in bristling hair, with glowing red eyes, crooked tusks, and the hooves of goats or donkeys. They are also, mercifully, terrible at time management.\n\nEvery year, right around the winter solstice, they have the World Tree whittled down to a single groaning splinter. One more tug of the saw and the whole planet would topple into the abyss. Instead, the Kallikantzari hear the bells of Christmas ringing above ground, drop their tools in a panic of excitement, and scramble up through the cracks in the earth for a twelve-day vacation.\n\nBetween Christmas Eve and Epiphany on January sixth, they own the night.\n\nIn a whitewashed stone village overlooking the Aegean, an old grandmother named Eleni knew the signs before the first goblin even cleared the floorboards. The chimney draft reversed, puffing soot across the hearth. The milk jug tipped over with nobody near it. Out in the courtyard, the donkey began braying at thin air.\n\nThe Kallikantzari are not grand, tragic villains; they are the ultimate holiday pests. They slide down chimneys to urinate in the cooking pots, braid the tails of sleeping horses into impossible knots, ride terrified travelers like mules, and sour the wine barrels just to hear the farmer swear.\n\nEleni, however, had survived seventy winters and had zero patience for subterranean squatters. First, she stacked the hearth with a massive Yule log—the Christoxylo—and tossed in a handful of dried juniper and an old leather shoe. The acrid smoke sent the first goblin tumbling back up the flue, coughing and cursing in a high, squeaky voice. Next, she hung a tangled skein of flax over the lintel and set a metal colander right outside the front door.\n\nHere is the secret weakness of the Kallikantzari: they cannot count past two. Three is a holy number, and speaking it burns their tongues. When a pack of three goblins crept onto Eleni’s porch, they spotted the colander and immediately felt compelled to count its holes.\n\n“One… two… wait. One… two…”\n\nThey sat there arguing, poking their grubby fingers through the tin, losing count, and starting over until the first pale streak of dawn broke over the sea. Sunlight is fatal to a Kallikantzaros—or at least deeply embarrassing—and the whole screeching lot scattered back into the shadows of the well.\n\nOn the morning of January sixth, the village priest walked the lanes with a sprig of sweet basil and a bowl of blessed water, flicking drops onto every doorstep and hearth. With a chorus of furious shrieks, the Kallikantzari bolted back down into the dark—only to discover, as they always do, that while they were busy ruining Christmas, the World Tree had completely healed itself. Muttering curses, they picked up their saws and started all over again.\n\nWhere the Myth Meets the Snow\n\nThe legend of the Kallikantzari stretches across Greece and the Balkans, blending ancient pagan midwinter anxieties with Orthodox Christian calendar traditions. The Twelve Days of Christmas—known in Greece as the Dodekaimero—were historically viewed as a liminal, “unbaptized” stretch of time between the birth of Christ and his baptism on Epiphany, when the barrier between the human world and the underworld grew dangerously thin.\n\nHistorians also see echoes of the ancient Greek Dionysia and Roman Saturnalia festivals in the goblins’ wild, rule-breaking behavior. During midwinter masquerades, villagers dressed in animal hides, blackened their faces with soot, and played pranks on neighbors—customs that slowly crystallized into tales of actual subterranean troublemakers. Even today, in parts of rural Greece, you might still catch someone leaving a colander on the porch or tossing sweet honey-soaked loukoumades onto the roof—just in case."}, {"heading": "Chapter III: Père Fouettard", "body": "If Krampus is the wild mountain demon who never pretended to be human, Père Fouettard—literally “Father Whipper”—is something far more unsettling: a man who earned his place in winter folklore through an afternoon of truly appalling hospitality.\n\nIn the frost-rimmed towns of eastern France, Belgium, and Switzerland, December sixth belongs to Saint Nicholas. He arrives in gleaming white and crimson, riding a sturdy gray donkey, his saddlebags bursting with oranges, marzipan, and spiced pain d’épices. Trailing a few paces behind him, half-swallowed by the fog, shuffles a gaunt, soot-stained figure in a ragged dark coat and a stained butcher’s apron. He carries no candy. He carries a bundle of willow switches, a rusty iron lantern, and a face that looks like it has been carved out of bad weather.\n\nThe story that bound these two together begins on a bitter winter night in the Middle Ages, when three young boys lost their way in the snow outside a walled town in Lorraine. Cold, starving, and miles from home, they knocked on the door of a warm, lantern-lit butcher shop.\n\nThe butcher welcomed them inside with a wide, crooked smile. He offered them a seat by the fire. Then, once the latch was thrown, he reached for his cleaver. In a twist that would make even the Brothers Grimm pause and check their notes, the butcher killed the three boys, cut them up, and salted them away in a massive oak curing barrel in his cellar, planning to sell them as pork when the winter famine bit hardest.\n\nSeven years passed—or perhaps only a single night, depending on which tavern you hear the story in—before a tall stranger in a bishop’s miter knocked on that very same door.\n\nSaint Nicholas asked for supper. The butcher, sweating beneath his apron, offered him roast ham, then venison, then fresh bread. Nicholas shook his head politely at every dish. “No,” the saint said, his eyes fixed on the cellar stairs. “Bring me the salt pork you have been keeping in the barrel for seven years.”\n\nThe butcher’s knees turned to water. He fled down the steps, with Nicholas gliding right behind him. When the saint raised his golden crozier over the oak barrel and made the sign of the cross, the wooden lid blew apart. Out stepped the three boys, rubbing their eyes as if waking from a long, chilly nap.\n\nRather than handing the butcher over to the town gallows, Saint Nicholas delivered a far more creative sentence: eternal community service. The repentant butcher was bound to follow the saint through every December snowstorm from that night forward, tasked with scaring wicked children straight so they would never grow up to be anything like him.\n\nWhere the Myth Meets the Snow\n\nWhile the gruesome salting-barrel miracle is one of the most famous medieval legends of Saint Nicholas—depicted in stained glass and manuscripts across Europe as early as the 12th century—Père Fouettard himself also has a surprisingly political origin story.\n\nIn 1552, during the Siege of Metz in eastern France, Emperor Charles V surrounded the city. To boost morale, the local tanners’ guild built a grotesque, whip-wielding effigy of the hated Emperor, paraded it through the streets, and burned it in the square. Because the siege lifted in early December—right around Saint Nicholas Day—the two traditions collided. The tanners’ scary, whip-carrying boogeyman merged with the medieval legend of the wicked butcher, giving France its own soot-faced, switch-toting holiday enforcer."}, {"heading": "Chapter IV: Hans Trapp", "body": "If you ever find yourself wandering the frost-bitten lanes of Alsace-Lorraine in late December, and you happen to spot a scarecrow leaning against a stone fence post, do yourself a favor: do not stop to admire the craftsmanship. Crows are not the problem in the dead of winter. And if the wind is dead calm, yet you still hear the dry, rhythmic shush-shush of bristling straw shifting inside a ragged wool coat, it is already far too late to walk politely the other way.\n\nEvery region of Europe has its own preferred method of keeping children indoors after dark, and for centuries, the villages tucked beneath the shadow of the Vosges Mountains had Hans Trapp. Unlike Krampus, who at least had the decency to be an honest-to-goodness alpine demon, Hans Trapp began his career as something far more terrifying to a medieval peasant: a rich, furious neighbor with a grudge and a castle.\n\nThe old stories say he was once a nobleman of bottomless greed—a man so thoroughly consumed by gold and spite that he struck a bargain with the Devil himself. When the Church finally had enough of his antics and cast him out, stripping him of his lands and his good name, Hans did not repent. He did not retire quietly to a monastery. Instead, he retreated deep into the jagged, fog-choked forests of the Vosges, where the pines grew black as iron and the winter wind howled like a hound with its tail caught in a door.\n\nAlone in the cold, with nothing to chew on but his own bitterness, Hans developed a rather unfortunate new appetite.\n\nIt was on a gray, sleeting afternoon just before Christmas that a young shepherd boy—perhaps ten years old, perhaps a little too bold for his own good—strayed too close to the treeline looking for a lost lamb. The mist hung low over the frozen stubble of the fields. Halfway down the lane stood a scarecrow the boy did not remember seeing the day before. It wore a battered, wide-brimmed hat pulled low over a face of stitched burlap, and dry yellow straw poked wildly from its cuffs and collar.\n\nThe boy stopped. The lamb bleated somewhere in the fog.\n\nAnd then, with a slow, creaking tilt of its shoulders, the scarecrow stepped off its wooden post.\n\nThe straw did not fall away; it clung to the man beneath like winter frost. From the dark hollow beneath the hat came a low, rattling chuckle, and from the tattered coat emerged a heavy iron hook. Hans Trapp had found his Christmas dinner. The boy bolted, his wooden clogs slipping on the icy mud, while behind him came the impossible, rustling stride of a figure that smelled of wet earth, old hay, and woodsmoke.\n\nLegend insists that Heaven itself had to intervene that evening. Just as the scarecrow’s gloved hand closed around the boy’s collar, a single, blinding bolt of lightning tore straight out of the snow clouds—no thunder to warn it, no storm to excuse it—and struck Hans Trapp dead where he stood. The boy escaped to tell the tale, and the villagers breathed a brief, foolish sigh of relief.\n\nBecause in folklore, getting struck by lightning is rarely the end of a good career. Every December since, when the solstice nights stretch long and the snow piles high against the shutters, Hans Trapp shakes the soot from his straw and walks the lanes of Alsace once more—knocking on doors, rattling latches, and reminding every misbehaving child that a lump of coal is, all things considered, a remarkably generous gift.\n\nWhere the Myth Meets the Snow\n\nHere is the deliciously strange truth tucked behind the straw: Hans Trapp was a real man.\n\nHis actual name was Hans von Trotha, a towering, famously stubborn 15th-century knight and marshal who held two castles in the Palatinate region right on the border of Alsace. He was not a cannibal, nor did he spend his evenings lurking in turnip fields dressed as a scarecrow. What he did have was a legendary, decades-long legal and military feud with the Abbot of Wissembourg Abbey over land, timber, and water rights.\n\nWhen the Abbot refused to yield, von Trotha got petty on a truly medieval scale. He built a massive dam across the Lauter River to cut off the town’s water supply—and then, once the townspeople were desperate, he tore the dam down all at once, flooding Wissembourg in a torrent of icy water. The Pope himself eventually excommunicated him in 1499. Von Trotha died peacefully in his own bed four years later, entirely un-struck by lightning, but the terrified locals never forgot him. Over the next few centuries, oral tradition did what it does best: it took a ruthless, excommunicated warlord, stuffed him with straw, and turned him into the ultimate Christmas bogeyman."}, {"heading": "Chapter V: Grýla", "body": "In Iceland, winter is not a gentle dusting of snow; it is twenty hours of darkness, howling sub-arctic gales, and jagged fields of black volcanic rock that look like the cooled bones of the earth. Naturally, the Icelanders did not invent a dainty holiday sprite. They invented Grýla.\n\nGrýla is a mountain-sized ogress with frost-crusted hair, goat horns, hooves, and a temperament that makes a volcanic eruption look polite. She lives high in the basalt caves of the Dimmuborgir lava fields alongside her remarkably lazy third husband, Leppalúði—she ate the first two when they grew boring—her thirteen mischievous sons, the Yule Lads, and the family pet: Jólakötturinn, the gigantic, glowing-eyed Yule Cat, who devours anyone foolish enough not to receive a new piece of wool clothing before Christmas Eve.\n\nFor most of the year, Grýla sleeps, snoring like shifting tectonic plates. But as December deepens and the green ribbons of the Northern Lights ripple over the turf-roofed farmhouses below, she wakes up hungry. And Grýla has a very specific craving: naughty children, simmered slowly in a cauldron the size of a fishing boat.\n\nHer keen nose can smell a lie from three valleys away. She can hear a child talking back to their grandmother over the roar of a blizzard. When the storm hits its peak, she slings a massive burlap sack over her hunched shoulders and lumbers down from the mountains, her footsteps shaking the snow off the eaves.\n\nInside a tiny turf cottage, the family huddles around the peat fire, spinning wool as fast as their fingers can fly—partly to keep warm, partly to make sure everyone has a fresh pair of socks before the Yule Cat comes prowling. Suddenly, the wind drops. Something heavy scrapes against the turf roof.\n\nFirst come the Yule Lads, one per night for the thirteen nights before Christmas—petty, hilarious troublemakers with names like Spoon-Licker, Door-Slammer, and Sausage-Swiper. They steal candles, drink milk straight from the ewes, and bang pots in the pantry. They are an annoyance. Their mother is a catastrophe.\n\nWhen Grýla leans down to peer through the small, bladder-skin window, her shadow swallows the entire room. She taps a gnarled claw against the frame, sniffing for sulking, disobedience, or unwashed chores. If a child has been wicked, into the sack they go, hauled back up to the steaming lava cavern for stew. If they have been good—well, Grýla grunts in disgust, mutters about the declining quality of modern youth, and stomps off toward the next farm.\n\nWhere the Myth Meets the Snow\n\nGrýla is one of the oldest documented winter monsters in Europe. Her name first appears in the 13th-century Prose Edda and the Íslendinga saga, long before she had anything to do with Christmas. Back then, she was simply a terrifying troll-woman associated with winter famine and the bitter cold—a literal personification of hunger during the darkest months of the year.\n\nBy the 17th century, she had been officially tied to the Christmas season, and her legend grew so genuinely terrifying to Icelandic children that in 1746, the Danish-Icelandic government actually issued a public decree forbidding parents from using Grýla and the Yule Lads to scare their kids. (As you might guess, the decree worked about as well as telling people not to tell ghost stories around a campfire.) Today, her thirteen sons have mellowed into quirky gift-givers who leave treats—or a raw potato—in children’s shoes, while Grýla remains Iceland’s undisputed queen of midwinter dread."}, {"heading": "Chapter VI: Mari Lwyd", "body": "Not every dark winter visitor wants to whip you, eat you, or stuff you in a sack. Some of them just want to beat you in a rap battle on your own front porch and drink all your beer.\n\nWelcome to Wales, and meet the Mari Lwyd—the “Gray Mare.”\n\nPicture a freezing December night in a quiet Welsh mining village. The cobbles are slick with frost, the hearth is crackling inside, and you have just settled into your favorite chair with a mug of warm spiced ale. Suddenly, the sound of brass bells and ragged singing drifts up the lane. You crack open the heavy oak door—and find yourself nose-to-nose with a seven-foot-tall horse’s skull.\n\nThe skull is bleached bone-white, mounted on a wooden pole, and draped in a flowing white bedsheet that hides the person carrying it. Colorful satin ribbons and sprigs of winter holly cascade from its ears. In its hollow eye sockets gleam the dark green bottoms of broken glass bottles, catching the lantern light like living eyes. And with a sudden, sharp CLACK!, its hinged jaw snaps open right in your face.\n\nBehind the Mare stands a grinning crew of villagers—a leader in a tall hat, a fiddler, and a chorus of singers—and they have come for a pwnco: an improvised, back-and-forth rhyming duel.\n\nThe Mare’s party sings first, praising the warmth of your house and politely demanding entry for the Gray Mare, who has traveled far through the freezing dark. Now it is your turn. If you want to keep your pantry intact, you must sing back in rhyme, inventing clever excuses for why the door stays shut—the fire is out, the ale is sour, the children are asleep, the roof is leaking.\n\nThe Mare’s singers fire back, sharper and funnier than before. The verses fly faster, the fiddle saws away, and the horse’s skull bobs and snaps in time with the beat. Eventually, inevitably, you run out of rhymes—or you laugh too hard to keep singing.\n\nDefeated, you throw open the door. The Mari Lwyd sweeps into the parlor, chasing the shrieking children around the table, snapping its wooden jaw at the guests, and bringing a whole year’s worth of good luck to the house—in exchange for a generous round of cakes, ale, and copper coins.\n\nWhere the Myth Meets the Snow\n\nThe exact origins of the Mari Lwyd are delightfully murky. The earliest written records appear in Wales around 1800, though folklorists suspect the custom is far older, possibly linked to ancient Celtic horse-goddess traditions (like Rhiannon or Epona) or the medieval European wassailing rituals, where groups went door-to-door singing for food, drink, and blessings during the Twelve Days of Christmas.\n\nEven the name Mari Lwyd is a wonderful linguistic riddle: in Welsh, lwyd means “gray” (as in a pale, ghostly horse), though some scholars argue it may also echo “Holy Mary,” linking the pagan winter beast to the Christian holiday. After nearly vanishing in the mid-20th century, the Mari Lwyd has roared back to life across Wales—especially in towns like Chepstow—proving that nothing brings a community together in the dead of winter quite like a singing horse skull demanding refreshments."}, {"heading": "Chapter VII: Frau Perchta", "body": "If you have made it this far through the winter without being dragged up an Alp, pranked by Greek goblins, or out-rhymed by a Welsh horse skull, do not relax just yet. The Twelve Nights between Christmas and Epiphany—the Rauhnächte, or Rough Nights—belong to Frau Perchta, and she is the strictest house inspector in European folklore.\n\nPerchta has two faces, and which one you meet depends entirely on how hard you worked before the solstice. To the diligent, the kind, and the tidy, she appears as a radiant, silver-haired winter queen draped in robes as white as fresh snow. To the lazy, the greedy, and the careless, she arrives as a crooked, sharp-nosed old crone in tattered rags, with one oversized, flat “goose foot” earned from centuries of pumping a spinning-wheel treadle.\n\nOn the eve of Epiphany, Perchta glides through the snowbound villages of Austria and Bavaria, checking every hearth and every spinning wheel. All the flax had to be spun before Twelfth Night; leaving unfinished yarn on the distaff was an open insult to the winter goddess.\n\nIn a quiet cottage at the edge of the forest, a young servant girl named Anna scrubbed the hearthstones until they shone, finished her last spool of thread just as the church bells struck midnight, and left a modest bowl of porridge and herring on the table—the traditional feast of Perchta’s night. When she woke at dawn, the bowl was clean, and resting inside her wooden shoe was a single, gleaming silver coin.\n\nThree doors down lived a wealthy, sour-tempered merchant who laughed at old peasant superstitions. He left his servants’ spinning wheels tangled in unspun flax, ate roast goose instead of porridge, and bolted his shutters against the snow.\n\nAt midnight, the latch lifted by itself. A freezing draft swept through the bedroom, smelling of pine resin and wet iron. Frau Perchta stood over his bed—not in shimmering white, but in ragged gray, with a gleaming silver knife in her gnarled hand.\n\nAccording to the old Alpine tales, Perchta’s punishment for sloth and gluttony was famously blunt: she would slit open the offender’s belly, scoop out whatever rich food they had eaten, and stuff the hollow cavity with straw, pebbles, and tangled flax before stitching them neatly back up with a plowshare and an iron chain.\n\nWhere the Myth Meets the Snow\n\nFrau Perchta—whose name derives from the Old High German beraht, meaning “bright” or “shining”—is a direct descendant of ancient Germanic and Celtic winter goddesses, a southern cousin to the Norse Frigg and the German Frau Holle. In the pre-Christian Alps, she was the guardian of the hearth, the protector of animals, and the stern overseer of the Perchten, the wild winter spirits who rode the stormy skies during the Rough Nights.\n\nEven today, across Austria and southern Bavaria, the Perchtenlauf parades feature two distinct groups of dancers: the Schönperchten (“Beautiful Perchten”), wearing towering, ornate headdresses covered in mirrors and ribbons to bring good luck, and the Schiachperchten (“Ugly Perchten”), wearing ferocious, multi-horned wooden masks to frighten away the lingering evil spirits of winter. Like Perchta herself, they are a reminder that winter is never just one thing—it is both the biting frost and the bright, clean snow that follows."}, {"heading": "Afterword & Field Guide: Keep the Hearth Lit", "body": "It is easy, from the comfort of central heating and grocery stores stocked with strawberries in January, to look back at these seven legends and chuckle. How wonderfully weird our ancestors were, we think, inventing goat-demons, singing horse skulls, and belly-slitting spinning inspectors just to get through December.\n\nYet if you listen closely, these stories were never really about cruelty. They were about respect for the dark. They were a way of naming the very real dangers of midwinter—hunger, isolation, laziness when survival depended on work, and the creeping madness of cabin fever—and turning them into something you could outsmart with a colander, a clever rhyme, a finished chore, or a roaring fire.\n\nModern holidays have polished away the rough edges, trading the birch switch for tinsel and the wild spirits of the solstice for tidy wrapping paper. There is nothing wrong with warmth and light. Still, every now and then, when the wind rattles the windowpane on a freezing December night, it doesn’t hurt to remember the old stories. Keep the hearth lit, finish your work before midnight, and if you hear bells in the snow—have a good rhyme ready.\n\nA Field Guide to Midwinter Menaces\n\nKrampus (Austria, Slovenia, Croatia, Northern Italy) — Active Dec 5. Weakness: Good behavior, Saint Nicholas’s authority. Signature: Chains, birch twigs, wicker basket.\nThe Kallikantzari (Greece, Balkans, Turkey) — Active Dec 25–Jan 6. Weakness: Sunlight, burning juniper, colanders (cannot count past two), Epiphany holy water.\nPère Fouettard (France, Belgium, Switzerland) — Active Dec 6. Weakness: Genuine repentance, Saint Nicholas’s crozier. Signature: Willow switches, soot-stained apron.\nHans Trapp (Alsace-Lorraine, France) — Active Dec 24. Weakness: Sudden winter lightning, staying indoors after dusk. Signature: Scarecrow disguise, bristling straw.\nGrýla (Iceland) — Active December. Weakness: Well-behaved children, new wool clothes (for her Yule Cat). Signature: Burlap sack, boiling cauldron.\nMari Lwyd (Wales) — Active Late Dec–Jan. Weakness: Superior rhyming skills (pwnco). Signature: Ribboned horse skull, snapping jaw, love of ale.\nFrau Perchta (Austria, Bavaria) — Active Dec 25–Jan 6 (Rauhnächte). Weakness: Finished spinning, clean hearths, a bowl of porridge. Signature: Silver knife, goose foot, silver coin."}, {"heading": "Kids' Book Opener: Fireside Tricks & Winter Friends", "body": "Winter nights can feel very big and very quiet, especially when the wind rattles the shutters and the snow piles high on the windowsill. Long ago, people told stories about strange, noisy visitors who stomped through the frost in December. Those visitors looked scary at first—with horns, straw hats, or clacking jaws—but every clever kid knows a secret: a warm heart, a quick mind, and a little bit of kindness can turn even the grumpiest winter monster into a friend."}, {"heading": "Kids Story 1: The Boy Who Fed the Mountain Goat", "body": "High in a snowy Austrian valley, where the pine trees wore thick white coats and the icicles hung like glass flutes from the eaves, lived a boy named Lukas. Lukas was not a bad boy, not really, though he did have a habit of leaving his muddy boots in the middle of the hallway and forgetting to stack the firewood until his mother asked three times.\n\nOn the afternoon of December fifth, the sky turned the color of a plum, and the village grew hush-quiet. Every child knew what night it was: Krampusnacht. Down in the lane, Saint Nicholas would soon walk with his sack of walnuts and honey cakes. Right behind him would trot Krampus—a shaggy, horned mountain creature draped in jingling brass bells and carrying a bundle of tickly birch twigs for children who forgot their manners.\n\nMost kids pulled their quilts all the way up to their noses and hoped Krampus would walk right past. Lukas, however, sat by the warm hearth, tapping his chin.\n\n“Grandmother,” Lukas asked, watching the sparks dance up the chimney, “why is Krampus always so grumpy?”\n\nHis grandmother smiled over her knitting. “Think about it, little fox. He walks all night through the freezing Alps with no mittens, carrying heavy bells, and nobody ever leaves him a cookie. Wouldn’t you be grumpy too?”\n\nLukas thought about that. He looked at his messy boots by the door. Then he looked at the plate of fresh, crunchy gingerbread cooling on the kitchen table. An idea—bright and warm as a lantern—popped into his head.\n\nFirst, Lukas grabbed the broom and swept the front steps clean of snow. Next, he polished his boots until they shone like chestnuts and lined them up neatly beside the hearth. He even stacked a tall, tidy pile of birch logs by the stove without being asked once. Finally, he placed two big gingerbread stars on a wooden saucer right beside his boots, along with a thick, fuzzy wool scarf he had outgrown the winter before.\n\nJust after nine o’clock, the wind stopped. Outside in the lane, something heavy crunched across the frost. Clink. Clank. Stomp.\n\nLukas peeked through the frosted corner of the windowpane. There, under the silver moon, stood a towering, shaggy silhouette with two grand curved horns and a long coat of snowy fur. Krampus paused at the gate, snorting a great white puff of steam into the cold air. He shook his brass bells, ready to give the shutters a good, dramatic rattle.\n\nThen he looked down at the freshly swept steps. He blinked his bright amber eyes. Not a single stray toy to trip over. Not a single patch of slippery ice.\n\nLukas didn’t hide. Taking a deep breath, he unlatched the door just a crack and slid the wooden saucer out onto the threshold. “Good evening, Mr. Krampus!” Lukas called softly. “It’s awfully cold out there. I swept the steps for you, and I left you some gingerbread and a scarf for your neck.”\n\nKrampus froze. In three hundred winters of stomping through the Alps, no child had ever swept the steps for him. Slowly, carefully, he leaned down and sniffed the warm spice of cinnamon and molasses. He picked up a gingerbread star in his big, shaggy paw and took a crunch.\n\nHis bushy eyebrows shot up in surprise. He took another bite, and the grumpy scowl melted right off his face. With a soft, rumbling chuckle that sounded like distant thunder, Krampus wrapped the cozy wool scarf twice around his neck, tucked the second cookie into his woven basket for the road, and gently tapped his bells—not a scary clang, but a cheerful, musical jingle.\n\nBefore he trotted back up the mountain trail to catch up with Saint Nicholas, Krampus reached into his bundle and laid a single, gleaming golden birch twig right on the empty saucer.\n\nWhen morning came, Lukas’s mother opened the door and gasped at the tidy porch and the golden twig sparkling in the sun. Lukas just grinned and pulled on his polished boots. After all, everybody in the valley knew Krampus was a fearsome mountain creature—but Lukas knew he was also a big softie for gingerbread and a swept front step."}, {"heading": "Kids Story 2: The Colander Trick", "body": "In a whitewashed stone cottage overlooking the sparkling Greek sea, winter did not bring deep blizzards—it brought salty winds, crackling olive-wood fires, and twelve nights of pure goblin mischief.\n\nEvery year, between Christmas Eve and Epiphany, the Kallikantzari crawled up from their underground tunnels. They were scrawny, goat-legged little pranksters with tangled hair and shiny black eyes. All year long, they lived deep beneath the earth, sawing away at the giant World Tree that held up the sky. But the moment they heard holiday bells ringing above ground, they dropped their tiny saws and scrambled up to play tricks on sleepy villages—hiding shoes, tangling yarn, and turning milk jugs upside down just for the giggles.\n\nNine-year-old Niko loved a good joke, but he did not love finding his favorite wool cap stuffed inside the breadbox.\n\nOn Christmas Eve, just as the moon rose over the olive groves, Niko heard a funny scratching sound up on the roof. Scratch, scuffle, giggle! A tiny puff of chimney soot drifted down onto the hearthstones.\n\n“They’re here,” whispered Niko’s little sister, Sofia, peering from behind a cushion. “Are they going to mess up the whole kitchen?”\n\n“Not tonight,” Niko said with a confident grin. “Remember what Grandfather taught us about goblins?”\n\nSofia’s eyes lit up. “They love puzzles… and they can’t count past two!”\n\nNiko nodded. Together, the two kids went to work like seasoned winter detectives. First, Niko tossed a fragrant sprig of dried juniper onto the glowing Yule log, sending a swirl of crisp, woodsy smoke curling up the chimney. High above, a tiny squeaky sneeze echoed down the flue—Achoo!—and the scratching on the chimney stopped at once.\n\n“That keeps them off the roof,” Niko whispered. “Now for the front door.”\n\nHe grabbed his mother’s biggest, shiniest tin colander—the one covered in dozens and dozens of tiny round holes—and set it squarely on the stone step outside the door. Beside it, Sofia placed a small clay bowl with two warm honey puffs, just to be polite.\n\nThen they blew out the lantern, crept up to the window shutter, and peeked through the wooden slats.\n\nSure enough, three scrawny Kallikantzari tiptoed into the courtyard, their little hooves clicking softly on the flagstones. The tallest one—who wasn’t much taller than a kitchen stool—spotted the shiny colander right away.\n\n“Ooh!” he squeaked, poking it with a crooked finger. “A shiny silver hat! Wait—no, it’s full of holes! How many holes?”\n\n“Let’s count them!” said the second goblin, hopping up and down.\n\n“One… two…” began the first goblin. Then he stopped, scratching his fuzzy ear. Because three was a magic number that tickled their tongues, they could never say it!\n\n“Wait, you messed up!” hissed the third goblin. “Move over! One… two… oh, rats! Start again!”\n\nAll night long, the three goblins sat crisscross on the stone step, nibbling the two honey puffs, arguing in squeaky whispers, and poking their fingers through the holes of the colander. One, two… wait! One, two… hold on! They were so busy trying to solve the great tin puzzle that they completely forgot to untie the donkey, hide any shoes, or tip over a single jug of milk.\n\nWhen the first rosy ribbon of sunrise stretched across the sea, the goblins gasped, dropped the colander with a clatter, and tumbled head-over-heels back into the garden shadows, racing home to their underground tree.\n\nNiko and Sofia opened the door to a spotless courtyard and a gleaming morning sky. Sofia picked up the colander and giggled. “Do you think they’ll ever figure out how many holes it has?”\n\n“Maybe next winter,” Niko laughed. “Good thing we have an even bigger strainer in the cupboard.”"}, {"heading": "Kids Story 3: The Sooty Man’s Lantern", "body": "In a quiet stone village in eastern France, the snow fell in fat, feathery flakes on the eve of Saint Nicholas Day. Warm light glowed from every bakery window, smelling of roasted chestnuts and spiced gingerbread.\n\nAll the children knew that Saint Nicholas would arrive before dawn on his gentle gray donkey, tucking sweet oranges and honey cookies into their shoes. They also knew who walked three paces behind him in the shadows: Père Fouettard.\n\nHe wore a long, dark coat dusted with chimney soot and carried a bundle of willow twigs and an old iron lantern. Grown-ups spoke of him in hushed voices as the grumpy watchman who scolded children when they were unkind. Most kids hurried past the window if they even thought they saw his tall shadow in the lane.\n\nSeven-year-old Claire, however, was a careful observer. As she knelt by her bedroom window watching the snow drift past the cobblestones, she saw Saint Nicholas turn the corner on his donkey—and right behind him, trudging slowly through the drifts, came Père Fouettard.\n\nClaire squinted into the dark. Something wasn’t right.\n\nPère Fouettard’s iron lantern was sputtering, its tiny flame shivering like a cold firefly. He stopped by the stone well, blew on his chilly fingers, and shook the lantern gently. With one last tiny flicker, the light went out completely. The tall, sooty watchman let out a long, tired sigh and sat down on the edge of the well, looking less like a scary shadow and more like someone who had walked a very long way in the freezing dark.\n\nClaire looked at the bright beeswax candle burning safely inside a glass jar on her bedside table. Then she looked down at the dark lane.\n\nShe pulled on her warm wool cloak, slipped her feet into her boots, and tiptoed downstairs past the crackling hearth. From the kettle she poured a small tin mug of warm spiced milk, tucked her glowing jar candle into her other hand, and quietly opened the front door.\n\nThe snow crunched under her boots as she walked out to the well.\n\nPère Fouettard looked up in astonishment, his dark eyebrows knitted beneath his battered hat. “Little one,” he rumbled in a voice like grinding millstones, “what are you doing out in the snow? Aren’t you afraid of the Whipper?”\n\n“You look cold,” Claire said simply, holding out the warm mug and the bright jar candle. “And your lantern went out. Nobody can walk in the winter dark without a light.”\n\nFor a long moment, the village lane was completely still. Père Fouettard stared at the steady golden flame inside the glass jar, then at the small girl standing bravely in the snowdrifts. Slowly, the fierce creases around his eyes softened. He took the tin mug in both soot-stained hands and took a careful sip.\n\n“Warm,” he murmured softly, almost as if he had forgotten what warm felt like.\n\nHe opened his rusty iron lantern, carefully lit a fresh wick from Claire’s candle, and closed the little brass latch. A bright, cheerful circle of amber light bloomed across the snow around them.\n\n“You have a sharp eye and a brave heart, little Claire,” Père Fouettard said, standing tall once more. He reached into his deep coat pocket—not for a willow twig, but for a shiny, smooth river stone painted with a tiny golden star. “Keep this by your hearth. Any house that shares its light has nothing to fear from the dark.”\n\nClaire hurried back inside and climbed into her cozy quilt. From the window, she watched the bright amber lantern bobbing cheerfully down the lane to catch up with Saint Nicholas—shining twice as brightly as before."}, {"heading": "Kids Story 4: The Scarecrow Who Forgot How to Smile", "body": "At the edge of the misty Vosges forest, where the tall fir trees leaned together like whispering giants, lived a clever boy named Henri. Every December, the village elders warned the children never to wander near the frozen turnip fields after twilight.\n\n“That is where Hans Trapp walks,” they whispered, pulling their shawls tighter. “A grumpy old knight who hides in a scarecrow’s coat, stuffed with bristling straw, trying to frighten anyone who stays out past dusk.”\n\nHenri always listened politely, and he always came home before dark—except on the afternoon before Christmas Eve, when his favorite wooden spinning top rolled straight under the garden fence and bounced out into the frosty lane.\n\nThe mist was already curling around the fence posts like white ribbons. Henri hurried out, scooped up his spinning top, and froze.\n\nLeaning against the stone wall just ten paces away was a tall, crooked scarecrow he had never seen before. It wore a battered wide-brimmed hat pulled low over its face, a ragged wool coat, and tufts of dry yellow straw poking out of its cuffs.\n\nHenri held his breath. The winter air was completely still. There wasn’t a puff of breeze anywhere. Yet the straw inside the coat went shush-shush.\n\nSlowly, with a dry creak, the scarecrow tilted its wide hat and peered down at Henri. A low, grumpy grumble rumbled from beneath the brim. “Well?” rasped a scratchy voice. “Aren’t you going to run away screaming? That’s usually how this part goes.”\n\nHenri’s heart thumped like a little drum, but he noticed something funny. The scarecrow’s crooked shoulders were hunched against the chill, and frost was clinging to the edges of his battered hat. He didn’t look like a monster at all—he looked like someone who had been standing out in the freezing fog for far too long.\n\n“I was going to run,” Henri said honestly, “but you look awfully cold. Doesn’t straw get itchy when it’s wet?”\n\nHans Trapp blinked beneath his hat brim. Nobody had ever asked him about the straw before. “Terribly itchy,” he muttered, shifting stiffly. “And my boots have holes in them. Do you have any idea how hard it is to be a proper winter bogeyman when your toes are numb?”\n\nHenri reached into his coat pocket and pulled out two things: a paper cone of hot, roasted chestnuts his father had bought at the market, and a pair of thick, bright-red mittens his aunt had knitted too big for him.\n\n“Here,” Henri said, setting them gently on top of the stone wall. “If you promise not to jump out at the village kids tonight, you can have my warm chestnuts and these extra mittens. They’re much softer than straw.”\n\nHans Trapp stepped closer, his coat rustling softly. He picked up a warm chestnut, cracked the shell, and popped it beneath his hat. For a second, he stood utterly still. Then, slowly, he pulled the bright-red mittens over his chilly hands.\n\n“Hmph,” Hans grumbled, though his voice sounded much less scratchy now. “Red mittens. Hardly terrifying at all.”\n\n“You don’t have to be terrifying on Christmas Eve,” Henri smiled. “It’s much nicer to be warm.”\n\nThe scarecrow gave a soft, dry chuckle that sounded just like wind through summer wheat. He tipped his battered hat to Henri, gathered the paper cone of chestnuts, and strolled quietly back into the misty pines.\n\nHenri ran home to the glowing hearth, his spinning top safe in his pocket. And for the rest of that winter, nobody in the village ever heard a scary knock on their shutters—though once or twice, someone swore they saw a crooked scarecrow at the edge of the trees, waving cheerfully with two bright-red mittens."}, {"heading": "Kids Story 5: Socks for the Giant Cat", "body": "In Iceland, winter nights stretch like a velvet blanket stitched with dancing green Northern Lights. Inside a cozy, turf-roofed farmhouse tucked beneath the dark volcanic hills, ten-year-old Freyja was knitting as fast as her wooden needles could click.\n\nClick-clack, click-clack!\n\nEveryone in Iceland knew the winter rule: you had to finish your chores and have at least one piece of brand-new wool clothing before Christmas Eve. Otherwise, down from the lava caves would come Grýla—the grumbling mountain giantess—along with her thirteen silly, pot-banging sons, the Yule Lads, and worst of all, her gigantic, shadowy pet: the Yule Cat, who loved to prowl the snowdrifts looking for kids who hadn’t finished their wool work.\n\nFreyja held up her finished pair of warm blue mittens and beamed. “All done!”\n\nThen she heard a quiet sniffle from the corner of the room. Her six-year-old brother, Bjorn, was holding up one lonely yellow wool sock, his face scrunched with worry.\n\n“I finished one sock,” Bjorn whispered, “but the other ball of yarn rolled away, and I think Spoon-Licker or one of the Yule Lads hid it! What if the Yule Cat comes tonight?”\n\nOutside, the wind suddenly hushed. Through the small window, Freyja saw two huge, glowing golden eyes blink in the snow beyond the garden wall, followed by the deep, rumbling footsteps of Grýla herself stomping down the lava slope.\n\nFreyja didn’t panic. She looked at the basket of leftover yarn scraps beside the hearth—bright red, forest green, snowy white, and sunny gold.\n\n“Grab your needles, Bjorn,” Freyja whispered with a spark in her eyes. “The rule doesn’t say both socks have to match. It just says they have to be new!”\n\nWorking side by side by the warm peat fire, brother and sister raced the winter wind. Freyja cast on the stitches, Bjorn handed her the brightest scraps of yarn, and together they knitted the wildest, most colorful striped sock in all of Iceland. Red stripes, white zigzags, green polka dots, and a fluffy gold pom-pom right on the toe!\n\nJust as Freyja tied off the final knot and slipped the bright patchwork sock onto Bjorn’s foot, a heavy shadow fell across the frosted window.\n\nA gigantic black furry face—as wide as the farmhouse door—pressed its whiskered nose against the glass. Behind the Yule Cat loomed Grýla, leaning on her crooked walking stick, peering down with a fierce, suspicious squint.\n\nFreyja marched right up to the window and held up her brand-new blue mittens. Right beside her, Bjorn hopped up onto a wooden stool and proudly wiggled both feet—one sunny yellow sock, and one dazzling, pom-pom-topped rainbow sock!\n\nThe giant Yule Cat blinked its big golden eyes. It stared at the fluffy gold pom-pom bouncing back and forth behind the glass. Slowly, its ferocious growl turned into a deep, vibrating rumble that shook the teacups on the shelf.\n\nPurrrrrrr.\n\nGrýla frowned, leaning closer to inspect the clever patchwork stitching. She scratched her frosty chin, grunted once, and couldn’t quite hide a tiny, begrudging grin. “Well,” she boomed in a voice like rolling boulders, “that is certainly a new sock. Clever little mortals.”\n\nWith a lazy flick of its massive tail, the Yule Cat trotted happily back toward the lava fields, and Grýla stomped up the mountain behind it, muttering that kids were getting far too crafty these days.\n\nInside the warm turf house, Freyja and Bjorn high-fived and poured two mugs of hot berry tea. They had outsmarted the biggest cat in Iceland—and invented the coolest mismatched socks in the whole valley."}, {"heading": "Kids Story 6: The Rhyming Doorway", "body": "In a cozy Welsh valley, where coal fires crackled in every stone cottage and the hills shone white with frost, seven-year-old Owen loved December nights—especially the night the Mari Lwyd came down the lane.\n\nTo anyone who hadn’t seen her before, the Mari Lwyd looked astonishingly spooky: a tall figure draped in a flowing white sheet, topped with a real horse’s skull decorated with bright satin ribbons, sprigs of green holly, and shiny glass eyes that sparkled in the lantern light. Behind her marched a cheerful band of village neighbors with fiddles, brass bells, and big winter grins.\n\nEveryone knew the rule of the Mari Lwyd. She didn’t want to scare you—she wanted to challenge your house to a pwnco, a fast, funny rhyming duel right on your front porch! If you could out-rhyme her singers, you kept your pantry safe. If they out-rhymed you, you had to throw open the door and share your spiced cakes and warm cider for a year of good luck.\n\nClack-clack! Jingle-jangle!\n\nThe bells rang right outside Owen’s heavy oak door. Owen’s father chuckled, opened the door a crack, and came nose-to-nose with the towering, ribboned Gray Mare. Her hinged jaw gave a playful CLACK!\n\nThe villagers outside burst into song:\n\n“Oh, open the door on this frosty night,\nThe Gray Mare is chilly and seeks your light!\nWe’ve traveled the hills through the sleet and the snow,\nSo bring out the cakes and the cider that flows!”\n\nOwen’s father cleared his throat, ready to rhyme back—but suddenly, his mind went completely blank! “Er… well, the fire is… um… very orange?” he stammered.\n\nThe villagers cheered and laughed, and the Mari Lwyd bobbed her ribboned head triumphantly, edging one hoof closer to the doorway.\n\nOwen stepped right out from behind his dad, hands on his hips and a big grin on his face. He had been practicing rhymes all week!\n\n“Hold on, Gray Mare, don’t step inside!” Owen sang out loud and clear.\n“Our pantry is locked and the kettle is dry!\nYour ribbons are fancy, your bells are quite neat,\nBut we’re fresh out of cider and fresh out of sweets!”\n\nThe fiddler gasped in delight and struck up a faster tune. The Mare’s singers huddled for two seconds and sang right back:\n\n“Oh, clever young lad, we can smell from the street,\nA cinnamon cake that is warm and sweet!\nThe Mare loves a rhyme, and she loves a good jest,\nSo let us come in as your holiday guest!”\n\nOwen tapped his foot to the fiddle, thinking fast. He looked at the Mare’s shiny green glass eyes and the frosty noses of his neighbors standing out in the cold. He knew he could probably keep rhyming until midnight—but looking at all those smiling faces shivering in the lane, he realized winning wasn’t nearly as much fun as sharing.\n\nSo Owen sang one last verse:\n\n“You caught me, Gray Mare, with your clever old song,\nAnd keeping you out in the snow would be wrong!\nYou’ve won a fair duel, so step out of the frost—\nCome share our warm fire, no matter the cost!”\n\nA huge cheer went up down the lane! Owen’s father threw the oak door wide open, and the Mari Lwyd swept merrily into the parlor, clacking her wooden jaw in time with the fiddle and chasing giggling Owen around the table. Plates of spiced cakes and mugs of hot apple cider went round and round, proving that the best way to beat a winter visitor in a rhyming battle is to make sure everybody wins."}, {"heading": "Kids Story 7: The Last Spool of Silver Thread", "body": "During the Twelve Rough Nights between Christmas and Epiphany, the wind in Bavaria blew cold enough to freeze the songs right out of the trees. Inside a small timber cottage at the edge of the woods, eight-year-old Marta sat by the hearth, watching her grandmother work at the tall wooden spinning wheel.\n\nWhirrrr-click. Whirrrr-click.\n\nAll the flax had to be spun into neat thread before midnight on Twelfth Night. Everyone in the village knew why: that was the night Frau Perchta glided silently through the snow to inspect every home. To houses that were tidy, kind, and finished with their winter work, she appeared as a radiant winter queen in robes of shimmering white, leaving a gleaming silver coin in a wooden shoe. To lazy, messy homes, she arrived as a grumpy, sharp-nosed old crone who scolded the household and tangled their yarn into impossible knots.\n\nBy ten o’clock, almost all the flax was spun—except for one last, stubborn bundle that had gotten twisted into a messy bird’s nest on the spindle. Grandmother rubbed her tired eyes, leaned back in her rocking chair, and before Marta could say a word, fell fast asleep with a gentle snore.\n\nMarta looked at the tall wooden clock. Two hours until midnight.\n\nShe looked at the tangled flax on the spinning wheel. She wasn’t nearly as fast at spinning as her grandmother, and the knots looked as tricky as a spiderweb. For a moment, Marta felt like crawling under her quilt and hoping Frau Perchta wouldn’t notice.\n\nInstead, she gently tucked a warm wool shawl around her sleeping grandmother’s shoulders. Then she pulled up the wooden stool, sat down at the spinning wheel, and went to work.\n\nSlowly, patiently, Marta teased the knots apart with her small fingers. Once the flax was smooth, she pressed her foot gently on the wooden treadle. Whirrrr-click. The thread broke once, and she tied it carefully back together. Her fingers grew tired, and her eyelids felt heavy, but she kept going—steady and calm, one neat twist at a time.\n\nJust as the village church bells began to chime midnight—Bong! Bong!—the very last strand of flax wound neatly onto the wooden spool.\n\nMarta tidied the hearthstones, placed a small, warm bowl of sweet oat porridge on the table as a welcome gift, set her polished wooden shoes neatly by the fire, and tiptoed off to bed.\n\nA soft hush filled the cottage. Through the crack in her bedroom door, Marta caught a glimpse of pale, silvery moonlight gliding silently across the floorboards—like fresh snow drifting on a gentle breeze. There was no grumpy scolding, no rattling of shutters, only the faint, musical chime of frost bells and the whisper of silk.\n\nWhen morning broke bright and crisp over the Bavarian pines, Grandmother woke up blinking in amazement at the spotless hearth and the perfectly finished spool of thread.\n\n“Marta!” she cried softly, pointing to the wooden shoes by the fire.\n\nMarta ran out and peered inside her left shoe. Resting right at the toe was a gleaming silver coin, bright as a winter star—and tucked beside it, a tiny, sparkling strand of silver frost that never quite melted, even in the morning sun."}]}, {"id": "borrowed-cheer", "title": "Borrowed Cheer", "author": "Joshua Eisman", "badge": "Original Poem", "coverTone": "from-emerald-950 via-slate-900 to-stone-950", "chapters": [{"heading": "Borrowed Cheer — Complete Poem", "body": "We saw the pine off at its knees\nIn deadest week of year,\nWe bolt its bleeding stump in steel\nWhile sap weeps pale and clear.\nWe bind it tight in scorching light,\nAnd prop the corpse up through the night,\nAll strangled in the cheer.\n\nWe nail limp stockings to the brick\nWhere soot and ashes smear,\nLike empty skins hung up to beg\nA watcher creeping near.\nWe roast dough kin and grin with sin,\nThen snap their heads and stuff them in,\nTo gorge this hungry cheer.\n\nWe seal up boxes like cold bribes\nTo mask the rot we dread,\nWith satin cinched like tourniquets\nOn wounds we leave unsaid.\nWe rip the bow and claw below,\nTo watch the fakeness overflow,\nDrowned deep in ribbon red.\n\nWe stalk the aisles to buy cheap trash\nTo keep our ego fed,\nAnd pile plastic underneath\nWhere dying needles shed.\nWe buy the shine and cross the line,\nThen bleed our pockets dry just fine,\nStill sinking in the red.\n\nWe tack sharp holly to the door\nLike crowns of thorns outspread,\nThen pour dark wine into the frost\nTo soothe the restless dead.\nWe call each name beside the flame,\nAnd watch the darkness stake its claim,\nWhile cold snow drinks it red.\n\nThe old folk hung no tinsel lies\nTo fool the dark ahead,\nWhen winter starved the dying sun\nTo ashes cold as lead.\nThey barred the gate to cheat their fate,\nWhile horned things dragged their chains to wait,\nWith eyes that burned raw red.\n\nBy noon the wrapping turns to filth,\nThe morning stark and drear,\nThe gilded boxes tear and slump\nBeneath their cheap veneer.\nThe tree goes dry, the needles die,\nAnd all the spending proves a lie\nThat sold a borrowed cheer.\n\nThe frost still claws beyond the glass\nTo take what we hold dear,\nNo heap of gifts can buy more time\nOr bar the darkness here.\nCold winds blow past, no flame will last,\nJust kin who stay and hold us fast—\nOur only honest cheer."}, {"heading": "Stanza 1 of 8", "body": "We saw the pine off at its knees\nIn deadest week of year,\nWe bolt its bleeding stump in steel\nWhile sap weeps pale and clear.\nWe bind it tight in scorching light,\nAnd prop the corpse up through the night,\nAll strangled in the cheer."}, {"heading": "Stanza 2 of 8", "body": "We nail limp stockings to the brick\nWhere soot and ashes smear,\nLike empty skins hung up to beg\nA watcher creeping near.\nWe roast dough kin and grin with sin,\nThen snap their heads and stuff them in,\nTo gorge this hungry cheer."}, {"heading": "Stanza 3 of 8", "body": "We seal up boxes like cold bribes\nTo mask the rot we dread,\nWith satin cinched like tourniquets\nOn wounds we leave unsaid.\nWe rip the bow and claw below,\nTo watch the fakeness overflow,\nDrowned deep in ribbon red."}, {"heading": "Stanza 4 of 8", "body": "We stalk the aisles to buy cheap trash\nTo keep our ego fed,\nAnd pile plastic underneath\nWhere dying needles shed.\nWe buy the shine and cross the line,\nThen bleed our pockets dry just fine,\nStill sinking in the red."}, {"heading": "Stanza 5 of 8", "body": "We tack sharp holly to the door\nLike crowns of thorns outspread,\nThen pour dark wine into the frost\nTo soothe the restless dead.\nWe call each name beside the flame,\nAnd watch the darkness stake its claim,\nWhile cold snow drinks it red."}, {"heading": "Stanza 6 of 8", "body": "The old folk hung no tinsel lies\nTo fool the dark ahead,\nWhen winter starved the dying sun\nTo ashes cold as lead.\nThey barred the gate to cheat their fate,\nWhile horned things dragged their chains to wait,\nWith eyes that burned raw red."}, {"heading": "Stanza 7 of 8", "body": "By noon the wrapping turns to filth,\nThe morning stark and drear,\nThe gilded boxes tear and slump\nBeneath their cheap veneer.\nThe tree goes dry, the needles die,\nAnd all the spending proves a lie\nThat sold a borrowed cheer."}, {"heading": "Stanza 8 of 8", "body": "The frost still claws beyond the glass\nTo take what we hold dear,\nNo heap of gifts can buy more time\nOr bar the darkness here.\nCold winds blow past, no flame will last,\nJust kin who stay and hold us fast—\nOur only honest cheer."}]}, {"id": "pd-the-raven", "title": "The Raven", "author": "Edgar Allan Poe (1845)", "badge": "Classic Verse", "coverTone": "from-indigo-950 via-slate-950 to-zinc-900", "chapters": [{"heading": "The Raven — Stanzas 1–3", "body": "Once upon a midnight dreary, while I pondered, weak and weary,\nOver many a quaint and curious volume of forgotten lore—\nWhile I nodded, nearly napping, suddenly there came a tapping,\nAs of some one gently rapping, rapping at my chamber door.\n\"'Tis some visitor,\" I muttered, \"tapping at my chamber door—\nOnly this and nothing more.\"\n\nAh, distinctly I remember it was in the bleak December;\nAnd each separate dying ember wrought its ghost upon the floor.\nEagerly I wished the morrow;—vainly I had sought to borrow\nFrom my books surcease of sorrow—sorrow for the lost Lenore—\nFor the rare and radiant maiden whom the angels name Lenore—\nNameless here for evermore.\n\nAnd the silken, sad, uncertain rustling of each purple curtain\nThrilled me—filled me with fantastic terrors never felt before;\nSo that now, to still the beating of my heart, I stood repeating\n\"'Tis some visitor entreating entrance at my chamber door—\nSome late visitor entreating entrance at my chamber door;—\nThis it is and nothing more.\""}, {"heading": "The Raven — Stanzas 4–6", "body": "Presently my soul grew stronger; hesitating then no longer,\n\"Sir,\" said I, \"or Madam, truly your forgiveness I implore;\nBut the fact is I was napping, and so gently you came rapping,\nAnd so faintly you came tapping, tapping at my chamber door,\nThat I scarce was sure I heard you\"—here I opened wide the door;—\nDarkness there and nothing more.\n\nDeep into that darkness peering, long I stood there wondering, fearing,\nDoubting, dreaming dreams no mortal ever dared to dream before;\nBut the silence was unbroken, and the stillness gave no token,\nAnd the only word there spoken was the whispered word, \"Lenore?\"\nThis I whispered, and an echo murmured back the word, \"Lenore!\"—\nMerely this and nothing more.\n\nBack into the chamber turning, all my soul within me burning,\nSoon again I heard a tapping somewhat louder than before.\n\"Surely,\" said I, \"surely that is something at my window lattice;\nLet me see, then, what thereat is, and this mystery explore—\nLet my heart be still a moment and this mystery explore;—\n'Tis the wind and nothing more!\""}, {"heading": "The Raven — Stanzas 7–9", "body": "Open here I flung the shutter, when, with many a flirt and flutter,\nIn there stepped a stately Raven of the saintly days of yore;\nNot the least obeisance made he; not a minute stopped or stayed he;\nBut, with mien of lord or lady, perched above my chamber door—\nPerched upon a bust of Pallas just above my chamber door—\nPerched, and sat, and nothing more.\n\nThen this ebony bird beguiling my sad fancy into smiling,\nBy the grave and stern decorum of the countenance it wore,\n\"Though thy crest be shorn and shaven, thou,\" I said, \"art sure no craven,\nGhastly grim and ancient Raven wandering from the Nightly shore—\nTell me what thy lordly name is on the Night's Plutonian shore!\"\nQuoth the Raven \"Nevermore.\"\n\nMuch I marvelled this ungainly fowl to hear discourse so plainly,\nThough its answer little meaning—little relevancy bore;\nFor we cannot help agreeing that no living human being\nEver yet was blessed with seeing bird above his chamber door—\nBird or beast upon the sculptured bust above his chamber door,\nWith such name as \"Nevermore.\""}, {"heading": "The Raven — Stanzas 10–12", "body": "But the Raven, sitting lonely on the placid bust, spoke only\nThat one word, as if his soul in that one word he did outpour.\nNothing farther then he uttered—not a feather then he fluttered—\nTill I scarcely more than muttered \"Other friends have flown before—\nOn the morrow he will leave me, as my Hopes have flown before.\"\nThen the bird said \"Nevermore.\"\n\nStartled at the stillness broken by reply so aptly spoken,\n\"Doubtless,\" said I, \"what it utters is its only stock and store\nCaught from some unhappy master whom unmerciful Disaster\nFollowed fast and followed faster till his songs one burden bore—\nTill the dirges of his Hope that melancholy burden bore\nOf 'Never—nevermore'.\"\n\nBut the Raven still beguiling all my fancy into smiling,\nStraight I wheeled a cushioned seat in front of bird, and bust and door;\nThen, upon the velvet sinking, I betook myself to linking\nFancy unto fancy, thinking what this ominous bird of yore—\nWhat this grim, ungainly, ghastly, gaunt, and ominous bird of yore\nMeant in croaking \"Nevermore.\""}, {"heading": "The Raven — Stanzas 13–15", "body": "This I sat engaged in guessing, but no syllable expressing\nTo the fowl whose fiery eyes now burned into my bosom's core;\nThis and more I sat divining, with my head at ease reclining\nOn the cushion's velvet lining that the lamp-light gloated o'er,\nBut whose velvet-violet lining with the lamp-light gloating o'er,\nShe shall press, ah, nevermore!\n\nThen, methought, the air grew denser, perfumed from an unseen censer\nSwung by Seraphim whose foot-falls tinkled on the tufted floor.\n\"Wretch,\" I cried, \"thy God hath lent thee—by these angels he hath sent thee\nRespite—respite and nepenthe from thy memories of Lenore;\nQuaff, oh quaff this kind nepenthe and forget this lost Lenore!\"\nQuoth the Raven \"Nevermore.\"\n\n\"Prophet!\" said I, \"thing of evil!—prophet still, if bird or devil!—\nWhether Tempter sent, or whether tempest tossed thee here ashore,\nDesolate yet all undaunted, on this desert land enchanted—\nOn this home by Horror haunted—tell me truly, I implore—\nIs there—is there balm in Gilead?—tell me—tell me, I implore!\"\nQuoth the Raven \"Nevermore.\""}, {"heading": "The Raven — Stanzas 16–18", "body": "\"Prophet!\" said I, \"thing of evil!—prophet still, if bird or devil!\nBy that Heaven that bends above us—by that God we both adore—\nTell this soul with sorrow laden if, within the distant Aidenn,\nIt shall clasp a sainted maiden whom the angels name Lenore—\nClasp a rare and radiant maiden whom the angels name Lenore.\"\nQuoth the Raven \"Nevermore.\"\n\n\"Be that word our sign of parting, bird or fiend!\" I shrieked, upstarting—\n\"Get thee back into the tempest and the Night's Plutonian shore!\nLeave no black plume as a token of that lie thy soul hath spoken!\nLeave my loneliness unbroken!—quit the bust above my door!\nTake thy beak from out my heart, and take thy form from off my door!\"\nQuoth the Raven \"Nevermore.\"\n\nAnd the Raven, never flitting, still is sitting, still is sitting\nOn the pallid bust of Pallas just above my chamber door;\nAnd his eyes have all the seeming of a demon's that is dreaming,\nAnd the lamp-light o'er him streaming throws his shadow on the floor;\nAnd my soul from out that shadow that lies floating on the floor\nShall be lifted—nevermore!"}]}, {"id": "josh-seuss-dr-dirt-bio", "title": "The Dr. Seuss Reader & How Josh Became Dr. Dirt", "author": "Joshua Eisman", "badge": "Biography", "coverTone": "from-amber-950 via-stone-900 to-emerald-950", "chapters": [{"heading": "As the Dr. Seuss Reader — 23 Years & 10,000+ Kids", "body": "Every year for 23 straight years, I took a full week off work to sit cross-legged on classroom carpets across multiple school districts, reading aloud to more than 10,000 children. I talk to every child individually, ask teachers to let them ask the wild, sideways questions adults would never think to ask—especially that quiet kid in the back row waiting for the courage to speak up—memorize the books, throw myself into full character voices, and race through bouncy rhymes and tongue twisters at top speed until the whole rug leans in."}, {"heading": "How Josh Became Dr. Dirt — Page 1", "body": "Long before anyone called him Dr. Dirt—before the crisp white lab coat, before the neon-glowing microscope screen, and before the emerald rainforest mornings in Hawaiʻi—he was a small boy named Josh curled up between towering canyon walls of library books.\n\nWhile his mom, Lynn, highlighted thick college textbooks nearby, Josh built rainbow castles out of picture books beside her sneakers. They didn’t eat at a fancy dinner table; their life happened curled on couches, rolling down highways, and tucked under bright patchwork blankets at bedtime. Every night, Mom read Josh’s favorite book over and over, roaring in purple-monster voices and squeaking in tiny field-mouse whispers until his ribs hurt from laughing. She always let Josh pick his own trail—painting a clear picture of what grew from a good choice and what tumbled down after a bad one, then letting him test the ground himself."}, {"heading": "How Josh Became Dr. Dirt — Page 2", "body": "Josh’s house hummed like a busy beehive. From the time Josh was four, his stepdad Rick noticed everything—a crooked picture frame, an untied left cleat, a tiny beetle on a windowsill—because his brain loved every detail in its exact place. Rick wasn’t the dad shouting cheers from the bleachers. He was a quiet chessboard wizard who could spot the secret superpower hiding inside each kid on his team, spot the wobble on the other team, and click everyone together like glowing puzzle pieces.\n\nWith his twin brothers, Logan and Landon, great debates exploded over flashing video-game screens, scuffed soccer balls, and sun-baked backseats—teaching Josh how to listen hard and see what real side-by-side friendship looks like. Years later came little brother Zac, way down at the other end of Mom’s \"bookends.\" Even though they barely lived under the same roof, little Zac shook his hips and curled his lip just like Elvis Presley in a sparkly white jumpsuit, growing into the calmest, steadiest deep-thinker Josh ever knew."}, {"heading": "How Josh Became Dr. Dirt — Page 3", "body": "When Josh was six, his one-year-old baby sister, Morgan, passed away. Suddenly all the bright crayon colors drained right out of Josh’s days, leaving a heavy gray cloud sitting inside his chest.\n\nRight around his seventh birthday, Josh took a long, honest look at himself and all that heavy sadness. Even at seven, he knew that walking around weighed down in the dark was no way to honor someone he loved so much. So he made a quiet promise inside his own heart: one day he would become a dad to a little girl of his own, and for the rest of his life, he would show up for kids with everything he had."}, {"heading": "How Josh Became Dr. Dirt — Page 4", "body": "In first and second grade, Josh went to a school where playgrounds buzzed with kids still learning English. One afternoon, Josh unwrapped a cold, rubbery corn dog from his lunchbox—and the cafeteria erupted with pointing fingers and mean jokes. Josh didn’t shrug it off; the teasing stung deep and followed him down every hallway.\n\nHe never once cracked open a study sheet at home, yet his brain photographed words like lightning. Out of two whole years of Friday spelling tests, Josh missed only one word: Monster. He wrote a giant capital M because the teacher read it from the cover of a storybook. (And as Josh still points out, if it counted wrong at all, it should have been for forgetting the underline!)"}, {"heading": "How Josh Became Dr. Dirt — Page 5", "body": "Third grade scrambled the whole map. At his brand-new school, Josh’s olive-brown skin left him stranded right in the middle—not brown enough to blend in with the Mexican kids, too dark to blend in with the white kids.\n\nFeeling invisible hurt worse than getting in trouble, and Josh figured out fast that loud, messy trouble wins attention in three seconds flat. Homework vanished into crumpled balls. Classroom rules went out the window. Soon Josh was bouncing from house to house like a pinball that refused to drop into a slot."}, {"heading": "How Josh Became Dr. Dirt — Page 6", "body": "For nine months, Josh lived at his aunt’s house. The house had iron-strict Navy SEAL rules from her husband, Jimmy, where corners had to be square and chores had zero wiggle room.\n\nWhere that house truly came alive was the kitchen. Josh’s aunt—one of three fierce sisters alongside his Grandma Judi—handed him a wooden spoon in front of sizzling copper skillets, ruby-red tomato sauces, and clouds of garlic steam, teaching him how timing, heat, and care could turn plain ingredients into warm magic."}, {"heading": "How Josh Became Dr. Dirt — Page 7", "body": "Meanwhile, Josh’s grandparents filled his pockets with lifelong compasses. Every afternoon after elementary school, Grandpa Ed pulled up to the curb ready to talk about big world ideas, human nature, and hilarious tales of military mischief over plates of bold, delicious food. Grandpa Ed’s number-one rule rang like a brass bell: \"Never settle for ordinary thinking. When something doesn’t add up, dig deeper!\"\n\nAnd down by the sparkling blue Pacific lived Grandma Judi and Grandpa Bob, sharing a house overflowing with honesty, laughter, and ocean salt. Grandma Judi ran entire schools, called it straight every single time, and still talks with Josh twice a week—the one voice he trusts without a single doubt. When she says, \"I’m proud of you,\" it glows like gold because she never fakes a word."}, {"heading": "How Josh Became Dr. Dirt — Page 8", "body": "Grandpa Bob became Josh’s penpal, sending crisp paper envelopes bursting with stories through the mail. And waiting at Judi and Bob’s house wasn’t some tiny trinket on a shelf—it was Pufferini, a twisting, silver-bleached monster of ocean driftwood the size of an entire living-room couch!\n\nEvery single time Josh came to visit, giant Pufferini was decked out like a pirate king with brand-new gifts tucked into its wooden curves! Grandpa Bob spun wild ocean adventures starring Josh and Pufferini sailing beside emerald-coated leprechauns riding on the backs of giant blue whales to rescue the sharks. Whenever Josh stared at a rotten day with a grumpy frown, Grandpa Bob tilted the story until a secret lesson flashed in the sunlight."}, {"heading": "How Josh Became Dr. Dirt — Page 9", "body": "In his teen years, Josh’s best friend Steve tapped on his bedroom glass for late-night comedy shows and moonlit walks across quiet neighborhoods, while Josh’s big loyal dog, Thunder, padded behind them like a furry shadow. Even miles from home, Thunder stopped politely at red-lit street corners, looked left and right for headlights, and trotted himself home before sunrise.\n\nWhen Josh’s troublemaking finally landed him in a youth program called YGC and out onto the muddy acres of a small farming family who took in restless kids, nobody handed him a magic wand. Some green shoots popped up bright and tall… and some shriveled right into the mud. Yet the farm whispered two huge secrets: life always goes on if you plant again, and looking closely at the tiny things matters."}, {"heading": "How Josh Became Dr. Dirt — Page 10", "body": "Years later, CRACK!—a badly broken leg stopped Josh cold. For nine long months he couldn’t leave his bed, and for the next nine months he moved into Grandpa Ed’s house to teach his stubborn leg how to walk all over again.\n\nRight in the middle of those crutch-clacking months, Josh met Cherie, whose belly held a growing baby girl—the very daughter seven-year-old Josh had dreamed of! At first Cherie said no, and wondered if a guy hobbling around on silver crutches was truly ready. So Josh wore blistered grooves into his hands walking mile after sunny mile on those crutches until Cherie saw his heart was rock-solid."}, {"heading": "How Josh Became Dr. Dirt — Page 11", "body": "Even off the crutches, Josh dragged a heavy limp—until a friend named Ken showed him a bright pumper skateboard. Instead of kicking the street, Josh swooped, wiggled, and carved across the blacktop like a surfer riding turquoise rollers! Six months of pumping down the road made his limp disappear completely.\n\nThat baby girl, Kailey, became Josh’s first child—growing from a flying soccer goalie all the way into Dr. Kailey! Next came barefoot, sunshine-bright Lily, and then wide-eyed little brother Wiley."}, {"heading": "How Josh Became Dr. Dirt — Page 12", "body": "After coaching his kids’ soccer teams, trips to the ice-cream counter turned into a rainbow experiment. Kailey always reached higher—hand her a scoop of vanilla and she asked for rainbow sprinkles, then hot fudge, then cherries! That big engine drove her to huge goals, even when wanting the next topping made it tough to feel content. Lily never asked for anything at all; she was happy watching the clouds, so whenever a cone with rainbow sprinkles landed in her hand, she beamed like she’d won a rocket ship! And Wiley? Give him a plain work map and he immediately wanted to plant fruit trees and living worlds all over it."}, {"heading": "How Josh Became Dr. Dirt — Page 13", "body": "Everywhere Josh worked, he kept his childhood promise. Walking his sunny mail route, he traded waves with eighty-year-old Walt, whose front-yard bean jungle grew from handwritten secrets tucked inside rusty coffee cans. For twenty-three straight years, Josh took a whole week off work every year to sit cross-legged on classroom carpets, reading aloud in booming, silly Mom-style voices to more than ten thousand laughing kids."}, {"heading": "How Josh Became Dr. Dirt — Page 14", "body": "Josh’s road to science was anything but ordinary. Before he ever went to college, he worked around bubbling flasks in wild, secret chemistry rooms and clattering machines that pressed millions of colorful nutrition pills—then he marched off to school and learned how to mix liquid plant food for giant indoor farms.\n\nThe plants grew fast, yet their roots stayed weak. Right on cue, Grandpa Ed’s voice rang out: \"Dig deeper!\"\n\nRemembering the small farm where tiny things mattered, Josh traded chemical jugs for dark, sweet-smelling compost, carried a real microscope outside, and mixed a pinch of rich brown soil with a single crystal drop of water."}, {"heading": "How Josh Became Dr. Dirt — Page 15", "body": "WHOOSH! Up on his screen burst an invisible jungle brighter than fireworks! Golden ribbons of fungi wove underground bridges, round-bellied microbes tumbled like bumper cars, and hundreds of millions of tiny helpers traded sugar and minerals in a single teaspoon!\n\nRight there, Dr. Dirt, Citizen Scientist, stepped into his boots—proving you don’t need a golden trophy to do real science, just Rick’s sharp eyes, Grandpa Bob’s Couch-Driftwood imagination, Grandpa Ed’s questions, and the heart to plant again."}, {"heading": "How Josh Became Dr. Dirt — Page 16", "body": "Now, high in the misty green volcano mountains of Mountain View, Hawaiʻi, before Sunday sunrise paints the ʻōhiʻa trees gold, Josh and Cherie pop open three tables at the Puna farmers market. Two tables sparkle with Cherie’s emerald glass jars of island herbs to heal people. The third brims with Dr. Dirt’s colorful test tubes, picture books, and glowing microscope screen to heal the soil.\n\nA kid in muddy slippers climbs onto the stool, squints at the screen as a tiny soil creature zips past a root hair, and gasps Dr. Dirt’s favorite words on Earth:\n\n\"WHOA… THAT’S IN THERE?!\""}]}, {"id": "josh-last-gardener", "title": "The Last Gardener (Ch. 1)", "author": "Joshua Eisman", "badge": "By Josh", "coverTone": "from-teal-950 via-stone-900 to-amber-950", "chapters": [{"heading": "Chapter 1 — Part 1", "body": "A Handful of Dirt (Part 1)\n\nMost Sunday mornings, before the sun has fully cleared the trees, my wife and I set up three tables at a farmers market in rural Puna. Two are for her apothecary, where she uses herbs and plants to help heal people. The third is mine, for live soil diagnostics: racks of test tubes, a press, a microscope, a laptop streaming to a screen that faces the passersby, educational sheets and the books I’ve written, including a children’s series starring a soil scientist named Dr. Dirt.\n\nHer side heals the people. My side heals the soil. Together we are Natural Healing for Plants and People. She spends half her time sharing recipes and herbal secrets, and I spend half of mine teaching tricks for Hawaiʻi’s weather and its unusual soil. I wear my lab coat. Then I wait for someone to bring me a handful of dirt."}, {"heading": "Chapter 1 — Part 2", "body": "A Handful of Dirt (Part 2)\n\nThey always come. A woman with a bag of soil from under her dying lemon tree. A man in work boots who has grown taro for forty years and wants to know why this season’s crop came up small. A grandmother holding the hand of a boy who would rather be anywhere else. Their samples arrive in plastic bags, or in the sample tubes they picked up from my table the week before. I make the proper dilution, put it under the microscope, and the live picture fills the screen.\n\nThat is the moment I live for. The boy who wanted to leave leans in. The farmer who has seen everything goes quiet. The woman with the lemon tree says what nearly everyone says the first time they see it: “That’s in there?”\n\nYes. That’s in there. Bacteria by the hundreds of millions in a single teaspoon. Fungi threading through it like roads. Tiny predators hunting through films of water too thin to see. A whole world, working, under every step we take.\n\nAnd almost nobody knows."}, {"heading": "Chapter 1 — Part 3", "body": "A Handful of Dirt (Part 3)\n\nThis is not a gardening manual. You won’t find planting charts or a month-by-month calendar here. There are plenty of good books for that, and I’ve written a few of them myself. But most people who quit gardening didn’t quit because they lacked a chart.\n\nThis is a book about people. About why so many of us walked away from the garden, and about why our kids are walking away even faster. It is about the beginner who lost one tomato plant and decided she had a “black thumb.” It is about the experienced grower who has done things the same way for thirty years and can’t understand why his children won’t take over the farm. It is about the eight-year-old who used to dig for worms and now can’t be pried away from a screen, and about the adults, teachers and parents included, who taught that child, without ever meaning to, that curiosity is something you grow out of."}, {"heading": "Chapter 1 — Part 4", "body": "A Handful of Dirt (Part 4)\n\nI’ve spent my life between two worlds that rarely talk to each other. I spent years in a lab, synthesizing chemicals and learning from underground chemists. I built nutrient systems for hydroponic and aeroponic growers, measuring every part per million. Later I moved toward organic growing, then toward the living-soil methods that rely on microbes instead of bottles, and finally to the microscope, because I couldn’t trust a brew I couldn’t see. That path taught me that soil is not dirt. It is a living system, and it responds to how we treat it."}]}];
 
+      const DELETED_RACK_KEY = "backroom_deleted_rack_ids_v1";
+
       function createBlankNovel() {
         return {
-          id: "novel-" + Date.now(),
+          id: "novel-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
           title: "Untitled Novel",
           plotStep: 0,
           world: "",
@@ -684,7 +705,8 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           chapterSummaries: [],
           storyLog: [],
           chapters: [],
-          pendingNextChapterNum: null
+          pendingNextChapterNum: null,
+          stepHistory: []
         };
       }
 
@@ -695,6 +717,9 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         activeNovelId: null,
         activeSection: "plot",
         directDumpOpen: false,
+        deleteConfirmOpen: false,
+        lastDeletedNovel: null,
+        rackDeleteConfirmId: null,
         importedComics: [],
         lookupOpen: false,
         lookupMode: "dict",
@@ -713,7 +738,260 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           state.novels.unshift(found);
           state.activeNovelId = found.id;
         }
+        if (!Array.isArray(found.stepHistory)) found.stepHistory = [];
         return found;
+      }
+
+      function pushNovelStep(novel, lastInput) {
+        if (!novel) return;
+        if (!Array.isArray(novel.stepHistory)) novel.stepHistory = [];
+        const snap = {
+          title: novel.title,
+          plotStep: novel.plotStep,
+          world: novel.world,
+          hero: novel.hero,
+          spark: novel.spark,
+          plotSummary: novel.plotSummary,
+          storyBible: novel.storyBible ? JSON.parse(JSON.stringify(novel.storyBible)) : null,
+          chapterSummaries: JSON.parse(JSON.stringify(novel.chapterSummaries || [])),
+          storyLog: JSON.parse(JSON.stringify(novel.storyLog || [])),
+          chapters: JSON.parse(JSON.stringify(novel.chapters || [])),
+          activeSection: state.activeSection,
+          lastInput: String(lastInput || "")
+        };
+        novel.stepHistory.push(snap);
+        if (novel.stepHistory.length > 15) {
+          novel.stepHistory = novel.stepHistory.slice(-15);
+        }
+      }
+
+      function canStepNovelBackward(novel) {
+        if (!novel) return false;
+        if (state.directDumpOpen) return true;
+        if (novel.pendingNextChapterNum) return true;
+        if (Array.isArray(novel.stepHistory) && novel.stepHistory.length > 0) return true;
+        if (typeof state.activeSection === "number") {
+          const ch = novel.chapters && novel.chapters[state.activeSection];
+          if (ch && ch.prevText) return true;
+          return true; // Can step back from Ch N to Ch N-1 or Story Plan
+        }
+        if (state.activeSection === "plot" && novel.plotStep > 0) {
+          if (novel.plotStep < 3) return true;
+          if (novel.chapters.length === 0) return true;
+        }
+        return false;
+      }
+
+      function stepNovelBackward() {
+        if (state.busyWriting) return;
+        const novel = getActiveNovel();
+        state.deleteConfirmOpen = false;
+        const statusEl = document.getElementById("writerStatusNote");
+        const inputEl = document.getElementById("editorPromptInput");
+
+        if (state.directDumpOpen) {
+          state.directDumpOpen = false;
+          renderEditBookView();
+          statusEl.textContent = "Writer: Closed direct edit sheet.";
+          return;
+        }
+
+        if (novel.pendingNextChapterNum) {
+          novel.pendingNextChapterNum = null;
+          saveNovels();
+          renderEditBookView();
+          statusEl.textContent = "Writer: Stepped back—canceled next chapter prompt.";
+          return;
+        }
+
+        if (Array.isArray(novel.stepHistory) && novel.stepHistory.length > 0) {
+          const snap = novel.stepHistory.pop();
+          novel.title = snap.title;
+          novel.plotStep = snap.plotStep;
+          novel.world = snap.world;
+          novel.hero = snap.hero;
+          novel.spark = snap.spark;
+          novel.plotSummary = snap.plotSummary;
+          novel.storyBible = snap.storyBible;
+          novel.chapterSummaries = snap.chapterSummaries || [];
+          novel.storyLog = snap.storyLog || [];
+          novel.chapters = snap.chapters || [];
+          novel.pendingNextChapterNum = null;
+          state.activeSection = (typeof snap.activeSection === "number" && !novel.chapters[snap.activeSection])
+            ? (novel.chapters.length > 0 ? novel.chapters.length - 1 : "plot")
+            : snap.activeSection;
+          saveNovels();
+          renderEditBookView();
+          if (snap.lastInput && state.activeSection === "plot" && novel.plotStep < 3 && inputEl) {
+            inputEl.value = snap.lastInput;
+            inputEl.focus();
+          }
+          statusEl.textContent = "Writer: Stepped back one step.";
+          toast("Stepped back");
+          return;
+        }
+
+        // Legacy fallback for pre-existing saved drafts without stepHistory yet
+        if (typeof state.activeSection === "number") {
+          const ch = novel.chapters[state.activeSection];
+          if (ch && ch.prevText) {
+            ch.text = ch.prevText;
+            ch.prevText = null;
+            saveNovels();
+            renderEditBookView();
+            statusEl.textContent = "Writer: Restored previous chapter draft.";
+            toast("Restored previous draft");
+            return;
+          }
+          if (state.activeSection > 0) {
+            state.activeSection = state.activeSection - 1;
+            renderEditBookView();
+            statusEl.textContent = "Writer: Stepped back to Chapter " + (state.activeSection + 1) + ".";
+            return;
+          }
+          state.activeSection = "plot";
+          renderEditBookView();
+          statusEl.textContent = "Writer: Stepped back to Story Plan.";
+          return;
+        }
+
+        if (state.activeSection === "plot" && novel.plotStep > 0) {
+          if (novel.plotStep === 3 && novel.chapters.length === 0) {
+            const oldSpark = novel.spark || "";
+            novel.plotStep = 2;
+            novel.spark = "";
+            saveNovels();
+            renderEditBookView();
+            if (inputEl && oldSpark) inputEl.value = oldSpark;
+            statusEl.textContent = "Writer: Stepped back to Question 3.";
+            return;
+          }
+          if (novel.plotStep === 2) {
+            const oldHero = novel.hero || "";
+            novel.plotStep = 1;
+            novel.hero = "";
+            saveNovels();
+            renderEditBookView();
+            if (inputEl && oldHero) inputEl.value = oldHero;
+            statusEl.textContent = "Writer: Stepped back to Question 2.";
+            return;
+          }
+          if (novel.plotStep === 1) {
+            const oldWorld = novel.world || "";
+            novel.plotStep = 0;
+            novel.world = "";
+            saveNovels();
+            renderEditBookView();
+            if (inputEl && oldWorld) inputEl.value = oldWorld;
+            statusEl.textContent = "Writer: Stepped back to Question 1.";
+            return;
+          }
+        }
+      }
+
+      function loadDeletedRackIds() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(DELETED_RACK_KEY) || "[]");
+          return Array.isArray(arr) ? arr : [];
+        } catch (_e) { return []; }
+      }
+
+      function rememberDeletedRackId(idStr) {
+        if (!idStr) return;
+        try {
+          const cur = loadDeletedRackIds();
+          if (cur.indexOf(idStr) === -1) cur.push(idStr);
+          localStorage.setItem(DELETED_RACK_KEY, JSON.stringify(cur.slice(-200)));
+        } catch (_e) {}
+      }
+
+      async function removeBookFromRackEverywhere(bookIdOrPubId) {
+        if (!bookIdOrPubId) return;
+        const cleanId = String(bookIdOrPubId);
+        const pubId = cleanId.indexOf("pub_") === 0 ? cleanId : ("pub_" + cleanId);
+        rememberDeletedRackId(cleanId);
+        rememberDeletedRackId(pubId);
+        try {
+          const curList = loadCommunityRackBooks().filter(function (b) {
+            return b && b.id !== cleanId && b.id !== pubId && b.sourceBookId !== cleanId;
+          });
+          saveCommunityRackBooks(curList);
+        } catch (_e) {}
+        try {
+          await fetch("/api/rack-books", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete", bookId: cleanId, deviceId: getDeviceAuthorId() })
+          });
+        } catch (_e) {}
+      }
+
+      function deleteActiveChapterOnly() {
+        const novel = getActiveNovel();
+        if (typeof state.activeSection !== "number" || !novel.chapters[state.activeSection]) return;
+        pushNovelStep(novel, "");
+        const idx = state.activeSection;
+        const removed = novel.chapters.splice(idx, 1)[0];
+        if (Array.isArray(novel.chapterSummaries)) {
+          novel.chapterSummaries.splice(idx, 1);
+        }
+        novel.chapters.forEach(function (c, i) {
+          c.number = i + 1;
+          if (/^Chapter\s+\d+$/i.test(c.title || "")) c.title = "Chapter " + (i + 1);
+        });
+        novel.pendingNextChapterNum = null;
+        state.deleteConfirmOpen = false;
+        state.activeSection = novel.chapters.length > 0 ? Math.max(0, idx - 1) : "plot";
+        saveNovels();
+        renderEditBookView();
+        document.getElementById("writerStatusNote").textContent =
+          "Writer: Deleted " + ((removed && removed.title) || "chapter") + ". Tap '← Back Step' if you want it back.";
+        toast("Deleted chapter");
+      }
+
+      function deleteNovelById(targetId) {
+        const idx = state.novels.findIndex(function (n) { return n && n.id === targetId; });
+        if (idx === -1) return;
+        const removed = state.novels.splice(idx, 1)[0];
+        state.lastDeletedNovel = JSON.parse(JSON.stringify(removed));
+        state.deleteConfirmOpen = false;
+        state.directDumpOpen = false;
+        removeBookFromRackEverywhere(removed.id);
+
+        if (state.novels.length === 0) {
+          const fresh = createBlankNovel();
+          state.novels = [fresh];
+          state.activeNovelId = fresh.id;
+          state.activeSection = "plot";
+        } else if (state.activeNovelId === targetId) {
+          state.activeNovelId = state.novels[0].id;
+          const nextAct = getActiveNovel();
+          state.activeSection = nextAct.chapters.length > 0 ? (nextAct.chapters.length - 1) : "plot";
+        }
+        saveNovels();
+        if (state.tab === "edit") {
+          renderEditBookView();
+          const inp = document.getElementById("editorPromptInput");
+          if (inp) inp.value = "";
+          document.getElementById("writerStatusNote").textContent =
+            "Writer: Deleted “" + (removed.title || "Untitled Novel") + "”. Ready for a fresh book—what's our setting?";
+        }
+        renderReadRack();
+        toast("Deleted “" + (removed.title || "book") + "”");
+      }
+
+      function restoreLastDeletedNovel() {
+        if (!state.lastDeletedNovel) return;
+        const restored = state.lastDeletedNovel;
+        state.lastDeletedNovel = null;
+        state.novels.unshift(restored);
+        state.activeNovelId = restored.id;
+        state.activeSection = restored.chapters && restored.chapters.length > 0 ? (restored.chapters.length - 1) : "plot";
+        saveNovels();
+        renderEditBookView();
+        renderReadRack();
+        document.getElementById("writerStatusNote").textContent = "Writer: Restored “" + (restored.title || "book") + "”.";
+        toast("Restored deleted book");
       }
 
       function loadSavedNovels() {
@@ -722,7 +1000,8 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           if (savedSize >= 14 && savedSize <= 28) {
             state.fontSizePx = savedSize;
           }
-          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("backroom_novel_editor_v1");
+          const hasV2 = localStorage.getItem(STORAGE_KEY);
+          const raw = hasV2 !== null ? hasV2 : localStorage.getItem("backroom_novel_editor_v1");
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed.novels) && parsed.novels.length > 0) {
@@ -732,6 +1011,16 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
               if (active.chapters.length > 0) {
                 state.activeSection = active.chapters.length - 1;
               }
+            }
+          }
+          // Support #edit=<novelId> deep link from Reading Rack
+          const h = String(window.location.hash || "");
+          if (h.indexOf("#edit=") === 0) {
+            const wantId = decodeURIComponent(h.slice(6));
+            const match = state.novels.find(function (n) { return n && n.id === wantId; });
+            if (match) {
+              state.activeNovelId = match.id;
+              state.activeSection = match.chapters.length > 0 ? (match.chapters.length - 1) : "plot";
             }
           }
         } catch (e) {}
@@ -749,6 +1038,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             novels: state.novels,
             activeNovelId: state.activeNovelId
           }));
+          localStorage.removeItem("backroom_novel_editor_v1");
         } catch (e) {}
       }
 
@@ -1019,6 +1309,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             return;
           }
 
+          pushNovelStep(novel, text);
           novel.pendingNextChapterNum = null;
           novel.chapters.push({
             number: nextNum,
@@ -1043,6 +1334,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         // Case B: Guided 3-Step Setup -> Real Story Bible + Chapter 1
         if (state.activeSection === "plot" && novel.plotStep < 3) {
           if (novel.plotStep === 0) {
+            pushNovelStep(novel, text);
             novel.world = text;
             novel.plotStep = 1;
             saveNovels();
@@ -1051,6 +1343,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             return;
           }
           if (novel.plotStep === 1) {
+            pushNovelStep(novel, text);
             novel.hero = text;
             novel.plotStep = 2;
             saveNovels();
@@ -1079,6 +1372,9 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
               return;
             }
 
+            novel.spark = prevSpark;
+            pushNovelStep(novel, text);
+            novel.spark = text;
             novel.plotStep = 3;
             if (!novel.title || novel.title === "Untitled Novel") {
               novel.title = res.title || "Untitled Novel";
@@ -1123,6 +1419,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             return;
           }
 
+          pushNovelStep(novel, text);
           if (res.title && novel.title === "Untitled Novel") novel.title = res.title;
           if (res.storyBible) novel.storyBible = res.storyBible;
           if (res.plotSummary) novel.plotSummary = res.plotSummary;
@@ -1159,6 +1456,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             return;
           }
 
+          pushNovelStep(novel, text);
           chObj.prevText = chObj.text;
           chObj.text = res.chapterText;
           if (res.chapterTitle) chObj.title = res.chapterTitle;
@@ -1380,7 +1678,51 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         document.getElementById("formattedPageScroll").classList.toggle("hidden", state.directDumpOpen);
         document.getElementById("directDumpWrap").classList.toggle("hidden", !state.directDumpOpen);
 
+        if (novel.plotStep > 0 || novel.chapters.length > 0 || state.novels.length > 1) {
+          const newBookPill = document.createElement("button");
+          newBookPill.id = "inlineNewBookLink";
+          newBookPill.type = "button";
+          newBookPill.className = "px-2.5 py-1 rounded-xl border border-sky-400/35 bg-sky-400/10 text-sky-300 text-xs font-extrabold shrink-0 hover:bg-sky-400/20";
+          newBookPill.textContent = "+ New";
+          newBookPill.addEventListener("click", function () {
+            state.deleteConfirmOpen = false;
+            startFreshNovelInEditor();
+          });
+          pillsRow.appendChild(newBookPill);
+        }
+
         const undoBtn = document.getElementById("undoDraftBtn");
+        const stepBackBtn = document.getElementById("stepBackBtn");
+        const deleteWorkBtn = document.getElementById("deleteWorkBtn");
+        const deleteStrip = document.getElementById("deleteConfirmStrip");
+        const delChBtn = document.getElementById("confirmDeleteChapterBtn");
+        const delPrompt = document.getElementById("deleteConfirmPrompt");
+        const undoDelBtn = document.getElementById("undoDeleteNovelBtn");
+
+        const canBack = canStepNovelBackward(novel);
+        const isBlankOnly = novel.plotStep === 0 && novel.chapters.length === 0 && state.novels.length <= 1 && novel.title === "Untitled Novel";
+        if (undoBtn) undoBtn.classList.toggle("hidden", !canBack);
+        if (stepBackBtn) stepBackBtn.classList.toggle("hidden", !canBack);
+        if (deleteWorkBtn) deleteWorkBtn.classList.toggle("hidden", isBlankOnly);
+        if (undoDelBtn) undoDelBtn.classList.toggle("hidden", !state.lastDeletedNovel);
+
+        if (deleteStrip) {
+          if (state.deleteConfirmOpen && !isBlankOnly) {
+            deleteStrip.classList.remove("hidden");
+            if (typeof state.activeSection === "number" && novel.chapters[state.activeSection]) {
+              const cNum = novel.chapters[state.activeSection].number || (state.activeSection + 1);
+              delPrompt.textContent = "Delete Chapter " + cNum + " or delete the whole book?";
+              delChBtn.textContent = "Delete Ch " + cNum;
+              delChBtn.classList.remove("hidden");
+            } else {
+              delPrompt.textContent = "Delete “" + (novel.title || "Untitled Novel") + "” and start fresh?";
+              delChBtn.classList.add("hidden");
+            }
+          } else {
+            deleteStrip.classList.add("hidden");
+          }
+        }
+
         const pageTag = document.getElementById("pageHeaderTag");
         const bodyContent = document.getElementById("pageBodyContent");
         const promptInput = document.getElementById("editorPromptInput");
@@ -1396,21 +1738,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             lbl.textContent = "Ch " + (ch ? ch.number : 1) + " — Direct Edit / Chapter Dump";
             ta.value = ch ? ch.text : "";
           }
-          undoBtn.classList.add("hidden");
           return;
         }
 
         if (state.activeSection === "plot") {
-          pageTag.innerHTML = novel.plotStep > 0
-            ? '<span>Story Plan</span> · <button id="inlineNewBookLink" type="button" class="text-amber-800 hover:underline font-bold">New Book</button>'
-            : "Story Plan";
-          const newBkLink = document.getElementById("inlineNewBookLink");
-          if (newBkLink) {
-            newBkLink.addEventListener("click", function () {
-              startFreshNovelInEditor();
-            });
-          }
-          undoBtn.classList.add("hidden");
+          pageTag.textContent = novel.plotStep < 3 ? ("Step " + (novel.plotStep + 1) + " of 3") : "Story Plan";
 
           if (novel.plotStep < 3) {
             bodyContent.innerHTML = "";
@@ -1464,7 +1796,6 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         if (!ch) return;
         const wordTotal = String(ch.text || "").trim().split(/\s+/).filter(Boolean).length;
         pageTag.textContent = wordTotal + " words";
-        undoBtn.classList.toggle("hidden", !ch.prevText);
 
         bodyContent.innerHTML = "";
         const heading = document.createElement("h2");
@@ -1639,9 +1970,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           if (!res.ok) return;
           const data = await res.json();
           if (data && Array.isArray(data.books)) {
+            const deletedIds = loadDeletedRackIds();
             const local = loadCommunityRackBooks();
             const map = {};
-            local.concat(data.books).forEach(function (b) { if (b && b.id) map[b.id] = b; });
+            local.concat(data.books).forEach(function (b) {
+              if (!b || !b.id) return;
+              if (deletedIds.indexOf(b.id) !== -1 || (b.sourceBookId && deletedIds.indexOf(b.sourceBookId) !== -1)) return;
+              map[b.id] = b;
+            });
             const merged = Object.values(map).sort(function (a, b) { return (b.publishedAt || 0) - (a.publishedAt || 0); });
             saveCommunityRackBooks(merged);
             if (state.tab === "rack") renderReadRack();
@@ -1745,6 +2081,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           const publishedEntry = {
             id: "pub_" + nov.id,
             sourceBookId: nov.id,
+            deviceId: getDeviceAuthorId(),
             title: cleanTitle,
             author: cleanAuthor,
             badge: ageShelf,
@@ -1949,21 +2286,33 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             statusBadge = '<span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">⏳ Up for Review</span>';
           }
 
+          const confirmingDel = state.rackDeleteConfirmId === nov.id;
           card.innerHTML =
             '<div class="cursor-pointer" data-open-my="1">' +
-              statusBadge +
+              '<div class="flex items-center justify-between gap-1.5">' +
+                statusBadge +
+                '<span class="text-[11px] font-semibold text-amber-200/75">' +
+                  (chCount > 0 ? (stats.pages + (stats.pages === 1 ? "p" : "p")) : "Setup") +
+                '</span>' +
+              '</div>' +
               '<h3 class="mt-1 text-base font-extrabold text-white line-clamp-2">' + escapeHtml(nov.title) + '</h3>' +
             '</div>' +
-            '<div class="mt-2 flex items-center justify-between gap-2">' +
-              '<span class="text-xs font-semibold text-amber-200/80 cursor-pointer" data-open-my="1">' +
-                (chCount > 0 ? (stats.pages + (stats.pages === 1 ? " Page" : " Pages")) : "In Plot Setup") +
-              '</span>' +
-              (chCount > 0
-                ? '<button type="button" data-pub-my="1" class="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 transition">' +
-                    (nov.rackStatus === "up_for_review" ? "Review Info" : "+ Rack") +
-                  '</button>'
-                : '') +
-            '</div>';
+            (confirmingDel
+              ? '<div class="mt-2 pt-2 border-t border-rose-500/30 flex items-center justify-between gap-1.5">' +
+                  '<button type="button" data-del-yes="1" class="flex-1 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-[11px] font-extrabold text-white">Delete?</button>' +
+                  '<button type="button" data-del-no="1" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-300">Cancel</button>' +
+                '</div>'
+              : '<div class="mt-2 flex flex-wrap items-center justify-between gap-1.5">' +
+                  '<div class="flex items-center gap-1.5">' +
+                    '<button type="button" data-edit-my="1" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-200">Edit</button>' +
+                    '<button type="button" data-del-ask="1" aria-label="Delete book" class="px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/30 text-[11px] font-bold text-rose-200">🗑</button>' +
+                  '</div>' +
+                  (chCount > 0
+                    ? '<button type="button" data-pub-my="1" class="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 transition">' +
+                        (nov.rackStatus === "up_for_review" ? "Review Info" : "+ Rack") +
+                      '</button>'
+                    : '') +
+                '</div>');
 
           card.querySelectorAll('[data-open-my="1"]').forEach(function (el) {
             el.addEventListener("click", function () {
@@ -2000,6 +2349,38 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             });
           }
 
+          const editMyBtn = card.querySelector('[data-edit-my="1"]');
+          if (editMyBtn) {
+            editMyBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              window.location.href = "novel_editor.html#edit=" + encodeURIComponent(nov.id);
+            });
+          }
+          const delAskBtn = card.querySelector('[data-del-ask="1"]');
+          if (delAskBtn) {
+            delAskBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              state.rackDeleteConfirmId = nov.id;
+              renderReadRack();
+            });
+          }
+          const delNoBtn = card.querySelector('[data-del-no="1"]');
+          if (delNoBtn) {
+            delNoBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              state.rackDeleteConfirmId = null;
+              renderReadRack();
+            });
+          }
+          const delYesBtn = card.querySelector('[data-del-yes="1"]');
+          if (delYesBtn) {
+            delYesBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              state.rackDeleteConfirmId = null;
+              deleteNovelById(nov.id);
+            });
+          }
+
           myShelf.appendChild(card);
         });
 
@@ -2014,17 +2395,39 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
             commShelf.appendChild(emptyNote);
           } else {
             commBooks.forEach(function (cb) {
-              const card = document.createElement("button");
-              card.type = "button";
-              card.className = "text-left rounded-2xl p-4 bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 border border-emerald-400/35 hover:border-emerald-300 transition shadow-lg flex flex-col justify-between min-h-[126px]";
+              const isMine = (cb.deviceId && cb.deviceId === getDeviceAuthorId()) ||
+                state.novels.some(function (n) { return n && (cb.sourceBookId === n.id || cb.id === ("pub_" + n.id)); });
+              const card = document.createElement("div");
+              card.className = "text-left rounded-2xl p-4 bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 border border-emerald-400/35 hover:border-emerald-300 transition shadow-lg flex flex-col justify-between min-h-[126px] cursor-pointer";
+              const confirmingCommDel = state.rackDeleteConfirmId === cb.id;
               card.innerHTML =
                 '<div>' +
                   '<span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">' + escapeHtml(cb.badge || "Reader Book") + '</span>' +
                   '<h3 class="mt-1 text-base font-extrabold text-white line-clamp-2">' + escapeHtml(cb.title) + '</h3>' +
                 '</div>' +
-                '<div class="text-xs font-semibold text-emerald-200/80">' + escapeHtml(cb.author || "Reader") + ' · ' + (cb.pageCount || 1) + 'p</div>';
+                (confirmingCommDel
+                  ? '<div class="mt-2 flex items-center gap-1.5">' +
+                      '<button type="button" data-cdel-yes="1" class="flex-1 py-1 rounded-lg bg-rose-600 text-[11px] font-extrabold text-white">Remove?</button>' +
+                      '<button type="button" data-cdel-no="1" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-300">No</button>' +
+                    '</div>'
+                  : '<div class="mt-2 flex items-center justify-between gap-2">' +
+                      '<span class="text-xs font-semibold text-emerald-200/80 truncate">' + escapeHtml(cb.author || "Reader") + ' · ' + (cb.pageCount || 1) + 'p</span>' +
+                      (isMine ? '<button type="button" data-cdel-ask="1" title="Remove from Rack" class="px-2 py-0.5 rounded-lg bg-rose-950/60 border border-rose-500/30 text-[11px] font-bold text-rose-200">🗑</button>' : '') +
+                    '</div>');
               card.addEventListener("click", function () {
                 openBookInReader(cb);
+              });
+              const cAsk = card.querySelector('[data-cdel-ask="1"]');
+              if (cAsk) cAsk.addEventListener("click", function (ev) { ev.stopPropagation(); state.rackDeleteConfirmId = cb.id; renderReadRack(); });
+              const cNo = card.querySelector('[data-cdel-no="1"]');
+              if (cNo) cNo.addEventListener("click", function (ev) { ev.stopPropagation(); state.rackDeleteConfirmId = null; renderReadRack(); });
+              const cYes = card.querySelector('[data-cdel-yes="1"]');
+              if (cYes) cYes.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                state.rackDeleteConfirmId = null;
+                removeBookFromRackEverywhere(cb.id);
+                renderReadRack();
+                toast("Removed from Reading Rack");
               });
               commShelf.appendChild(card);
             });
@@ -2191,11 +2594,17 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
         document.getElementById("bookTitleInput").addEventListener("change", function (e) {
           const nov = getActiveNovel();
-          nov.title = e.target.value.trim() || "Untitled Novel";
-          saveNovels();
+          const nextTitle = e.target.value.trim() || "Untitled Novel";
+          if (nextTitle !== nov.title) {
+            pushNovelStep(nov, "");
+            nov.title = nextTitle;
+            saveNovels();
+            renderEditBookView();
+          }
         });
 
         document.getElementById("directEditToggleBtn").addEventListener("click", function () {
+          state.deleteConfirmOpen = false;
           state.directDumpOpen = !state.directDumpOpen;
           renderEditBookView();
         });
@@ -2203,6 +2612,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         document.getElementById("saveDumpBtn").addEventListener("click", function () {
           const nov = getActiveNovel();
           const val = document.getElementById("directDumpTextarea").value.trim();
+          pushNovelStep(nov, "");
           if (state.activeSection === "plot") {
             nov.plotSummary = val;
           } else if (typeof state.activeSection === "number" && nov.chapters[state.activeSection]) {
@@ -2218,18 +2628,24 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           toast("Saved to your book");
         });
 
-        document.getElementById("undoDraftBtn").addEventListener("click", function () {
+        document.getElementById("undoDraftBtn").addEventListener("click", stepNovelBackward);
+        document.getElementById("stepBackBtn").addEventListener("click", stepNovelBackward);
+        document.getElementById("undoDeleteNovelBtn").addEventListener("click", restoreLastDeletedNovel);
+
+        document.getElementById("deleteWorkBtn").addEventListener("click", function () {
+          state.deleteConfirmOpen = !state.deleteConfirmOpen;
+          renderEditBookView();
+        });
+        document.getElementById("cancelDeleteWorkBtn").addEventListener("click", function () {
+          state.deleteConfirmOpen = false;
+          renderEditBookView();
+        });
+        document.getElementById("confirmDeleteChapterBtn").addEventListener("click", function () {
+          deleteActiveChapterOnly();
+        });
+        document.getElementById("confirmDeleteBookBtn").addEventListener("click", function () {
           const nov = getActiveNovel();
-          if (typeof state.activeSection === "number" && nov.chapters[state.activeSection]) {
-            const ch = nov.chapters[state.activeSection];
-            if (ch.prevText) {
-              ch.text = ch.prevText;
-              ch.prevText = null;
-              saveNovels();
-              renderEditBookView();
-              document.getElementById("writerStatusNote").textContent = "Writer: Restored previous chapter draft.";
-            }
-          }
+          deleteNovelById(nov.id);
         });
 
         document.getElementById("editorPromptForm").addEventListener("submit", function (e) {
@@ -2355,6 +2771,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
           }
         });
 
+        renderReadRack();
         syncRemoteRackData();
       }
 

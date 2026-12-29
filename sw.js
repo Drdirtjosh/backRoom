@@ -1,5 +1,5 @@
 /* backRoom Service Worker v9 — Weak-Signal & Offline Instant Cache */
-const CACHE_NAME = "backroom-signal-cache-v30-v19";
+const CACHE_NAME = "backroom-signal-cache-v31-v19-1";
 const CORE_SHELL = [
   './',
   './index.html',
@@ -116,7 +116,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin HTML/JS/PNG: Stale-While-Revalidate (opens immediately on weak signal, updates silently in background)
+  // Same-origin HTML pages: Fast 2.5s Network-First so newly deployed updates show on first open, falling back to cache offline
+  const isHtmlNav = req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+  if (isHtmlNav) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      try {
+        const fresh = await fetch(req, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (fresh && fresh.ok) {
+          cache.put(req, fresh.clone());
+          return fresh;
+        }
+      } catch (_e) {
+        clearTimeout(timer);
+      }
+      return (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true })) || Response.error();
+    })());
+    return;
+  }
+
+  // Same-origin JS/PNG assets: Stale-While-Revalidate
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cachedExact = await cache.match(req);

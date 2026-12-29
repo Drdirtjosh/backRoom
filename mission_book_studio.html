@@ -1,0 +1,3652 @@
+<!DOCTYPE html>
+<!-- backRoom Modular Repo Target Filename: mission_book_studio.html (Curiosity-Click Mission Writer-to-Editor & Read Rack — Bookmaker 2-Pass Story Blueprint Upgrade) -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>index</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
+      background: #090d16;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      overflow-x: hidden;
+    }
+    /* Lock all form controls >= 16px so iOS Safari never auto-zooms and cuts off right edge */
+    input, textarea, select {
+      font-size: 16px !important;
+    }
+    .book-serif {
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, Cambria, "Times New Roman", serif;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+      word-break: normal;
+    }
+    .tab-pill-active {
+      background: #fbbf24;
+      color: #140d05;
+      box-shadow: 0 4px 16px rgba(251, 191, 36, 0.28);
+    }
+    .chapter-pill-active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: #fbbf24;
+      color: #fef3c7;
+    }
+    .paper-sheet {
+      background: linear-gradient(180deg, #f8f2e4 0%, #ece2ce 100%);
+      color: #1c1610;
+      box-shadow:
+        inset 12px 0 20px -12px rgba(28, 22, 16, 0.16),
+        0 20px 55px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+    .dropcap::first-letter {
+      float: left;
+      font-size: 3.05em;
+      line-height: 0.84;
+      padding-right: 8px;
+      padding-top: 3px;
+      font-weight: 700;
+      color: #1c1610;
+    }
+    .tappable-word {
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background-color 0.12s ease;
+    }
+    .tappable-word:hover {
+      background-color: rgba(251, 191, 36, 0.28);
+    }
+    .tappable-word-selected {
+      background-color: rgba(251, 191, 36, 0.52);
+    }
+    .choice-slip {
+      width: 100%;
+      text-align: left;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.56);
+      border: 1px solid rgba(28, 22, 16, 0.26);
+      border-radius: 10px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+    .choice-slip:hover, .choice-slip:active {
+      background: #ffffff;
+      border-color: #1c1610;
+      transform: translateX(2px);
+    }
+    .moral-plate {
+      padding: 14px 16px;
+      background: rgba(226, 214, 190, 0.72);
+      border-top: 3px double rgba(28, 22, 16, 0.45);
+      border-bottom: 3px double rgba(28, 22, 16, 0.45);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-full max-w-full">
+  <!-- Minimal Top Bar (Identical Effortless Structure to Novel Editor): Back + Edit Mission | Read Rack + Word Lookup -->
+  <header id="topHeader" class="relative z-30 shrink-0 w-full px-3 sm:px-5 pt-2.5 pb-2 flex items-center justify-between gap-2 bg-transparent">
+    <button id="backBtn" type="button" aria-label="Back to Treehouse" class="w-10 h-10 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-amber-400/30 text-amber-300 font-bold text-base flex items-center justify-center shrink-0 shadow-lg">
+      ←
+    </button>
+
+    <nav class="flex-1 min-w-0 max-w-xs mx-auto grid grid-cols-2 p-1 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-amber-400/20 shadow-xl">
+      <button id="tabEditMission" type="button" data-tab="edit" class="top-tab tab-pill-active py-2 rounded-xl text-sm font-extrabold transition truncate">
+        Edit Mission
+      </button>
+      <button id="tabReadRack" type="button" data-tab="rack" class="top-tab py-2 rounded-xl text-sm font-extrabold text-slate-200 hover:text-white transition truncate">
+        Read Rack
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-1.5 shrink-0"><button id="relockYaBtn" type="button" onclick="if(window.__brLockYaBooksGate)window.__brLockYaBooksGate()" title="Lock Young Adult gate" aria-label="Lock Young Adult gate" class="w-10 h-10 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-amber-400/25 text-amber-300 text-sm flex items-center justify-center shrink-0 shadow-lg">🔒</button><button id="openLookupBtn" type="button" aria-label="Dictionary and Wikipedia lookup" class="w-10 h-10 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-amber-400/25 text-amber-300 text-base flex items-center justify-center shrink-0 shadow-lg">
+      🔍
+    </button></div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 1: EDIT MISSION (KID AS EDITOR <-> AI AS WRITER ON 1 BOOK PAGE)     -->
+  <!-- ======================================================================= -->
+  <main id="panelEditMission" class="flex-1 min-h-0 w-full max-w-3xl mx-auto px-2.5 sm:px-5 pb-4 pt-0.5 flex flex-col gap-2">
+    <!-- Slim Book Spine Bar: Page Pills + Font Size Controller + Direct Dump Toggle -->
+    <div class="shrink-0 w-full min-w-0 flex items-center justify-between gap-1.5 bg-slate-900/90 border border-amber-400/20 rounded-2xl px-2.5 py-1.5">
+      <div id="pagePillsRow" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+
+      <div class="shrink-0 flex items-center gap-1">
+        <div class="flex items-center bg-slate-800/90 border border-slate-700 rounded-xl px-1 py-0.5">
+          <button id="fontDownBtn" type="button" aria-label="Decrease font size" class="px-2 py-1 text-xs font-extrabold text-slate-200 hover:text-amber-300">A−</button>
+          <span id="fontSizeReadout" class="text-[11px] font-bold text-amber-300 px-1 select-none">18</span>
+          <button id="fontUpBtn" type="button" aria-label="Increase font size" class="px-2 py-1 text-xs font-extrabold text-slate-200 hover:text-amber-300">A+</button>
+        </div>
+
+        <button id="directEditToggleBtn" type="button" class="hidden shrink-0 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 text-xs font-bold transition">
+          Dump
+        </button>
+      </div>
+    </div>
+
+    <!-- Single Clean Cream Book Page -->
+    <div id="bookPageContainer" class="flex-1 min-h-0 w-full min-w-0 rounded-3xl overflow-hidden flex flex-col relative">
+      <!-- Formatted Reader Sheet -->
+      <div id="formattedPageScroll" class="paper-sheet flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden px-4 sm:px-9 py-5 sm:py-7">
+        <div class="max-w-xl w-full min-w-0 mx-auto">
+          <div class="flex items-center justify-between gap-2 border-b border-stone-400/50 pb-2.5 mb-4 min-w-0">
+            <input id="missionTitleInput" type="text" value="Untitled Mission" aria-label="Mission Title" class="min-w-0 flex-1 bg-transparent font-bold uppercase tracking-wider text-amber-950/90 focus:outline-none focus:text-black truncate" />
+            <button id="ageToggleBadge" type="button" class="shrink-0 px-2.5 py-0.5 rounded-full bg-stone-800/10 border border-stone-800/20 text-[11px] font-extrabold text-stone-700 hover:bg-stone-800/15">
+              Ages 12–14
+            </button>
+            <span id="pageHeaderTag" class="shrink-0 text-xs font-semibold text-stone-500">Setup</span>
+          </div>
+
+          <div id="pageBodyContent" class="book-serif w-full min-w-0 text-[#1d1710] space-y-4" style="font-size: 18px; line-height: 1.66;"></div>
+        </div>
+      </div>
+
+      <!-- Direct Page Dump / Quick Inline Edit Sheet (Same clean toggle as Novel Editor) -->
+      <div id="directDumpWrap" class="hidden paper-sheet flex-1 min-h-0 w-full flex flex-col px-4 sm:px-9 py-5 overflow-y-auto">
+        <div class="max-w-xl w-full min-w-0 mx-auto flex-1 flex flex-col min-h-0 gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="dumpSheetLabel" class="text-xs font-extrabold uppercase tracking-wider text-amber-900 truncate">Direct Page Edit</span>
+            <button id="saveDumpBtn" type="button" class="shrink-0 px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shadow">
+              Save
+            </button>
+          </div>
+          <textarea id="directDumpTextarea" rows="5" placeholder="Edit this page's story text directly..." class="book-serif w-full bg-white/75 border border-stone-300 rounded-2xl p-3.5 leading-relaxed text-stone-900 focus:outline-none focus:border-amber-600"></textarea>
+          <div id="directChoicesFields" class="hidden space-y-2"></div>
+          <div id="directMoralFields" class="hidden space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Writer-to-Editor Status + Single Effortless Back-and-Forth Prompt Bar -->
+    <div class="shrink-0 w-full min-w-0 space-y-1">
+      <div class="flex items-center justify-between gap-2 px-1 min-w-0">
+        <p id="writerStatusNote" class="min-w-0 flex-1 text-xs text-amber-200/90 truncate">Writer: Tell me where our mission takes place.</p>
+        <div class="shrink-0 flex items-center gap-3">
+          <button id="undoDraftBtn" type="button" class="hidden text-xs font-bold text-sky-300 hover:underline">
+            Undo
+          </button>
+          <button id="quickShareBtn" type="button" class="hidden text-xs font-bold text-amber-300 hover:underline">
+            Share Link
+          </button>
+        </div>
+      </div>
+
+      <form id="editorPromptForm" class="w-full min-w-0 flex items-center gap-1.5 bg-slate-900/95 border border-amber-400/30 rounded-2xl p-1.5 shadow-lg">
+        <input id="editorPromptInput" type="text" autocomplete="off" placeholder="Answer writer or type an edit note..." class="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-white placeholder-slate-400 focus:outline-none" />
+        <button id="sendPromptBtn" type="submit" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold shrink-0 transition active:scale-95">
+          Send
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 2: READ RACK (MY CURIOSITY MISSIONS + SAVED NOVELS & COMICS)        -->
+  <!-- ======================================================================= -->
+  <section id="panelReadRack" class="hidden flex-1 min-h-0 overflow-y-auto overflow-x-hidden max-w-4xl w-full mx-auto px-3.5 sm:px-6 pb-14 pt-2 space-y-6">
+    <!-- Featured 12-Book Curiosity Missions Reader Link -->
+    <div class="rounded-2xl bg-slate-900/90 border border-amber-400/35 p-3.5 flex items-center justify-between gap-3 shadow-lg">
+      <div class="min-w-0">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">backRoom Reading Rack · 12 Illustrated Books</div>
+        <div class="text-sm sm:text-base font-extrabold text-white truncate">Curiosity Missions (Ages 12–14 &amp; 15–18)</div>
+        <div class="text-xs text-slate-300">Ink &amp; spot-color choice plates, 99% chaos twists &amp; end-of-story morals</div>
+      </div>
+      <button type="button" data-open-module="curiosity_missions.html" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold hover:bg-amber-300 transition">Open 12 Books →</button>
+    </div>
+
+    <!-- Shelf 1: My Curiosity Missions -->
+    <div class="space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">My Curiosity Missions</h2>
+        <button id="newMissionFromRackBtn" type="button" class="text-xs font-bold text-sky-300 hover:underline">+ Start Another Mission</button>
+      </div>
+      <div id="myMissionsShelf" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+
+    <!-- Shelf 2: Saved Novels & Studio Comics (Auto-bridged from Novel Editor & Comic Studios) -->
+    <div class="space-y-2.5">
+      <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">My Saved Books &amp; Comics</h2>
+      <div id="otherWorksShelf" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- DISTRACTION-FREE FULL READER OVERLAY (FOR PLAYING & #play=... LINKS)    -->
+  <!-- ======================================================================= -->
+  <div id="rackReaderModal" class="hidden fixed inset-0 z-40 bg-[#090d16]/96 backdrop-blur-md flex flex-col p-3 pb-6 sm:p-6">
+    <div class="max-w-2xl w-full min-w-0 mx-auto flex-1 flex flex-col min-h-0 gap-2.5">
+      <div class="flex items-center justify-between gap-2 min-w-0">
+        <button id="closeRackReaderBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-400/30 text-amber-200 text-xs font-bold">
+          ← Back
+        </button>
+        <div id="rackReaderTitle" class="min-w-0 flex-1 text-center text-sm font-extrabold text-white truncate"></div>
+        <div class="shrink-0 flex items-center gap-1">
+          <button id="rackShareBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/35 text-xs font-bold text-amber-300">Share</button>
+          <button id="rackExportBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200">⬇ HTML</button>
+          <button id="rackFontDownBtn" type="button" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-slate-200">A−</button>
+          <button id="rackFontUpBtn" type="button" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-slate-200">A+</button>
+        </div>
+      </div>
+
+      <div id="rackReaderPage" class="paper-sheet flex-1 min-h-0 w-full rounded-3xl overflow-y-auto overflow-x-hidden px-4 sm:px-9 py-6">
+        <div id="rackReaderContent" class="max-w-xl w-full min-w-0 mx-auto book-serif text-[#1d1710] space-y-4" style="font-size: 18px; line-height: 1.66;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- LIGHTWEIGHT INLINE INK OVERLAY (OPENS ONLY WHEN TAPPING '🖋 Ink' ON A   -->
+  <!-- CHOICE-PAGE ILLUSTRATION — STRICT B&W INK + 1 SPOT COLOR)               -->
+  <!-- ======================================================================= -->
+  <div id="inkDrawerModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3">
+    <div class="w-full max-w-xl rounded-3xl paper-sheet p-4 sm:p-5 space-y-3 border border-stone-400">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">Choice-Page Bookplate (B&amp;W + 1 Spot Color)</div>
+          <div id="inkModalPageLabel" class="text-sm font-extrabold text-stone-900">Choice 1</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <select id="inkScenePresetSelect" class="rounded-lg bg-white/80 border border-stone-400 px-2 py-1 text-xs font-bold text-stone-800">
+            <option value="">Swap Scene...</option>
+            <option value="door">Cracked Doorway</option>
+            <option value="screen">Glowing Screen &amp; Cord</option>
+            <option value="lockbox">Hidden Lockbox &amp; Key</option>
+            <option value="car">Garage &amp; Console</option>
+            <option value="button">Forbidden Red Button</option>
+            <option value="crate">Padlocked Mystery Crate</option>
+          </select>
+          <button id="doneInkingBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-stone-900 text-amber-200 text-xs font-extrabold">
+            Done
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div id="inkToolBtns" class="flex items-center gap-1 flex-wrap">
+          <button type="button" data-tool="pen" class="ink-tool-btn px-2.5 py-1 rounded-lg bg-stone-900 text-amber-100 text-xs font-bold border border-stone-800">✒ Ink</button>
+          <button type="button" data-tool="wash" class="ink-tool-btn px-2.5 py-1 rounded-lg bg-white/75 text-stone-800 text-xs font-bold border border-stone-300">☁ Shade</button>
+          <button type="button" data-tool="spot" class="ink-tool-btn px-2.5 py-1 rounded-lg bg-white/75 text-stone-800 text-xs font-bold border border-stone-300 flex items-center gap-1">
+            <span id="spotBtnDot" class="inline-block w-2.5 h-2.5 rounded-full bg-rose-600"></span> Color
+          </button>
+          <button type="button" data-tool="erase" class="ink-tool-btn px-2.5 py-1 rounded-lg bg-white/75 text-stone-800 text-xs font-bold border border-stone-300">⌫ Erase</button>
+        </div>
+        <div id="spotSwatchRow" class="flex items-center gap-1.5"></div>
+      </div>
+
+      <div class="w-full aspect-[3/2] border-2 border-stone-900 rounded bg-[#ece2ce] overflow-hidden touch-none cursor-crosshair">
+        <canvas id="inkCanvas" width="750" height="500" class="w-full h-full block"></canvas>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button id="inkUndoBtn" type="button" class="px-3 py-1 rounded-lg bg-white/75 border border-stone-400 text-xs font-bold text-stone-800">↶ Undo Stroke</button>
+        <button id="inkClearBtn" type="button" class="px-3 py-1 rounded-lg bg-white/75 border border-stone-400 text-xs font-bold text-stone-800">Clear Blank</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- BUILT-IN DICTIONARY + WIKIPEDIA POP-UP (IDENTICAL TO NOVEL EDITOR)      -->
+  <!-- ======================================================================= -->
+  <div id="lookupModal" class="hidden fixed inset-x-3 bottom-14 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96 z-50 rounded-3xl bg-slate-950/98 backdrop-blur-xl border border-amber-400/40 shadow-[0_20px_60px_rgba(0,0,0,0.8)] p-4 space-y-3">
+    <div class="flex items-center justify-between gap-2 min-w-0">
+      <form id="lookupSearchForm" class="min-w-0 flex-1 flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1">
+        <input id="lookupWordInput" type="text" placeholder="Tap any word or search..." class="min-w-0 flex-1 bg-transparent font-bold text-white placeholder-slate-500 focus:outline-none" />
+        <button type="submit" class="shrink-0 text-xs font-extrabold text-amber-300 px-1.5">Go</button>
+      </form>
+      <button id="closeLookupBtn" type="button" aria-label="Close lookup" class="shrink-0 w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white text-sm font-bold">
+        ✕
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold">
+      <button id="lookupTabDict" type="button" class="py-1.5 rounded-lg bg-amber-400 text-slate-950">Dictionary</button>
+      <button id="lookupTabWiki" type="button" class="py-1.5 rounded-lg text-slate-400 hover:text-white">Wikipedia</button>
+    </div>
+
+    <div id="lookupResultBody" class="max-h-56 overflow-y-auto text-xs sm:text-sm text-slate-200 leading-relaxed space-y-2 pr-1">
+      <p class="text-slate-400 text-xs">Tap any story word right on your book page—or search above—for an instant Dictionary definition and Wikipedia summary.</p>
+    </div>
+  </div>
+
+  <!-- Quiet Toast -->
+  <div id="toastBox" class="fixed top-16 inset-x-0 flex justify-center pointer-events-none z-50"></div>
+
+  <script>
+    document.title = "backRoom — Mission Editor";
+
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "backroom_user_missions_v1";
+      const CRAFT_KEY = "backroom_earned_book_craft_v1";
+      const FONT_KEY = "backroom_mission_fontsize_v1";
+
+      document.addEventListener("dblclick", function (e) {
+        e.preventDefault();
+      }, { passive: false });
+
+      const SPOT_COLORS = [
+        { name: "crimson", label: "Crimson", hex: "#c81e3a" },
+        { name: "orange", label: "Coral", hex: "#e0562b" },
+        { name: "gold", label: "Gold", hex: "#c69214" },
+        { name: "blue", label: "Sky Blue", hex: "#1d8ac8" },
+        { name: "green", label: "Emerald", hex: "#1b8a5a" },
+        { name: "purple", label: "Violet", hex: "#7c3aed" }
+      ];
+
+      // -----------------------------------------------------------------------
+      // 1. CHILD & TEEN SAFETY GATE (Blocks explicit/drug/profanity/PII inputs
+      //    immediately before story planning — zero broken unsafe Mad-Libs!)
+      // -----------------------------------------------------------------------
+      const TEEN_UNSAFE_RE = /\b(sex|sexual|porn|porno|pornography|nude|nudes|naked|nsfw|xxx|onlyfans|hookup|stripper|fetish|boobs|breasts|penis|vagina|dick|cock|pussy|fuck|fucking|shit|bitch|asshole|cunt|slut|whore|drugs?|cocaine|meth|heroin|fentanyl|ecstasy|weed|marijuana|cannabis|bong|blunt|vape|vaping|vodka|tequila|whiskey|beer|drunk|suicide|self[- ]?harm|kill\s+myself|murder|gore|rape|molest|nazi|hitler|kkk|nigger|faggot)\b/i;
+      const PII_CHECK_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/i;
+
+      function checkTeenSafeMissionInput(rawText, stepRole) {
+        const clean = String(rawText || "").trim();
+        if (PII_CHECK_RE.test(clean)) {
+          return {
+            safe: false,
+            nudge: "Writer: Leave out real phone numbers or emails—use a story nickname or fictional spot instead."
+          };
+        }
+        if (TEEN_UNSAFE_RE.test(clean)) {
+          if (stepRole === "temptation") {
+            return {
+              safe: false,
+              nudge: "Writer: Keep the hook PG-13 and mysterious—pick a concrete off-limits prop (like an unlatched glovebox envelope, a glowing camera, or a backstage trunk)!"
+            };
+          }
+          return {
+            safe: false,
+            nudge: "Writer: Let's keep this mission PG-13 and teen-safe—rephrase that with a clean mystery hook or funny twist!"
+          };
+        }
+        return { safe: true, nudge: "" };
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. LIVE CLOUDFLARE WORKER CONNECTION (/api/book-writer on backRoom)
+      //    Uses Joshua's kidsDesk Bookmaker 2-Pass Gemini Flash Architecture
+      //    when hosted on backroom.alongwithyou.app (or custom BACKROOM_WRITER_URL),
+      //    falling back seamlessly to the 2-Pass Local Blueprint Strategist in preview.
+      // -----------------------------------------------------------------------
+      function resolveLiveWriterEndpoint() {
+        if (typeof window.BACKROOM_WRITER_URL === "string" && window.BACKROOM_WRITER_URL.indexOf("https://") === 0) {
+          return window.BACKROOM_WRITER_URL;
+        }
+        const host = String((window.location && window.location.hostname) || "");
+        const proto = String((window.location && window.location.protocol) || "");
+        if (proto === "https:" && (/\.alongwithyou\.app$|\.pages\.dev$|\.workers\.dev$/i.test(host))) {
+          return window.location.origin + "/api/book-writer";
+        }
+        return "";
+      }
+
+      async function requestCloudMissionWriter(payload) {
+        const endpoint = resolveLiveWriterEndpoint();
+        if (!endpoint) return null;
+        let timer = null;
+        try {
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          if (ctrl) {
+            timer = setTimeout(function () {
+              try { ctrl.abort(); } catch (_e) {}
+            }, 14000);
+          }
+          const resp = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (timer) clearTimeout(timer);
+          if (!resp.ok) return null;
+          const data = await resp.json();
+          if (data && data.ok) return data;
+        } catch (_err) {
+          if (timer) clearTimeout(timer);
+        }
+        return null;
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. PUBLICATION-GRADE PEN-AND-INK + 1-SPOT-COLOR BOOKPLATE ILLUSTRATOR
+      //    Replaces geometric stick-boxes with detailed crosshatched ink scenes
+      //    (3 progressive camera angles per scene, strictly on Choice Pages ONLY!)
+      // -----------------------------------------------------------------------
+      function buildBookplateStrokes(scene, stage) {
+        return [
+          {
+            t: "plate",
+            scene: scene || "door",
+            stage: stage || 1,
+            w: 3,
+            pts: [[22, 22], [728, 22], [728, 478], [22, 478], [22, 22]]
+          }
+        ];
+      }
+
+      function drawEditorialSceneBase(iCtx, sCtx, scene, stage, spotHex) {
+        const INK = "#1b1917";
+        const SPOT = spotHex || "#c81e3a";
+
+        iCtx.save();
+        sCtx.save();
+        iCtx.strokeStyle = INK;
+        iCtx.fillStyle = INK;
+        iCtx.lineCap = "round";
+        iCtx.lineJoin = "round";
+        sCtx.strokeStyle = SPOT;
+        sCtx.fillStyle = SPOT;
+        sCtx.lineCap = "round";
+        sCtx.lineJoin = "round";
+
+        // Hand-inked double editorial bookplate border
+        const penLine = function (x1, y1, x2, y2, w, ctx) {
+          const c = ctx || iCtx;
+          c.beginPath();
+          c.lineWidth = w || 2.6;
+          c.moveTo(x1, y1);
+          const mx = (x1 + x2) * 0.5 + ((y2 - y1) * 0.006);
+          const my = (y1 + y2) * 0.5 - ((x2 - x1) * 0.005);
+          c.quadraticCurveTo(mx, my, x2, y2);
+          c.stroke();
+        };
+
+        const penPoly = function (pts, w, closeIt, fillAlpha) {
+          if (!pts || pts.length < 2) return;
+          if (fillAlpha) {
+            iCtx.save();
+            iCtx.globalAlpha = fillAlpha;
+            iCtx.beginPath();
+            iCtx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) iCtx.lineTo(pts[i][0], pts[i][1]);
+            if (closeIt) iCtx.closePath();
+            iCtx.fill();
+            iCtx.restore();
+          }
+          iCtx.beginPath();
+          iCtx.lineWidth = w || 2.8;
+          iCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) iCtx.lineTo(pts[i][0], pts[i][1]);
+          if (closeIt) iCtx.closePath();
+          iCtx.stroke();
+        };
+
+        const spotPoly = function (pts, alpha, strokeInkWidth) {
+          sCtx.save();
+          sCtx.globalAlpha = alpha == null ? 0.86 : alpha;
+          sCtx.beginPath();
+          sCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) sCtx.lineTo(pts[i][0], pts[i][1]);
+          sCtx.closePath();
+          sCtx.fill();
+          sCtx.restore();
+          if (strokeInkWidth) penPoly(pts, strokeInkWidth, true, 0);
+        };
+
+        const spotCircle = function (cx, cy, r, alpha, ringW) {
+          sCtx.save();
+          sCtx.globalAlpha = alpha == null ? 0.88 : alpha;
+          sCtx.beginPath();
+          sCtx.arc(cx, cy, r, 0, Math.PI * 2);
+          sCtx.fill();
+          sCtx.restore();
+          if (ringW) {
+            iCtx.beginPath();
+            iCtx.lineWidth = ringW;
+            iCtx.arc(cx, cy, r, 0, Math.PI * 2);
+            iCtx.stroke();
+          }
+        };
+
+        const hatchBox = function (x, y, w, h, step, angleSlope, lw, alpha) {
+          iCtx.save();
+          iCtx.beginPath();
+          iCtx.rect(x, y, w, h);
+          iCtx.clip();
+          iCtx.globalAlpha = alpha == null ? 0.42 : alpha;
+          iCtx.lineWidth = lw || 1.3;
+          const sp = step || 9;
+          const sl = angleSlope == null ? 0.45 : angleSlope;
+          for (let yy = y - Math.abs(w * sl) - sp; yy <= y + h + Math.abs(w * sl) + sp; yy += sp) {
+            iCtx.beginPath();
+            iCtx.moveTo(x - 4, yy);
+            iCtx.lineTo(x + w + 4, yy + w * sl);
+            iCtx.stroke();
+          }
+          iCtx.restore();
+        };
+
+        const crossHatchBox = function (x, y, w, h, step, alpha) {
+          hatchBox(x, y, w, h, step || 10, 0.42, 1.25, alpha || 0.34);
+          hatchBox(x, y, w, h, (step || 10) * 1.25, -0.38, 1.1, (alpha || 0.34) * 0.72);
+        };
+
+        // Detailed Sleeve Cuff + Reaching Hand & Fingers
+        const drawReachingHand = function (fromRight, targetX, targetY, scale) {
+          const dir = fromRight ? -1 : 1;
+          const edgeX = fromRight ? 732 : 18;
+          const wristX = targetX - dir * (92 * scale);
+          const wristY = targetY + 34 * scale;
+          const cuffX = targetX - dir * (138 * scale);
+          const cuffY = targetY + 56 * scale;
+
+          // Hoodie sleeve arm from frame border
+          penPoly([
+            [edgeX, cuffY + 52 * scale],
+            [cuffX, cuffY + 34 * scale],
+            [cuffX - dir * 10 * scale, cuffY - 26 * scale],
+            [edgeX, cuffY - 12 * scale]
+          ], 3.2, false, 0.18);
+          hatchBox(
+            Math.min(edgeX, cuffX),
+            cuffY - 18 * scale,
+            Math.abs(edgeX - cuffX),
+            64 * scale,
+            9,
+            0.35 * dir,
+            1.3,
+            0.36
+          );
+          // Ribbed cuff band
+          penPoly([
+            [cuffX, cuffY - 26 * scale],
+            [wristX, wristY - 20 * scale],
+            [wristX + dir * 4 * scale, wristY + 24 * scale],
+            [cuffX + dir * 4 * scale, cuffY + 32 * scale]
+          ], 2.8, true, 0.08);
+
+          // Palm, extended index finger, curled middle/ring fingers & thumb
+          iCtx.save();
+          iCtx.fillStyle = "#ece2ce";
+          iCtx.beginPath();
+          iCtx.moveTo(wristX, wristY - 16 * scale);
+          iCtx.quadraticCurveTo(wristX + dir * 44 * scale, targetY - 24 * scale, targetX - dir * 18 * scale, targetY - 12 * scale);
+          // Index finger pointing right toward focal point
+          iCtx.lineTo(targetX, targetY - 5 * scale);
+          iCtx.quadraticCurveTo(targetX + dir * 5 * scale, targetY + 2 * scale, targetX - dir * 3 * scale, targetY + 8 * scale);
+          iCtx.lineTo(targetX - dir * 36 * scale, targetY + 9 * scale);
+          // Curled middle + ring knuckles
+          iCtx.quadraticCurveTo(targetX - dir * 16 * scale, targetY + 18 * scale, targetX - dir * 32 * scale, targetY + 25 * scale);
+          iCtx.quadraticCurveTo(targetX - dir * 22 * scale, targetY + 33 * scale, targetX - dir * 44 * scale, targetY + 36 * scale);
+          // Thumb tucked below
+          iCtx.quadraticCurveTo(wristX + dir * 36 * scale, wristY + 36 * scale, wristX + dir * 14 * scale, wristY + 22 * scale);
+          iCtx.lineTo(wristX, wristY + 20 * scale);
+          iCtx.closePath();
+          iCtx.fill();
+          iCtx.lineWidth = 2.9;
+          iCtx.stroke();
+          // Knuckle & tendon ink ticks
+          penLine(wristX + dir * 24 * scale, wristY - 4 * scale, targetX - dir * 42 * scale, targetY - 3 * scale, 1.5);
+          penLine(wristX + dir * 28 * scale, wristY + 7 * scale, targetX - dir * 46 * scale, targetY + 12 * scale, 1.4);
+          iCtx.restore();
+        };
+
+        // Returning Doorway Silhouette + Turning Handle (Used in Stage 3 99% plates)
+        const drawReturningDoorway = function (dx, dy, dw, dh) {
+          penPoly([[dx, dy], [dx + dw, dy], [dx + dw, dy + dh], [dx, dy + dh]], 3.5, true, 0.06);
+          // Slightly cracked inner door leaf + dark corridor gap
+          const crackW = Math.round(dw * 0.28);
+          penPoly([[dx + dw - crackW, dy + 6], [dx + dw - 4, dy + 6], [dx + dw - 4, dy + dh - 4], [dx + dw - crackW, dy + dh - 4]], 2.4, true, 0.62);
+          crossHatchBox(dx + 10, dy + 14, dw - crackW - 18, dh * 0.42, 11, 0.28);
+          crossHatchBox(dx + 10, dy + dh * 0.52, dw - crackW - 18, dh * 0.4, 11, 0.28);
+          // Returning person head & shoulder silhouette in the doorway crack
+          iCtx.save();
+          iCtx.globalAlpha = 0.78;
+          iCtx.beginPath();
+          iCtx.arc(dx + dw - crackW * 0.48, dy + dh * 0.31, crackW * 0.34, 0, Math.PI * 2);
+          iCtx.fill();
+          iCtx.beginPath();
+          iCtx.moveTo(dx + dw - crackW * 0.95, dy + dh * 0.65);
+          iCtx.quadraticCurveTo(dx + dw - crackW * 0.5, dy + dh * 0.38, dx + dw - 4, dy + dh * 0.44);
+          iCtx.lineTo(dx + dw - 4, dy + dh - 4);
+          iCtx.lineTo(dx + dw - crackW * 0.95, dy + dh - 4);
+          iCtx.closePath();
+          iCtx.fill();
+          iCtx.restore();
+          // Turning handle + motion ticks
+          const hx = dx + dw - crackW - 18;
+          const hy = dy + dh * 0.51;
+          spotCircle(hx, hy, 7, 0.85, 2.2);
+          penLine(hx, hy, hx - 22, hy + 8, 3.4);
+          penLine(hx - 28, hy - 7, hx - 33, hy + 5, 1.8);
+          penLine(hx - 24, hy + 15, hx - 14, hy + 21, 1.8);
+        };
+
+        // Clip drawing inside inner frame
+        iCtx.save();
+        sCtx.save();
+        iCtx.beginPath();
+        iCtx.rect(28, 28, 694, 444);
+        iCtx.clip();
+        sCtx.beginPath();
+        sCtx.rect(28, 28, 694, 444);
+        sCtx.clip();
+
+        if (scene === "car") {
+          if (stage === 1) {
+            // Stage 1 (38% Wide Car Cabin): Curved windshield, garage rafters/rain outside, steering wheel & gauges, bucket seats, glovebox/console ajar with glowing spot-color envelope
+            hatchBox(28, 28, 694, 175, 14, -0.35, 1.2, 0.18);
+            // Outside garage window mullions & rain streaks
+            penPoly([[64, 42], [686, 42], [712, 198], [38, 206]], 3.2, true, 0.04);
+            for (let rx = 95; rx <= 665; rx += 54) {
+              penLine(rx, 52, rx - 22, 176, 1.4);
+              penLine(rx + 24, 78, rx + 8, 162, 1.1);
+            }
+            // Rearview mirror hanging top-center
+            penLine(375, 42, 375, 76, 3.2);
+            penPoly([[322, 74], [428, 74], [422, 102], [328, 102]], 2.6, true, 0.18);
+
+            // Contoured dashboard cowl + gauge binnacle + center vent stack
+            penPoly([[28, 208], [185, 184], [320, 196], [722, 192], [722, 336], [28, 344]], 3.4, true, 0.13);
+            hatchBox(32, 214, 686, 118, 11, 0.18, 1.2, 0.24);
+            // Speedometer & tach gauges behind wheel
+            iCtx.beginPath(); iCtx.lineWidth = 2.6; iCtx.arc(165, 232, 30, Math.PI, 0); iCtx.stroke();
+            iCtx.beginPath(); iCtx.lineWidth = 2.6; iCtx.arc(232, 232, 26, Math.PI, 0); iCtx.stroke();
+            penLine(165, 232, 181, 212, 2.0);
+            penLine(232, 232, 244, 215, 2.0);
+
+            // Stitched Steering Wheel on Left
+            iCtx.beginPath(); iCtx.lineWidth = 11; iCtx.arc(182, 262, 86, 0, Math.PI * 2); iCtx.stroke();
+            iCtx.save(); iCtx.strokeStyle = "#ece2ce"; iCtx.lineWidth = 4; iCtx.beginPath(); iCtx.arc(182, 262, 86, 0, Math.PI * 2); iCtx.stroke(); iCtx.restore();
+            iCtx.beginPath(); iCtx.lineWidth = 2.8; iCtx.arc(182, 262, 26, 0, Math.PI * 2); iCtx.fill(); iCtx.restore;
+            penLine(100, 266, 156, 262, 7);
+            penLine(208, 262, 264, 268, 7);
+            penLine(182, 288, 182, 344, 8);
+
+            // Center Console + Passenger Glovebox Cracked Open 1 Inch with Spot-Color Envelope Edge!
+            penPoly([[292, 332], [468, 326], [516, 472], [254, 472]], 3.4, true, 0.16);
+            crossHatchBox(272, 344, 224, 122, 12, 0.25);
+            // Gear shifter boot
+            penPoly([[344, 356], [412, 356], [424, 404], [332, 404]], 2.6, true, 0.22);
+            penLine(378, 382, 384, 326, 6);
+            penPoly([[366, 316], [398, 316], [395, 332], [368, 332]], 2.6, true, 0.5);
+
+            // Passenger Glovebox Lid hanging ajar on right + Spot-Color Sealed Envelope/Tag glowing inside!
+            penPoly([[458, 238], [678, 234], [672, 304], [454, 308]], 3.2, true, 0.28);
+            // Spot-color off-limits object peeking out of the open glovebox seam!
+            spotPoly([[484, 266], [626, 258], [636, 314], [492, 322]], 0.9, 2.5);
+            // Dropped glovebox door lip below it
+            penPoly([[454, 306], [674, 302], [694, 346], [466, 350]], 3.2, true, 0.14);
+            spotCircle(566, 326, 7, 0.92, 2.0);
+            // Stitched passenger bolster corner bottom-right
+            penPoly([[566, 392], [722, 368], [722, 472], [542, 472]], 3.2, true, 0.22);
+          } else if (stage === 2) {
+            // Stage 2 (84% Medium Closer Console & Glovebox + Reaching Hand)
+            crossHatchBox(28, 28, 694, 210, 12, 0.24);
+            penPoly([[42, 168], [708, 152], [722, 472], [28, 472]], 3.5, true, 0.12);
+            // Wide-open glovebox / console compartment angled toward viewer
+            penPoly([[155, 118], [618, 104], [648, 294], [132, 308]], 3.8, true, 0.34);
+            crossHatchBox(152, 120, 472, 172, 10, 0.38);
+            // Layered papers + 84%-exposed Spot-Color Mystery Folder / Device inside!
+            penPoly([[198, 166], [496, 150], [516, 268], [212, 282]], 2.6, true, 0.05);
+            spotPoly([[242, 182], [542, 162], [564, 284], [258, 302]], 0.88, 2.8);
+            // Bold ink stamp lines on the 84%-exposed folder
+            penLine(284, 214, 468, 202, 3.2);
+            penLine(288, 236, 422, 226, 2.2);
+            penLine(292, 256, 494, 242, 2.2);
+            // Lower hinged glovebox tray door
+            penPoly([[132, 308], [648, 294], [692, 412], [96, 428]], 3.6, true, 0.16);
+            hatchBox(122, 314, 545, 98, 11, 0.25, 1.2, 0.22);
+            // Hoodie sleeve & hand reaching from left right onto the spot-color corner!
+            drawReachingHand(false, 272, 246, 1.05);
+          } else {
+            // Stage 3 (99% Edge): Split tension—hand lifting spot-color secret on left while exterior hand grabs car door handle outside window on right!
+            crossHatchBox(28, 245, 425, 227, 11, 0.28);
+            // Window frame on right half showing returning owner grabbing exterior car door handle!
+            penPoly([[392, 36], [712, 36], [712, 298], [372, 298]], 3.8, true, 0.06);
+            for (let rx = 425; rx <= 690; rx += 46) penLine(rx, 46, rx - 18, 240, 1.3);
+            // Car door sheet metal below window + chrome exterior pull handle + owner's hand grabbing it!
+            penPoly([[372, 298], [712, 298], [712, 472], [356, 472]], 3.4, true, 0.22);
+            penPoly([[488, 342], [626, 342], [626, 366], [488, 366]], 3.0, true, 0.1);
+            // Owner silhouette torso outside glass & hand closing around handle
+            penPoly([[512, 74], [662, 74], [688, 296], [478, 296]], 2.8, true, 0.48);
+            drawReachingHand(true, 546, 354, 0.86);
+            penLine(468, 332, 456, 352, 2.2);
+            penLine(472, 372, 458, 360, 2.2);
+
+            // Foreground console corner & hero's hand holding the 99%-open Spot-Color Clue!
+            penPoly([[28, 256], [362, 274], [344, 472], [28, 472]], 3.6, true, 0.15);
+            spotPoly([[142, 188], [336, 206], [316, 344], [122, 322]], 0.9, 3.0);
+            penLine(166, 232, 298, 246, 2.8);
+            penLine(160, 258, 276, 270, 2.2);
+            drawReachingHand(false, 184, 282, 1.0);
+          }
+        } else if (scene === "screen") {
+          if (stage === 1) {
+            // Stage 1 (38% Wide Study/Office Desk): Venetian blind shadow bars, gooseneck lamp, 3D open laptop with glowing spot-color window & tethered camera/phone cord, coffee mug
+            for (let by = 44; by <= 236; by += 24) {
+              penPoly([[44, by], [312, by - 8], [312, by + 5], [44, by + 13]], 1.2, true, 0.16);
+            }
+            penPoly([[44, 38], [314, 32], [314, 246], [44, 252]], 2.8, true, 0.03);
+            // Wood desk plane + crosshatched front apron
+            penPoly([[28, 326], [722, 314], [722, 472], [28, 472]], 3.4, true, 0.09);
+            hatchBox(28, 412, 694, 60, 10, 0.25, 1.3, 0.3);
+            penLine(28, 412, 722, 408, 2.8);
+
+            // Articulated Gooseneck Desk Lamp on Right
+            penPoly([[596, 336], [684, 336], [696, 354], [584, 354]], 2.8, true, 0.35);
+            iCtx.beginPath(); iCtx.lineWidth = 5; iCtx.moveTo(642, 336); iCtx.quadraticCurveTo(692, 185, 588, 108); iCtx.stroke();
+            penPoly([[534, 124], [596, 86], [622, 126], [566, 158]], 3.0, true, 0.44);
+            // Warm wash cone from lamp
+            penPoly([[540, 144], [255, 328], [625, 336], [574, 154]], 0.5, true, 0.07);
+
+            // Open Laptop in 3D Perspective (Screen + Keyboard Deck)
+            penPoly([[246, 106], [534, 102], [526, 294], [252, 298]], 3.8, true, 0.05);
+            penPoly([[260, 120], [518, 116], [512, 280], [266, 284]], 2.4, true, 0.04);
+            // Spot-color pulsing private folder / message window on screen!
+            spotPoly([[286, 144], [492, 140], [490, 212], [288, 216]], 0.88, 2.4);
+            penLine(306, 168, 444, 166, 2.6);
+            penLine(306, 190, 468, 188, 2.0);
+            hatchBox(286, 226, 202, 42, 8, 0.3, 1.1, 0.22);
+            // Keyboard deck & rows of keys
+            penPoly([[252, 298], [526, 294], [572, 376], [202, 382]], 3.4, true, 0.14);
+            for (let kr = 0; kr < 4; kr++) {
+              const ky = 310 + kr * 12;
+              penLine(246 - kr * 7, ky, 530 + kr * 7, ky - 2, 1.6);
+            }
+            penPoly([[348, 356], [426, 355], [432, 374], [342, 375]], 1.8, true, 0.12);
+
+            // Tethered Camera / Phone on Left + Spot-Color Cable Winding to Laptop!
+            penPoly([[92, 318], [186, 312], [196, 368], [82, 374]], 3.0, true, 0.24);
+            spotCircle(138, 342, 16, 0.85, 2.6);
+            sCtx.save();
+            sCtx.lineWidth = 6.5;
+            sCtx.globalAlpha = 0.9;
+            sCtx.beginPath();
+            sCtx.moveTo(192, 344);
+            sCtx.bezierCurveTo(235, 412, 168, 434, 226, 356);
+            sCtx.stroke();
+            sCtx.restore();
+            iCtx.beginPath();
+            iCtx.lineWidth = 2.0;
+            iCtx.moveTo(192, 344);
+            iCtx.bezierCurveTo(235, 412, 168, 434, 226, 356);
+            iCtx.stroke();
+          } else if (stage === 2) {
+            // Stage 2 (84% Closer Over-the-Shoulder Screen + Hovering Hand)
+            crossHatchBox(28, 28, 694, 320, 12, 0.22);
+            penPoly([[68, 56], [548, 52], [538, 356], [78, 362]], 4.0, true, 0.03);
+            penPoly([[88, 76], [526, 72], [518, 336], [96, 340]], 2.6, true, 0.04);
+            // Window title bar + 3 window dots
+            penLine(92, 104, 522, 100, 2.2);
+            spotCircle(112, 89, 5, 0.9, 1.6);
+            // 84%-loaded Spot-Color Preview Cards & Progress Bar!
+            spotPoly([[118, 126], [302, 124], [300, 238], [118, 240]], 0.86, 2.5);
+            spotPoly([[322, 124], [496, 122], [494, 236], [320, 238]], 0.42, 2.5);
+            penPoly([[118, 266], [494, 262], [494, 288], [118, 292]], 2.4, true, 0.08);
+            spotPoly([[120, 268], [434, 265], [434, 286], [120, 290]], 0.92, 0);
+            // Desk edge, mouse & right hand hovering over click!
+            penPoly([[28, 364], [722, 356], [722, 472], [28, 472]], 3.4, true, 0.14);
+            penPoly([[516, 384], [596, 384], [608, 434], [504, 434]], 2.8, true, 0.2);
+            drawReachingHand(true, 548, 392, 1.04);
+          } else {
+            // Stage 3 (99% Handle Turning Behind Desk!)
+            crossHatchBox(28, 28, 430, 444, 13, 0.22);
+            drawReturningDoorway(468, 42, 224, 430);
+            // Foreground angled glowing laptop corner & hand frozen on lid/cord!
+            penPoly([[28, 152], [336, 168], [322, 358], [28, 344]], 3.8, true, 0.06);
+            spotPoly([[48, 182], [306, 196], [296, 326], [48, 314]], 0.9, 2.6);
+            penPoly([[28, 344], [386, 358], [398, 472], [28, 472]], 3.6, true, 0.18);
+            drawReachingHand(false, 256, 312, 0.96);
+          }
+        } else if (scene === "lockbox") {
+          if (stage === 1) {
+            // Stage 1 (38% Wide Pulled Drawer / Locker Shelf + Velvet/Metal Lockbox with Unclicked Spot-Color Padlock)
+            crossHatchBox(28, 28, 694, 230, 12, 0.24);
+            // Bookshelf / desk cabinet structure + pulled-out wooden drawer
+            penPoly([[76, 86], [674, 86], [674, 472], [76, 472]], 3.6, true, 0.1);
+            // Stacked notebooks & canvas sneaker on top shelf for lived-in teen room detail
+            penPoly([[112, 46], [264, 46], [264, 86], [112, 86]], 2.6, true, 0.22);
+            penPoly([[124, 30], [248, 30], [248, 46], [124, 46]], 2.4, true, 0.12);
+            // Open wooden drawer projecting toward viewer in 3D perspective
+            penPoly([[126, 206], [624, 206], [668, 386], [82, 386]], 3.8, true, 0.26);
+            penPoly([[82, 386], [668, 386], [668, 456], [82, 456]], 3.6, true, 0.16);
+            hatchBox(90, 392, 570, 58, 9, 0.2, 1.2, 0.26);
+
+            // Inner off-limits Lockbox / Binder nestled inside drawer with Spot-Color Unclicked Padlock & Ribbon!
+            penPoly([[236, 232], [514, 232], [534, 352], [216, 352]], 3.6, true, 0.34);
+            penPoly([[246, 214], [504, 214], [514, 232], [236, 232]], 3.0, true, 0.18);
+            // Spot-color ribbon edge peeking out + unlatched brass/crimson padlock!
+            spotPoly([[262, 286], [488, 286], [492, 304], [258, 304]], 0.88, 2.0);
+            // Open padlock shackle loop
+            iCtx.beginPath();
+            iCtx.lineWidth = 4.2;
+            iCtx.arc(376, 286, 18, Math.PI, 0.15 * Math.PI);
+            iCtx.stroke();
+            spotPoly([[352, 294], [400, 294], [400, 342], [352, 342]], 0.94, 2.8);
+            spotCircle(376, 318, 5, 1, 2.0);
+          } else if (stage === 2) {
+            // Stage 2 (84% Lid Lifted Two Inches + Spot-Color Envelope/Secret Inside + Reaching Hand)
+            crossHatchBox(28, 28, 694, 280, 11, 0.28);
+            // Overhead desk lamp bulb & cord
+            penLine(355, 28, 355, 86, 3.0);
+            penPoly([[318, 86], [392, 86], [414, 132], [296, 132]], 3.0, true, 0.42);
+            // Half-open lockbox base + tilted lid revealing crosshatched velvet interior
+            penPoly([[124, 286], [516, 286], [548, 434], [92, 434]], 3.8, true, 0.24);
+            penPoly([[124, 286], [102, 162], [486, 152], [516, 286]], 3.6, true, 0.36);
+            crossHatchBox(122, 168, 366, 108, 9, 0.4);
+            // 84%-visible Spot-Color Envelope / Secret Card gleaming inside box!
+            spotPoly([[186, 296], [456, 282], [476, 384], [202, 398]], 0.9, 2.8);
+            penLine(226, 334, 412, 322, 2.6);
+            penLine(234, 358, 376, 348, 2.0);
+            drawReachingHand(true, 444, 316, 1.05);
+          } else {
+            // Stage 3 (99% Edge): Hands holding spot-color secret in window beam while doorway opens behind!
+            crossHatchBox(28, 28, 430, 444, 12, 0.26);
+            drawReturningDoorway(474, 38, 218, 434);
+            // Diagonal shaft of light & spot-color envelope/folder poised 1 millimeter from opening!
+            penPoly([[96, 28], [244, 28], [374, 472], [44, 472]], 0.5, true, 0.06);
+            spotPoly([[138, 214], [364, 232], [344, 368], [118, 348]], 0.92, 3.0);
+            // Envelope flap seal about to lift
+            penPoly([[138, 214], [252, 292], [364, 232]], 2.6, false, 0);
+            drawReachingHand(false, 198, 304, 1.0);
+          }
+        } else if (scene === "button") {
+          if (stage === 1) {
+            // Stage 1 (38% Booth / Soundboard / Lab Console): Analog VU meters, fader sliders, coiled headphones, glass flip-guard half open over glowing Spot-Color Master Switch!
+            crossHatchBox(28, 28, 694, 215, 13, 0.22);
+            // Angled control console chassis
+            penPoly([[84, 112], [666, 112], [712, 456], [38, 456]], 3.8, true, 0.14);
+            // Twin illuminated VU meter windows across top bridge
+            penPoly([[132, 136], [346, 136], [346, 224], [132, 224]], 2.8, true, 0.04);
+            penPoly([[404, 136], [618, 136], [618, 224], [404, 224]], 2.8, true, 0.04);
+            iCtx.beginPath(); iCtx.lineWidth = 2.0; iCtx.arc(239, 216, 68, 1.15 * Math.PI, 1.85 * Math.PI); iCtx.stroke();
+            iCtx.beginPath(); iCtx.lineWidth = 2.0; iCtx.arc(511, 216, 68, 1.15 * Math.PI, 1.85 * Math.PI); iCtx.stroke();
+            penLine(239, 216, 272, 158, 2.4);
+            penLine(511, 216, 548, 162, 2.4);
+
+            // 5 Fader slider tracks on left side of deck
+            for (let fx = 118; fx <= 294; fx += 44) {
+              penLine(fx, 266, fx - 14, 412, 2.6);
+              const knobY = 304 + ((fx * 17) % 68);
+              penPoly([[fx - 18, knobY], [fx + 10, knobY], [fx + 8, knobY + 18], [fx - 20, knobY + 18]], 2.4, true, 0.55);
+            }
+
+            // Flip-up safety housing & Glowing Spot-Color Forbidden Button / Lever on right!
+            penPoly([[402, 286], [596, 286], [616, 416], [388, 416]], 3.2, true, 0.2);
+            // Flip-up clear guard tilted ajar
+            penPoly([[402, 286], [422, 218], [584, 218], [596, 286]], 2.6, true, 0.08);
+            // Caution diagonal stripe plate + Vivid Spot-Color Glowing Button!
+            hatchBox(406, 294, 186, 114, 14, 0.6, 2.2, 0.22);
+            spotCircle(500, 352, 38, 0.92, 3.4);
+            spotPoly([[446, 256], [556, 248], [558, 270], [448, 278]], 0.85, 2.0);
+          } else if (stage === 2) {
+            // Stage 2 (84% Close-Up on Flip-Guard & Illuminated Button + Finger Poised 1 Inch Above!)
+            crossHatchBox(28, 28, 694, 444, 12, 0.24);
+            penPoly([[96, 176], [654, 176], [698, 464], [52, 464]], 3.8, true, 0.16);
+            penPoly([[212, 216], [538, 216], [566, 424], [184, 424]], 3.4, true, 0.24);
+            // Lifted guard lid wide open
+            penPoly([[212, 216], [238, 84], [512, 84], [538, 216]], 3.0, true, 0.08);
+            spotCircle(375, 322, 62, 0.92, 3.8);
+            // Inner specular highlight crescent
+            iCtx.save();
+            iCtx.strokeStyle = "#ece2ce";
+            iCtx.lineWidth = 5;
+            iCtx.beginPath();
+            iCtx.arc(375, 322, 44, 1.15 * Math.PI, 1.65 * Math.PI);
+            iCtx.stroke();
+            iCtx.restore();
+            drawReachingHand(true, 408, 278, 1.08);
+          } else {
+            // Stage 3 (99% Millimeter Away + Booth Door Window Silhouette Entering!)
+            crossHatchBox(28, 28, 435, 444, 13, 0.22);
+            drawReturningDoorway(472, 42, 222, 430);
+            penPoly([[28, 238], [418, 254], [438, 472], [28, 472]], 3.8, true, 0.2);
+            spotCircle(228, 356, 54, 0.94, 3.6);
+            drawReachingHand(false, 214, 322, 1.02);
+          }
+        } else if (scene === "crate") {
+          if (stage === 1) {
+            // Stage 1 (38% Backstage Velvet Curtain + Stenciled Wooden Slat Crate Leaking Spot-Color Glow!)
+            // Draped stage curtain folds on left
+            for (let cx = 36; cx <= 204; cx += 28) {
+              penPoly([[cx, 28], [cx + 26, 28], [cx + 18, 432], [cx - 6, 432]], 2.4, true, (cx % 56 === 0) ? 0.34 : 0.16);
+            }
+            // Perspective backstage wood plank floor
+            penLine(28, 392, 722, 376, 3.0);
+            for (let px = 85; px <= 685; px += 95) penLine(px, 386, px - 55, 472, 1.8);
+
+            // 3D Stenciled Wooden Prop Crate with Pried Top Lid Seam & Spot-Color Glow!
+            penPoly([[258, 156], [612, 148], [612, 436], [258, 446]], 3.8, true, 0.18);
+            penPoly([[612, 148], [686, 118], [686, 396], [612, 436]], 3.4, true, 0.32);
+            // Slightly pried top lid tilted open by 1.5 inches!
+            penPoly([[248, 134], [604, 116], [682, 92], [332, 108]], 3.4, true, 0.22);
+            // Vivid Spot-Color Magical/Neon Seam Glow & Gleaming Eyes/Lens inside the gap!
+            spotPoly([[262, 138], [608, 122], [610, 154], [262, 162]], 0.92, 2.2);
+            // Horizontal crate slats & diagonal cross-brace planks
+            for (let sy = 216; sy <= 376; sy += 76) {
+              penLine(258, sy, 612, sy - 8, 2.8);
+            }
+            penPoly([[278, 174], [316, 174], [592, 414], [554, 414]], 2.6, true, 0.12);
+            hatchBox(264, 166, 342, 268, 13, 0.08, 1.1, 0.2);
+          } else if (stage === 2) {
+            // Stage 2 (84% Prying Crate Lid Higher + Spot-Color Interior Beam + Reaching Hand!)
+            crossHatchBox(28, 28, 694, 340, 12, 0.26);
+            penPoly([[108, 212], [634, 196], [634, 472], [108, 472]], 4.0, true, 0.22);
+            hatchBox(116, 222, 510, 240, 12, 0.05, 1.3, 0.26);
+            // Lid pried higher revealing dark interior + 84% Spot-Color Glow & Mystery Mechanism!
+            penPoly([[96, 146], [622, 96], [634, 196], [108, 212]], 3.6, true, 0.58);
+            spotPoly([[144, 156], [588, 118], [596, 194], [146, 208]], 0.88, 2.4);
+            spotCircle(342, 168, 14, 1, 2.4);
+            spotCircle(412, 162, 14, 1, 2.4);
+            penPoly([[88, 114], [616, 62], [624, 98], [96, 148]], 3.6, true, 0.2);
+            drawReachingHand(false, 226, 142, 1.06);
+          } else {
+            // Stage 3 (99% Fingers Inside Glowing Crate Seam + Backstage Door Opening Behind!)
+            crossHatchBox(28, 28, 430, 444, 12, 0.24);
+            drawReturningDoorway(474, 40, 220, 432);
+            penPoly([[28, 198], [388, 186], [388, 472], [28, 472]], 3.8, true, 0.24);
+            spotPoly([[28, 154], [382, 132], [386, 192], [28, 204]], 0.92, 2.6);
+            penPoly([[28, 116], [376, 92], [382, 134], [28, 156]], 3.4, true, 0.22);
+            drawReachingHand(false, 258, 168, 1.0);
+          }
+        } else {
+          // Default "door": Classic Four-Panel Propped Doorway, Corridor Perspective Floorboards, Brass Keyhole & Dramatic Spot-Color Light Wedge!
+          if (stage === 1) {
+            // Left & right corridor walls with wainscoting & crosshatched shadow
+            crossHatchBox(28, 28, 196, 396, 11, 0.34);
+            crossHatchBox(526, 28, 196, 396, 11, 0.34);
+            penLine(28, 292, 224, 292, 2.4);
+            penLine(526, 292, 722, 292, 2.4);
+            // Perspective floorboards converging toward doorframe
+            penPoly([[28, 424], [224, 396], [526, 396], [722, 424], [722, 472], [28, 472]], 2.8, true, 0.08);
+            for (let fx = 90; fx <= 660; fx += 95) {
+              penLine(fx, 472, 375 + (fx - 375) * 0.45, 396, 1.5);
+            }
+
+            // Molded Doorway Casing
+            penPoly([[214, 42], [536, 42], [536, 404], [214, 404]], 3.8, true, 0.14);
+            penPoly([[232, 58], [518, 58], [518, 404], [232, 404]], 3.0, true, 0.56);
+
+            // Vivid Spot-Color Light Wedge Spilling Out From Behind the Ajar Door Across the Hallway Floor!
+            spotPoly([[446, 64], [514, 60], [514, 402], [446, 396]], 0.92, 2.0);
+            spotPoly([[446, 396], [516, 402], [612, 472], [306, 472]], 0.84, 2.2);
+
+            // Four-Panel Wooden Door swung slightly inward at an angle!
+            penPoly([[234, 60], [448, 74], [448, 396], [234, 404]], 3.6, true, 0);
+            iCtx.save();
+            iCtx.fillStyle = "#e6dac2";
+            iCtx.beginPath();
+            iCtx.moveTo(234, 60); iCtx.lineTo(448, 74); iCtx.lineTo(448, 396); iCtx.lineTo(234, 404); iCtx.closePath();
+            iCtx.fill();
+            iCtx.stroke();
+            iCtx.restore();
+            hatchBox(238, 66, 206, 330, 14, 0.12, 1.1, 0.22);
+            // 4 recessed panels + brass mortise handle
+            penPoly([[258, 92], [332, 97], [332, 214], [258, 212]], 2.2, true, 0.1);
+            penPoly([[352, 99], [422, 104], [422, 216], [352, 214]], 2.2, true, 0.1);
+            penPoly([[258, 242], [332, 244], [332, 366], [258, 370]], 2.2, true, 0.1);
+            penPoly([[352, 245], [422, 247], [422, 362], [352, 366]], 2.2, true, 0.1);
+            spotCircle(430, 232, 7, 0.9, 2.2);
+          } else if (stage === 2) {
+            // Stage 2 (84% Medium Threshold — Brass Lockplate, Wide Spot-Color Gap & Hand Pushing Door 2 Inches Further!)
+            crossHatchBox(28, 28, 168, 444, 11, 0.36);
+            // Wide Spot-Color Light Spill & Mysterious Draped Interior Silhouette!
+            penPoly([[386, 36], [684, 36], [684, 472], [386, 472]], 3.4, true, 0.48);
+            spotPoly([[392, 42], [622, 42], [666, 472], [392, 472]], 0.86, 2.2);
+            // Mysterious covered silhouette inside the forbidden room
+            penPoly([[468, 188], [586, 174], [612, 432], [448, 432]], 2.8, true, 0.46);
+
+            // Angled Foreground Door Edge with Detailed Mortise Plate & Keyhole
+            iCtx.save();
+            iCtx.fillStyle = "#e5d8be";
+            iCtx.beginPath();
+            iCtx.moveTo(156, 28); iCtx.lineTo(404, 52); iCtx.lineTo(404, 472); iCtx.lineTo(156, 472); iCtx.closePath();
+            iCtx.fill();
+            iCtx.lineWidth = 3.8;
+            iCtx.stroke();
+            iCtx.restore();
+            crossHatchBox(176, 68, 186, 174, 12, 0.24);
+            crossHatchBox(176, 276, 186, 168, 12, 0.24);
+            // Brass mortise lockplate & doorknob
+            penPoly([[364, 214], [394, 216], [394, 304], [364, 302]], 2.6, true, 0.22);
+            spotCircle(376, 244, 13, 0.92, 2.6);
+            drawReachingHand(false, 396, 256, 1.05);
+          } else {
+            // Stage 3 (99% Edge): Close-up on Spot-Color Room Crack & Hand Frozen on Frame While Owner's Shadow Stretches Across Hall Wall!
+            penPoly([[28, 28], [326, 44], [326, 472], [28, 472]], 3.8, true, 0.18);
+            crossHatchBox(48, 66, 240, 378, 12, 0.24);
+            // Narrow 99% Spot-Color Reveal Seam!
+            spotPoly([[326, 44], [428, 44], [428, 472], [326, 472]], 0.9, 2.6);
+            // Corridor wall on right with giant approaching shadow of returning owner!
+            penPoly([[428, 28], [722, 28], [722, 472], [428, 472]], 3.4, true, 0.12);
+            hatchBox(434, 34, 282, 432, 13, -0.25, 1.2, 0.2);
+            // Looming shadow cast across the hallway wall!
+            iCtx.save();
+            iCtx.globalAlpha = 0.62;
+            iCtx.beginPath();
+            iCtx.arc(596, 162, 46, 0, Math.PI * 2);
+            iCtx.fill();
+            iCtx.beginPath();
+            iCtx.moveTo(496, 472);
+            iCtx.quadraticCurveTo(518, 224, 596, 212);
+            iCtx.quadraticCurveTo(686, 218, 716, 472);
+            iCtx.closePath();
+            iCtx.fill();
+            iCtx.restore();
+            drawReachingHand(false, 336, 268, 1.02);
+          }
+        }
+
+        iCtx.restore();
+        sCtx.restore();
+
+        // Crisp double outer bookplate border with corner ink registration ticks
+        penPoly([[22, 22], [728, 22], [728, 478], [22, 478]], 3.4, true, 0);
+        penPoly([[28, 28], [722, 28], [722, 472], [28, 472]], 1.4, true, 0);
+
+        iCtx.restore();
+        sCtx.restore();
+      }
+
+      // Offscreen Dual-Layer Compositor (Strict B&W Ink/Wash + Single Spot Color Underneath)
+      const inkLayer = document.createElement("canvas");
+      inkLayer.width = 750;
+      inkLayer.height = 500;
+      const spotLayer = document.createElement("canvas");
+      spotLayer.width = 750;
+      spotLayer.height = 500;
+
+      function renderStrokesToDataUrl(strokes, spotHex, targetCanvas) {
+        const iCtx = inkLayer.getContext("2d");
+        const sCtx = spotLayer.getContext("2d");
+        iCtx.clearRect(0, 0, 750, 500);
+        sCtx.clearRect(0, 0, 750, 500);
+
+        const list = Array.isArray(strokes) ? strokes : [];
+
+        // Upgrade legacy stick-box stroke arrays automatically to the rich editorial plate if no "plate" marker exists
+        const hasPlate = list.some(function (st) { return st && st.t === "plate"; });
+        const isBlankCleared = list.length === 1 && list[0].t === "pen" && list[0].pts && list[0].pts.length === 5 && list[0].pts[0][0] === 22;
+        if (!hasPlate && !isBlankCleared && list.length > 0 && list.length <= 16) {
+          drawEditorialSceneBase(iCtx, sCtx, "door", 1, spotHex);
+        }
+
+        list.forEach(function (st) {
+          if (!st) return;
+          if (st.t === "plate") {
+            drawEditorialSceneBase(iCtx, sCtx, st.scene || "door", st.stage || 1, spotHex);
+            return;
+          }
+          if (!st.pts || !st.pts.length) return;
+          const drawPath = function (ctx) {
+            ctx.beginPath();
+            ctx.moveTo(st.pts[0][0], st.pts[0][1]);
+            for (let i = 1; i < st.pts.length; i++) {
+              ctx.lineTo(st.pts[i][0], st.pts[i][1]);
+            }
+            if (st.pts.length === 1) {
+              ctx.lineTo(st.pts[0][0] + 0.5, st.pts[0][1] + 0.5);
+            }
+            ctx.stroke();
+          };
+
+          if (st.t === "erase") {
+            [iCtx, sCtx].forEach(function (ctx) {
+              ctx.save();
+              ctx.globalCompositeOperation = "destination-out";
+              ctx.lineCap = "round";
+              ctx.lineJoin = "round";
+              ctx.lineWidth = (st.w || 8) * 2.4;
+              drawPath(ctx);
+              ctx.restore();
+            });
+          } else if (st.t === "spot") {
+            sCtx.save();
+            sCtx.strokeStyle = spotHex || "#c81e3a";
+            sCtx.globalAlpha = 0.86;
+            sCtx.lineCap = "round";
+            sCtx.lineJoin = "round";
+            sCtx.lineWidth = (st.w || 10) * 1.35;
+            drawPath(sCtx);
+            sCtx.restore();
+          } else if (st.t === "wash") {
+            iCtx.save();
+            iCtx.strokeStyle = "#1b1917";
+            iCtx.globalAlpha = 0.14;
+            iCtx.lineCap = "round";
+            iCtx.lineJoin = "round";
+            iCtx.lineWidth = (st.w || 20) * 2.1;
+            drawPath(iCtx);
+            iCtx.restore();
+          } else {
+            iCtx.save();
+            iCtx.strokeStyle = "#1b1917";
+            iCtx.globalAlpha = 1;
+            iCtx.lineCap = "round";
+            iCtx.lineJoin = "round";
+            iCtx.lineWidth = st.w || 3.2;
+            drawPath(iCtx);
+            iCtx.restore();
+          }
+        });
+
+        const out = targetCanvas || document.createElement("canvas");
+        if (!targetCanvas) {
+          out.width = 750;
+          out.height = 500;
+        }
+        const oCtx = out.getContext("2d");
+        oCtx.fillStyle = "#ece2ce";
+        oCtx.fillRect(0, 0, 750, 500);
+        oCtx.drawImage(spotLayer, 0, 0);
+        oCtx.drawImage(inkLayer, 0, 0);
+        return targetCanvas ? "" : out.toDataURL("image/webp", 0.85);
+      }
+
+      // -----------------------------------------------------------------------
+      // 4. KIDSDESK BOOKMAKER 2-PASS STORY STRATEGY ENGINE
+      //    Pass 1: Structured Creative Brief -> Master Story Blueprint
+      //      - Extracts clean Hero Name & pronouns (never form labels)
+      //      - Introduces Owner/Authority on Page 1 with a concrete 3-minute reason
+      //        for stepping out (Bookmaker Mandatory Page-1 Companion Rule!)
+      //      - Translates abstract topics ("gossip", "cheating", "secret crush")
+      //        OR physical objects into a concrete physical prop & 38%->84%->99% arc
+      //      - Matches a funny/outlandish 99.9% physical block to that exact setting
+      //    Pass 2: Authors every branching page + 5-9 word choices + choice plates
+      // -----------------------------------------------------------------------
+      function detectSceneKind(text) {
+        const w = String(text || "").toLowerCase();
+        if (/\b(car|garage|glovebox|console|dashboard|seat|truck|van|suv|corvette|mustang|jeep|boat)\b/.test(w)) return "car";
+        if (/\b(laptop|computer|tablet|ipad|camera|photo|screen|phone|text|chat|message|monitor|arcade)\b/.test(w)) return "screen";
+        if (/\b(lockbox|box|safe|drawer|diary|journal|envelope|sketchbook|folder|clipboard|binder|letter|backpack|bag|locker)\b/.test(w)) return "lockbox";
+        if (/\b(button|jukebox|switch|booth|soundboard|mixer|wheel|periscope|lever|alarm|machine|lab|radio|mic)\b/.test(w)) return "button";
+        if (/\b(crate|trunk|chest|tarp|trophy|mascot|costume|package|prop)\b/.test(w)) return "crate";
+        return "door";
+      }
+
+      function detectSpotHex(text) {
+        const w = String(text || "").toLowerCase();
+        if (/blue|cyan|ice|screen|phone|text|rain/.test(w)) return "#1d8ac8";
+        if (/gold|brass|key|vip|trophy|envelope|amber/.test(w)) return "#c69214";
+        if (/green|emerald|crate|lab|glow/.test(w)) return "#1b8a5a";
+        if (/purple|violet|backstage|neon|velvet/.test(w)) return "#7c3aed";
+        if (/orange|coral|cord|stage|surf/.test(w)) return "#e0562b";
+        return "#c81e3a";
+      }
+
+      function extractCleanHeroProfile(rawHero) {
+        const raw = String(rawHero || "").trim();
+        const skipWords = new Set([
+          "A", "An", "The", "In", "At", "On", "Inside", "Behind", "After", "Before",
+          "Kid", "Teen", "Teenager", "Boy", "Girl", "Guy", "Student", "Someone",
+          "Named", "Called", "My", "His", "Her", "Their", "He", "She", "They", "Old", "Year", "Years"
+        ]);
+
+        let hero = "";
+        const namedMatch = raw.match(/(?:named|called|is)\s+([A-Z][a-zA-Z'-]{1,15})/i);
+        if (namedMatch) {
+          const cand = namedMatch[1].charAt(0).toUpperCase() + namedMatch[1].slice(1);
+          if (!skipWords.has(cand)) hero = cand;
+        }
+        if (!hero) {
+          const tokens = raw.split(/[\s,.;:!?()—–-]+/);
+          for (let i = 0; i < tokens.length; i++) {
+            const clean = tokens[i].replace(/[^A-Za-z'-]/g, "");
+            if (clean.length >= 2) {
+              const cap = clean.charAt(0).toUpperCase() + clean.slice(1);
+              if (!skipWords.has(cap)) {
+                hero = cap;
+                break;
+              }
+            }
+          }
+        }
+        if (!hero) hero = "Leo";
+
+        const lower = " " + raw.toLowerCase() + " ";
+        const femaleNames = new Set([
+          "maya", "zoe", "elena", "chloe", "sienna", "lily", "ava", "mia", "nora", "ruby",
+          "sadie", "iris", "jade", "claire", "hannah", "leah", "emma", "olivia", "sophia",
+          "tessa", "priya", "sarah", "jenna", "haley", "brooke", "paige", "riley", "summer"
+        ]);
+        let subj = "he", obj = "him", poss = "his", bePast = "was", sVerb = true;
+        if (/\b(she|her|girl|sister|daughter|woman)\b/.test(lower) || femaleNames.has(hero.toLowerCase())) {
+          subj = "she"; obj = "her"; poss = "her"; bePast = "was"; sVerb = true;
+        } else if (/\b(they|them|their|nonbinary)\b/.test(lower)) {
+          subj = "they"; obj = "them"; poss = "their"; bePast = "were"; sVerb = false;
+        }
+        return {
+          hero: hero,
+          subj: subj,
+          Subj: subj.charAt(0).toUpperCase() + subj.slice(1),
+          obj: obj,
+          poss: poss,
+          Poss: poss.charAt(0).toUpperCase() + poss.slice(1),
+          bePast: bePast,
+          v: function (sing, plur) { return sVerb ? sing : plur; }
+        };
+      }
+
+      function analyzeSettingWorld(rawPlace, heroName, ageShelf) {
+        let cleaned = String(rawPlace || "")
+          .replace(/^(?:it(?:'s|\s+is)\s+(?:set\s+)?(?:in|at|on|inside)?\s*)/i, "")
+          .replace(/^(?:in|at|on|inside)\s+/i, "")
+          .replace(/[.!?]+$/, "")
+          .trim();
+
+        if (!cleaned || cleaned.length < 2) {
+          cleaned = "the backstage prop hallway after rehearsal";
+        } else if (!/^(?:the|a|an|my|his|her|their|coach|mr\.|ms\.|mrs\.)\b/i.test(cleaned)) {
+          cleaned = "the " + cleaned.charAt(0).toLowerCase() + cleaned.slice(1);
+        } else {
+          cleaned = cleaned.replace(/^(A|An|The)\s+/, function (_, art) { return art.toLowerCase() + " "; });
+        }
+
+        const w = cleaned.toLowerCase();
+        const isOlder = ageShelf === "15-18";
+
+        if (/\b(car|garage|truck|suv|jeep|van|mustang|corvette|seat|driveway|parking)\b/.test(w)) {
+          const owner = heroName === "Marcus" ? "Devon" : "Marcus";
+          return {
+            worldKey: "car",
+            place: cleaned,
+            ownerName: owner,
+            ownerRole: isOlder ? ("older cousin " + owner) : ("older brother " + owner),
+            arrivalReason: "waiting in the passenger seat to grab a spare charger cord before heading inside",
+            alibiWindow: owner + " patted " + "his pockets, realized he left his wallet on the kitchen counter, and jogged back up the driveway for two minutes",
+            returnCue84: "gravel crunches right outside the driveway and " + owner + "'s key fob chirps twice",
+            handleCue99: owner + "'s shadow falls straight across the side window as his fingers hook the chrome door handle",
+            wildHeadline: "Intercepted at 99.9% by Tailgate Polka Horns & a Pop-Open Sunshade!",
+            wildScene: "bumping the console rim trips " + owner + "'s spring-loaded windshield sunshade AND his bluetooth tailgate speaker at full blast—unfolding a giant reflective silver accordion shade right across " + heroName + "'s face to booming tuba music half a second before " + owner + " yanks the door open"
+          };
+        }
+
+        if (/\b(theater|stage|backstage|drama|prop|curtain|auditorium|choir|band|rehearsal)\b/.test(w)) {
+          const owner = heroName === "Tessa" ? "Nolan" : "Tessa";
+          return {
+            worldKey: "theater",
+            place: cleaned,
+            ownerName: owner,
+            ownerRole: "stage manager " + owner,
+            arrivalReason: "dropping off the last coiled microphone cable after sixth-period rehearsal cleared out",
+            alibiWindow: owner + " hurried out to the loading-dock door for three minutes to sign for a paint delivery",
+            returnCue84: "heavy stage boots clatter back up the concrete ramp toward the hallway",
+            handleCue99: owner + "'s lanyard keys jingle directly against the outer hallway crash-bar three feet behind " + heroName,
+            wildHeadline: "Intercepted at 99.9% by a Peppermint-Sneezing Stage Dragon!",
+            wildScene: "brushing a hidden cue-wire triggers Act Two's twelve-foot papier-mâché dragon prop—blasting a thick cloud of harmless peppermint theater fog straight over " + heroName + "'s hoodie while mechanical wings flap wildly half a second before " + owner + " swings the door open"
+          };
+        }
+
+        if (/\b(school|class|classroom|office|gym|locker|coach|hallway|library|lab)\b/.test(w)) {
+          const owner = "Coach Alvarez";
+          return {
+            worldKey: "school",
+            place: cleaned,
+            ownerName: owner,
+            ownerRole: owner,
+            arrivalReason: "dropping off the team attendance clipboard right after the final bell emptied the hall",
+            alibiWindow: owner + " stepped down to the athletic hallway fountain for two minutes to take a quick call from the bus dispatcher",
+            returnCue84: "familiar rubber-soled court shoes squeak briskly around the corner heading straight back",
+            handleCue99: owner + "'s brass whistle taps the doorframe glass as the handle clicks downward three feet away",
+            wildHeadline: "Intercepted at 99.9% by a Thirty-Dodgeball Avalanche!",
+            wildScene: "snagging the corner lanyard pulls the pin on the overhead mesh equipment bin—unleashing thirty hyper-inflated neon dodgeballs that bounce thunderously between " + heroName + " and the secret half a second before " + owner + " steps back inside"
+          };
+        }
+
+        if (/\b(shop|store|cafe|coffee|surf|skate|arcade|kitchen|restaurant|bakery|counter|work|studio)\b/.test(w)) {
+          const owner = heroName === "Priya" ? "Jordan" : "Priya";
+          return {
+            worldKey: "shop",
+            place: cleaned,
+            ownerName: owner,
+            ownerRole: isOlder ? ("shift lead " + owner) : ("shop manager " + owner),
+            arrivalReason: "stacking the last wipe-down towels right after the front sign flipped to CLOSED",
+            alibiWindow: owner + " stepped out the back alley door for three minutes to roll the recycling bin to the curb",
+            returnCue84: "the heavy back screen-door springs shut and " + owner + " whistles down the corridor",
+            handleCue99: "the brass shop bell above the inner door jingles as " + owner + " pushes the handle inward",
+            wildHeadline: "Intercepted at 99.9% by Three Wacky Inflatable Tube-Men!",
+            wildScene: "grazing a power-strip rocker switch inflates three six-foot promotional air-dancers stored beside the counter—flailing bright nylon arms harmlessly across " + heroName + "'s view in a hurricane of shop breeze right as " + owner + " walks back in"
+          };
+        }
+
+        // Home / bedroom / attic / basement / general room default
+        const owner = heroName === "Maya" ? "Caleb" : "Maya";
+        return {
+          worldKey: "home",
+          place: cleaned,
+          ownerName: owner,
+          ownerRole: isOlder ? ("older sister " + owner) : ("older cousin " + owner),
+          arrivalReason: "borrowing a charger brick from the corner shelf with permission before dinner",
+          alibiWindow: owner + " bolted downstairs for two minutes when the front doorbell rang with a delivery package",
+          returnCue84: "quick footsteps bound back up the stairs two steps at a time",
+          handleCue99: "the hallway floorboard right outside creaks as " + owner + "'s hand turns the doorknob",
+          wildHeadline: "Intercepted at 99.9% by a Dive-Bombing Orange Cat & a Musical Card!",
+          wildScene: "the family's eighteen-pound orange cat launches off the top shelf straight onto the table—skidding across a novelty pop-up birthday card that blasts accordion disco at top volume while knocking everything safely shut half a blink before " + owner + " opens the door"
+        };
+      }
+
+      // Translates ANY raw user input (abstract topic OR concrete noun) into a
+      // grammatically & physically coherent story container + 3-step causal arc!
+      function translateTemptationToBlueprintProp(rawTemptation, rawTwistMoral, heroProf, world, ageShelf) {
+        const raw = String(rawTemptation || "")
+          .replace(/^(?:there(?:'s|\s+is|\s+are)\s+|it(?:'s|\s+is)\s+|they\s+find\s+|he\s+finds\s+|she\s+finds\s+|seeing\s+|looking\s+at\s+)/i, "")
+          .replace(/[.!?]+$/, "")
+          .trim();
+
+        const low = raw.toLowerCase();
+        let concreteProp = "";
+        let propShort = "";
+        let scene = detectSceneKind(world.place + " " + raw);
+        let clue38 = "";
+        let clue84 = "";
+        let clue99 = "";
+        let twistSecondClue = "";
+        let cleanSurprise = "";
+        let moralTitle = "The 'Two-Second Peek' Trap";
+        let moralBody = "Every off-limits secret whispers that one quick look hurts nobody—until your hand freezes while the doorknob turns. Real trust is built by what you leave untouched when the room is empty.";
+
+        // Check if user typed an ABSTRACT TOPIC / RUMOR / SITUATION instead of a physical prop
+        const hasConcreteNoun = /\b(door|room|curtain|folder|clipboard|binder|envelope|letter|note|diary|journal|notebook|sketchbook|box|lockbox|safe|drawer|locker|cabinet|trunk|crate|chest|bag|backpack|phone|iphone|screen|laptop|computer|tablet|ipad|camera|photo|polaroid|button|switch|lever|jukebox|console|glovebox|key|keys|car|package|parcel)\b/i.test(low);
+
+        if (!raw) {
+          scene = world.worldKey === "car" ? "car" : (world.worldKey === "theater" ? "crate" : "lockbox");
+          concreteProp = scene === "car"
+            ? (world.ownerName + "'s center glovebox left unlatched with a thick crimson envelope sticking halfway out")
+            : (world.ownerName + "'s metal lockbox sitting unlatched on the counter with a 'DO NOT OPEN' tag");
+          propShort = scene === "car" ? "the glovebox envelope" : "the unlatched lockbox";
+        } else if (!hasConcreteNoun || /\b(cheating|test|exam|answers|grade|grades|cut\s+list|roster)\b/.test(low) && !/\b(folder|clipboard|envelope|laptop|screen|binder)\b/.test(low)) {
+          // Translate abstract academic / team / rumor / crush / secret topics into a concrete physical prop!
+          if (/\b(cheat|test|exam|quiz|answers|grade|cut|varsity|roster|tryout)\b/.test(low)) {
+            scene = "lockbox";
+            const topicLabel = /\b(cut|varsity|roster|tryout)\b/.test(low) ? "FINAL ROSTER — CONFIDENTIAL" : "FRIDAY MAKEUP KEY — DO NOT OPEN";
+            concreteProp = world.ownerName + "'s heavy manila clipboard folder stamped '" + topicLabel + "'";
+            propShort = "the manila folder";
+            clue38 = "The brass clasp is unhooked and the top corner of page one is already curled half an inch upward.";
+            clue84 = "Lifting the cover an inch reveals a bold printed table header—and " + heroProf.hero + "'s own last name highlighted near the top fold!";
+            clue99 = "Only a clipped yellow sticky-note still covers the column right beside " + heroProf.hero + "'s name.";
+            twistSecondClue = "a printed summary sheet slides halfway out onto the edge of the table right beside " + heroProf.hero + "'s elbow";
+            cleanSurprise = "the folder actually held nominations for Friday's surprise Captain & Crew Award";
+            moralTitle = "Shortcuts Cost More Than Waiting";
+            moralBody = "Sneaking an early look at a list or key feels harmless in an empty room, yet trading integrity for a ten-second spoiler never beats earning the real moment straight up.";
+          } else if (/\b(crush|love|dating|likes|gossip|rumor|party|invite|group\s*chat|secret)\b/.test(low)) {
+            scene = world.worldKey === "car" ? "car" : "screen";
+            concreteProp = scene === "car"
+              ? (world.ownerName + "'s unlocked phone resting face-up in the center console cupholder on a private thread titled 'DO NOT TELL " + heroProf.hero.toUpperCase() + "'")
+              : (world.ownerName + "'s unlocked tablet glowing awake on a private notes page titled 'DO NOT TELL " + heroProf.hero.toUpperCase() + "'");
+            propShort = scene === "car" ? "the glowing phone" : "the unlocked screen";
+            clue38 = "The auto-lock timer hasn't dimmed yet, and " + heroProf.hero + "'s own name sits right in the top preview banner.";
+            clue84 = "Nudging the screen half an inch reveals a Friday night countdown list and the top edge of a cropped photo attachment!";
+            clue99 = "One final half-inch scroll brings the hidden photo caption completely into view.";
+            twistSecondClue = "a freshly incoming notification banner lights up right beside " + heroProf.hero + "'s hand while " + world.ownerName + " turns away";
+            cleanSurprise = "the whole secret thread was actually a surprise weekend outing being planned in " + heroProf.hero + "'s honor";
+            moralTitle = "Privacy Isn't an Open Tab";
+            moralBody = "An unlocked screen with your name on it is the ultimate curiosity magnet—yet respecting someone's private space when nobody is watching is what keeps friendships real.";
+          } else {
+            // General abstract concept -> concrete labeled mystery folder/box native to setting
+            scene = world.worldKey === "car" ? "car" : (world.worldKey === "theater" ? "crate" : "lockbox");
+            const cleanTopic = raw.replace(/^about\s+/i, "");
+            concreteProp = scene === "car"
+              ? (world.ownerName + "'s half-open center console compartment holding a sealed folder labeled '" + cleanTopic.toUpperCase().slice(0, 28) + "'")
+              : (world.ownerName + "'s unlatched lockbox holding a tucked-away envelope about " + cleanTopic);
+            propShort = scene === "car" ? "the console folder" : "the unlatched lockbox";
+          }
+        } else {
+          // User supplied a real physical prop — clean its grammar so it reads like a real paperback author!
+          let phrase = raw.charAt(0).toLowerCase() + raw.slice(1);
+          if (!/^(?:a|an|the|my|his|her|their|[A-Z])/i.test(raw)) {
+            phrase = (/^[aeiou]/i.test(phrase) ? "an " : "a ") + phrase;
+          }
+          concreteProp = phrase;
+          const nounHit = phrase.match(/\b(glovebox|console|camera|polaroid|photo|folder|clipboard|binder|laptop|computer|tablet|ipad|screen|phone|door|curtain|lockbox|box|safe|drawer|locker|envelope|diary|journal|sketchbook|crate|trunk|chest|button|switch|jukebox|lever|bag|backpack|package)\b/i);
+          propShort = nounHit ? ("the " + nounHit[1].toLowerCase()) : "it";
+        }
+
+        // Fill in scene-matched concrete sensory escalation details whenever not custom-set above
+        if (!clue38) {
+          if (scene === "screen") {
+            clue38 = "The screen hasn't gone to sleep yet, leaving a private folder tab glowing wide awake in the quiet room.";
+            clue84 = "A tiny tap brings the preview thumbnails to eighty-four percent loaded—showing a familiar face in the top corner!";
+            clue99 = "The progress bar hits ninety-nine percent with one final thumbnail ready to pop into focus.";
+            twistSecondClue = "an unplugged backup drive and open preview window light up right beside " + heroProf.hero + "'s elbow";
+          } else if (scene === "car") {
+            clue38 = "The latch didn't click shut all the way, leaving a corner of a sealed envelope peeking right into view.";
+            clue84 = "Easing the lid up two inches reveals bold marker lettering across the inner flap and a tucked-in VIP pass corner!";
+            clue99 = "One final tug slides the contents completely clear of the leather pocket.";
+            twistSecondClue = world.ownerName + " tosses a clipped VIP lanyard right onto the console armrest before turning to check the mirror";
+          } else if (scene === "button") {
+            clue38 = "The clear safety cover is already flipped halfway up, and the indicator light underneath pulses slowly.";
+            clue84 = "Raising the guard one more notch wakes up the standby meter needles and reveals a hand-written cue label underneath!";
+            clue99 = "One millimeter of pressure on the illuminated switch triggers the hidden sequence.";
+            twistSecondClue = world.ownerName + " flips the auxiliary standby dial right beside " + heroProf.hero + "'s hand before turning around";
+          } else if (scene === "crate") {
+            clue38 = "The top wooden slat is pried up half an inch, leaking a warm ribbon of colored light onto the floor.";
+            clue84 = "Sliding the loose lid board two inches back reveals painted gears and a tucked-away placard just inside the rim!";
+            clue99 = "One more inch uncovers the entire hidden centerpiece resting inside the crate.";
+            twistSecondClue = "the side inspection hatch swings ajar by itself right next to " + heroProf.hero + "'s knee while " + world.ownerName + " signs a clipboard";
+          } else if (scene === "lockbox") {
+            clue38 = "The brass clasp is resting unclicked on its last notch—practically begging for one quick, quiet lift.";
+            clue84 = "Tilting the lid two inches open reveals a ribbon-tied packet inside with " + heroProf.hero + "'s crew listed across the top!";
+            clue99 = "Only the top folded card still hides what sits underneath.";
+            twistSecondClue = world.ownerName + " sets an open companion envelope right beside " + heroProf.hero + "'s elbow while turning around";
+          } else {
+            clue38 = "A rubber wedge holds the door cracked two inches open, spilling a bright ribbon of light across the floor.";
+            clue84 = "Leaning right to the doorframe reveals eighty-four percent of a draped centerpiece waiting in the middle of the room!";
+            clue99 = "One step across the threshold puts the entire hidden setup in plain sight.";
+            twistSecondClue = world.ownerName + " props the door twice as wide to grab a clipboard and turns away for five seconds";
+          }
+        }
+
+        if (!cleanSurprise) {
+          cleanSurprise = "the whole off-limits secret was actually a surprise celebration setup being prepped for " + heroProf.hero + " and the crew";
+        }
+
+        // Parse optional custom ending twist / custom moral from stage 4
+        const raw3 = String(rawTwistMoral || "").trim();
+        const isAutoEnd = !raw3 || /^(?:next|go|auto|draft|surprise\s*me|anything|you\s*pick|random|ok|okay)$/i.test(raw3);
+        let finalWildHeadline = world.wildHeadline;
+        let finalWildScene = world.wildScene;
+        if (!isAutoEnd) {
+          const moralSplit = raw3.split(/\s*(?:--|—|moral\s*[:=-]|and\s+the\s+moral\s+is)\s*/i);
+          const customChaos = (moralSplit[0] || "").replace(/[.!?]+$/, "").trim();
+          if (customChaos) {
+            const safeCheck = checkTeenSafeMissionInput(customChaos, "ending");
+            if (safeCheck.safe) {
+              const shortHead = customChaos.length > 56 ? (customChaos.slice(0, 53).trim() + "...") : customChaos;
+              finalWildHeadline = "Intercepted at 99.9%: " + shortHead.charAt(0).toUpperCase() + shortHead.slice(1) + "!";
+              finalWildScene = customChaos.charAt(0).toLowerCase() + customChaos.slice(1);
+            }
+          }
+          if (moralSplit[1]) {
+            const mClean = moralSplit[1].trim();
+            if (checkTeenSafeMissionInput(mClean, "moral").safe) {
+              moralBody = mClean.charAt(0).toUpperCase() + mClean.slice(1).replace(/[.!?]*$/, ".");
+            }
+          }
+        }
+
+        return {
+          scene: scene,
+          spotHex: detectSpotHex(raw + " " + world.place),
+          concreteProp: concreteProp,
+          propShort: propShort,
+          clue38: clue38,
+          clue84: clue84,
+          clue99: clue99,
+          twistSecondClue: twistSecondClue,
+          cleanSurprise: cleanSurprise,
+          wildHeadline: finalWildHeadline,
+          wildScene: finalWildScene,
+          moralTitle: moralTitle,
+          moralBody: moralBody
+        };
+      }
+
+      function craftBlueprintTitle(heroProf, world, propInfo) {
+        if (propInfo.propShort && propInfo.propShort !== "it") {
+          const words = propInfo.propShort.replace(/^the\s+/i, "").split(/\s+/).map(function (w) {
+            return w.charAt(0).toUpperCase() + w.slice(1);
+          }).join(" ");
+          const prefix = {
+            car: "Unlatched: The ",
+            screen: "Still Awake: The ",
+            lockbox: "Unclicked: The ",
+            button: "Under Glass: The ",
+            crate: "Backstage & The ",
+            door: "Two Inches Open: The "
+          }[propInfo.scene] || "Off-Limits: The ";
+          return prefix + words;
+        }
+        return heroProf.hero + " & the Three-Minute Window";
+      }
+
+      // Rotates the "right/clean" choice slot deterministically across 0, 1, 2 so readers can't guess by slot!
+      function orderThreeChoices(temptA, temptB, cleanOpt, seedNum) {
+        const slot = Math.abs(seedNum) % 3;
+        if (slot === 0) return [cleanOpt, temptA, temptB];
+        if (slot === 1) return [temptA, cleanOpt, temptB];
+        return [temptA, temptB, cleanOpt];
+      }
+
+      // Master 2-Pass Local Blueprint + Branching Page Author
+      function buildDraftedMission(m) {
+        const ageShelf = m.age || "12-14";
+        const h = extractCleanHeroProfile(m.seedHero || m.hero);
+        const world = analyzeSettingWorld(m.seedPlace, h.hero, ageShelf);
+        const prop = translateTemptationToBlueprintProp(m.seedTemptation, m.seedTwistMoral, h, world, ageShelf);
+
+        const tgt = prop.propShort;
+        const seedHash = (h.hero.length * 7) + (world.place.length * 3) + (prop.concreteProp.length * 5);
+
+        m.title = (m.title && m.title !== "Untitled Mission") ? m.title : craftBlueprintTitle(h, world, prop);
+        m.hero = h.hero;
+        m.spotHex = m.userPickedSpot ? m.spotHex : prop.spotHex;
+        m.moralTitle = prop.moralTitle;
+        m.moralBody = prop.moralBody;
+
+        // Store the explicit Pass-1 Story Blueprint right on the mission object
+        m.blueprint = {
+          hero: h.hero,
+          ownerName: world.ownerName,
+          ownerRole: world.ownerRole,
+          place: world.place,
+          alibiWindow: world.alibiWindow,
+          concreteProp: prop.concreteProp,
+          propShort: prop.propShort,
+          scene: prop.scene,
+          arc38: prop.clue38,
+          arc84: prop.clue84,
+          arc99: prop.clue99,
+          interception: prop.wildHeadline
+        };
+
+        const shortNoun = tgt === "it" ? "it" : tgt;
+
+        m.pageOrder = ["p1", "q1", "q2", "q3", "q_twist", "hit_A", "hit_B", "end_bailed", "end_clean"];
+        m.pages = {
+          p1: {
+            kind: "open",
+            pageNo: 1,
+            name: "p. 1 Open",
+            text:
+              h.hero + " " + h.bePast + " only in " + world.place + " for a totally normal reason: " + world.arrivalReason + ".\n\n" +
+              "Then " + world.alibiWindow + "—leaving " + prop.concreteProp + " sitting right within arm's reach in the sudden quiet.",
+            next: "q1"
+          },
+          q1: {
+            kind: "choice",
+            pageNo: 2,
+            name: "p. 2 Choice 1",
+            text:
+              "From two feet away, " + h.hero + " " + h.v("spots", "spot") + " why it feels like a dare. " +
+              prop.clue38 + " " + world.ownerName + " won't be back for at least two minutes.",
+            prompt: "The coast is clear for two minutes. What should " + h.hero + " do?",
+            strokes: buildBookplateStrokes(prop.scene, 1),
+            choices: orderThreeChoices(
+              { label: "Move closer and check " + shortNoun + " quietly.", next: "q2" },
+              { label: "Take one quick two-second peek right now.", next: "q2" },
+              { label: "Step back and leave " + shortNoun + " untouched.", next: "q_twist" },
+              seedHash + 1
+            )
+          },
+          q2: {
+            kind: "choice",
+            pageNo: 5,
+            name: "p. 5 84% Edge",
+            text:
+              prop.clue84 + "\n\n" +
+              "At that exact second, " + world.returnCue84 + "—cutting " + h.hero + "'s window down to five seconds flat.",
+            prompt: world.ownerName + " is seconds away! What should " + h.hero + " do?",
+            strokes: buildBookplateStrokes(prop.scene, 2),
+            choices: orderThreeChoices(
+              { label: "Push one inch further to see everything.", next: "q3" },
+              { label: "Raise a phone for one fast photo.", next: "q3" },
+              { label: "Put everything back fast and step clear.", next: "end_bailed" },
+              seedHash + 2
+            )
+          },
+          q3: {
+            kind: "choice",
+            pageNo: 8,
+            name: "p. 8 99% Edge",
+            text:
+              prop.clue99 + " Ninety-nine percent of the secret is right there—just as " + world.handleCue99 + "!",
+            prompt: "Half a second left before " + world.ownerName + " walks in! What now?",
+            strokes: buildBookplateStrokes(prop.scene, 3),
+            choices: orderThreeChoices(
+              { label: "Hold on half a second to see it.", next: "hit_A" },
+              { label: "Snap a quick blind shot before turning.", next: "hit_B" },
+              { label: "Let go right now and step back.", next: "end_bailed" },
+              seedHash + 3
+            )
+          },
+          q_twist: {
+            kind: "choice",
+            pageNo: 4,
+            name: "p. 4 Twist",
+            text:
+              h.hero + " " + h.v("keeps", "keep") + " hands off and steps back clean. Thirty seconds later, " +
+              world.ownerName + " hurries back in relieved—and accidentally lets a second clue slip right into view as " +
+              prop.twistSecondClue + "!",
+            prompt: world.ownerName + "'s back is turned for five seconds. One quick peek?",
+            strokes: buildBookplateStrokes(prop.scene, 2),
+            choices: orderThreeChoices(
+              { label: "Steal one tiny glance while they turn.", next: "hit_A" },
+              { label: "Tilt closer toward the open corner fast.", next: "hit_B" },
+              { label: "Stay solid and skip peeking twice.", next: "end_clean" },
+              seedHash + 4
+            )
+          },
+          hit_A: {
+            kind: "end",
+            pageNo: 12,
+            name: "p. 12 99% Block",
+            kicker: "Intercepted at 99.9%",
+            headline: prop.wildHeadline,
+            text:
+              "Half a blink before the final detail came into view, " + prop.wildScene +
+              "! By the time the chaos settled, the secret was sealed tight again and both " +
+              world.ownerName + " and " + h.hero + " were laughing too hard to breathe."
+          },
+          hit_B: {
+            kind: "end",
+            pageNo: 13,
+            name: "p. 13 Flash Block",
+            kicker: "Last-Millisecond Backfire",
+            headline: "Auto-Flash Glare—and a Decoy Sticky-Note Prank!",
+            text:
+              "The camera's automatic flash fires a blinding white glare off the surface—illuminating nothing except a doodled smiley-face decoy note stuck inside while " +
+              world.ownerName + " walks in chuckling and shakes a head at " + h.hero + "'s red-eared grin."
+          },
+          end_bailed: {
+            kind: "end",
+            pageNo: 10,
+            name: "p. 10 Bail End",
+            kicker: "Two-Second Getaway",
+            headline: "Reset With One Second to Spare—and Glad You Didn't Spoil It!",
+            text:
+              h.hero + " " + h.v("eases", "ease") + " everything back into place a heartbeat before " + world.ownerName +
+              " walks through the doorway. Two days later, " + h.hero + " " + h.v("finds", "find") +
+              " out the whole truth unspoiled: " + prop.cleanSurprise + "!"
+          },
+          end_clean: {
+            kind: "end",
+            pageNo: 14,
+            name: "p. 14 Clean End",
+            kicker: "Earned the Real Keys",
+            headline: "Zero Snooping Twice—Invited In Front and Center!",
+            text:
+              world.ownerName + " notices " + h.hero + " didn't peek once—even when the second clue landed wide open within reach. Grinning, " +
+              world.ownerName + " hands " + h.hero + " the real keys to help launch the surprise legitimately: " + prop.cleanSurprise + "!"
+          }
+        };
+
+        m.plotSummary = [
+          "1. Page-1 Setting & Grounded Cast: " + h.hero + " in " + world.place + " while " + world.ownerRole + " steps out (" + world.alibiWindow + ").",
+          "2. Concrete Off-Limits Prop: " + (prop.concreteProp.charAt(0).toUpperCase() + prop.concreteProp.slice(1)) + ".",
+          "3. Causal Curiosity Escalation: 38% (" + prop.clue38 + ") -> 84% (" + prop.clue84 + ") -> 99% (" + world.handleCue99 + ").",
+          "4. 99.9% Funny Interception: " + prop.wildHeadline,
+          "5. End-Only Moral (" + m.moralTitle + "): " + m.moralBody
+        ].join("\n\n");
+      }
+
+      // Apply structured JSON returned by /api/book-writer (Cloudflare Gemini 2-Pass Bookmaker endpoint)
+      function applyCloudMissionPlan(m, cloudPlan) {
+        if (!cloudPlan || !cloudPlan.pages) return false;
+        const cp = cloudPlan;
+        const scene = detectSceneKind((cp.scene || "") + " " + (cp.concreteProp || "") + " " + (m.seedPlace || ""));
+        if (cp.title && (!m.title || m.title === "Untitled Mission" || m.justDraftedTitle)) {
+          m.title = String(cp.title).trim();
+          m.justDraftedTitle = true;
+        }
+        if (cp.hero) m.hero = String(cp.hero).trim();
+        if (cp.moralTitle) m.moralTitle = String(cp.moralTitle).trim();
+        if (cp.moralBody) m.moralBody = String(cp.moralBody).trim();
+        if (cp.plotSummary) m.plotSummary = String(cp.plotSummary).trim();
+        if (cp.blueprint) m.blueprint = cp.blueprint;
+
+        ["p1", "q1", "q2", "q3", "q_twist", "hit_A", "hit_B", "end_bailed", "end_clean"].forEach(function (pid) {
+          const src = cp.pages[pid];
+          const dst = m.pages[pid];
+          if (!src || !dst) return;
+          if (src.text) dst.text = String(src.text).trim();
+          if (src.prompt && dst.kind === "choice") dst.prompt = String(src.prompt).trim();
+          if (src.headline && dst.kind === "end") dst.headline = String(src.headline).trim();
+          if (src.kicker && dst.kind === "end") dst.kicker = String(src.kicker).trim();
+          if (dst.kind === "choice") {
+            const stg = pid === "q3" ? 3 : (pid === "q1" ? 1 : 2);
+            dst.strokes = buildBookplateStrokes(scene, stg);
+            if (Array.isArray(src.choices) && src.choices.length === 3) {
+              src.choices.forEach(function (c, idx) {
+                if (c && c.label && dst.choices[idx]) {
+                  dst.choices[idx].label = String(c.label).trim();
+                  if (c.next && m.pages[c.next]) dst.choices[idx].next = c.next;
+                }
+              });
+            }
+          }
+        });
+        return true;
+      }
+
+      // Built-In Sample Mission on the Read Rack so users can also play or edit immediately
+      function createSampleMission() {
+        const sample = {
+          id: "mission-proproom-sample",
+          title: "The Prop-Room Door",
+          hero: "Leo",
+          age: "12-14",
+          plotStep: 3,
+          unlockedStage: 4,
+          pendingStage: null,
+          seedPlace: "the school theater hallway after drama rehearsal",
+          seedHero: "Leo",
+          seedTemptation: "a propped-open backstage prop-room crate glowing crimson between the slats",
+          seedTwistMoral: "Act Two's twelve-foot papier-mâché stage dragon sneezes harmless peppermint theater fog all over Leo -- spoilers trade real trust for five seconds of nosiness",
+          spotHex: "#c81e3a",
+          editsCount: 0,
+          prevSnapshot: null,
+          plotSummary: "",
+          pageOrder: [],
+          pages: {}
+        };
+        buildDraftedMission(sample);
+        return sample;
+      }
+
+      function createBlankMission() {
+        return {
+          id: "mission-" + Date.now(),
+          title: "Untitled Mission",
+          hero: "",
+          age: "12-14",
+          plotStep: 0,
+          unlockedStage: 0,
+          pendingStage: null,
+          seedPlace: "",
+          seedHero: "",
+          seedTemptation: "",
+          seedTwistMoral: "",
+          spotHex: "#c81e3a",
+          editsCount: 0,
+          prevSnapshot: null,
+          plotSummary: "",
+          pageOrder: [],
+          pages: {}
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // App State
+      // -----------------------------------------------------------------------
+      const state = {
+        tab: "edit",
+        fontSizePx: 18,
+        missions: [],
+        activeMissionId: null,
+        activeSection: "plot", // "plot" or pageId ("p1", "q1", "q2", "q3", "q_twist", "hit_A", ...)
+        directDumpOpen: false,
+        lookupMode: "dict",
+        dictDataHtml: "",
+        wikiDataHtml: "",
+        readerMission: null,
+        readerPageId: "p1",
+        readerHistory: [],
+        readerPicks: [],
+        sharedReadOnly: false,
+        inkTool: "pen",
+        inkDrawing: false,
+        inkActiveStroke: null,
+        writerBusy: false
+      };
+
+      function getActiveMission() {
+        let found = state.missions.find(function (m) { return m.id === state.activeMissionId; });
+        if (!found) {
+          found = state.missions[0];
+          if (!found) {
+            found = createBlankMission();
+            state.missions.push(found);
+          }
+          state.activeMissionId = found.id;
+        }
+        return found;
+      }
+
+      function loadMissions() {
+        try {
+          const savedFont = Number(localStorage.getItem(FONT_KEY));
+          if (savedFont >= 14 && savedFont <= 26) state.fontSizePx = savedFont;
+
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.missions) ? parsed.missions : []);
+            if (arr.length > 0) {
+              arr.forEach(function (m) {
+                // Scrub any old broken unsafe test mission from localStorage automatically!
+                const blobCheck = [m.title, m.seedTemptation, m.plotSummary].join(" ");
+                if (TEEN_UNSAFE_RE.test(blobCheck)) {
+                  Object.assign(m, createBlankMission(), { id: m.id });
+                  return;
+                }
+                if (typeof m.plotStep !== "number") m.plotStep = (m.pages && m.pages.p1) ? 3 : 0;
+                if (typeof m.unlockedStage !== "number") m.unlockedStage = (m.pages && m.pages.p1) ? 4 : 0;
+                if (!Array.isArray(m.pageOrder) && m.pages) m.pageOrder = Object.keys(m.pages);
+                // Upgrade legacy geometric stick-box choice plates to editorial crosshatched plates
+                if (m.pages) {
+                  const sc = detectSceneKind((m.seedPlace || "") + " " + (m.seedTemptation || ""));
+                  ["q1", "q2", "q3", "q_twist"].forEach(function (pid) {
+                    const pg = m.pages[pid];
+                    if (pg && pg.kind === "choice" && Array.isArray(pg.strokes) && pg.strokes.length > 1 && pg.strokes.length <= 16 && !pg.strokes.some(function (x) { return x && x.t === "plate"; })) {
+                      const stg = pid === "q3" ? 3 : (pid === "q1" ? 1 : 2);
+                      pg.strokes = buildBookplateStrokes(sc, stg);
+                    }
+                  });
+                }
+              });
+              state.missions = arr;
+            }
+          }
+        } catch (e) {}
+
+        if (state.missions.length === 0) {
+          const blank = createBlankMission();
+          const sample = createSampleMission();
+          state.missions = [blank, sample];
+          state.activeMissionId = blank.id;
+          state.activeSection = "plot";
+        } else {
+          state.activeMissionId = state.missions[0].id;
+          const act = getActiveMission();
+          state.activeSection = act.plotStep >= 3 ? "q1" : "plot";
+        }
+        applyFontSize();
+      }
+
+      function saveMissions() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.missions));
+          const act = getActiveMission();
+          const inkedPlates = (act.pageOrder || [])
+            .map(function (id) { return act.pages && act.pages[id]; })
+            .filter(function (p) { return p && p.kind === "choice" && Array.isArray(p.strokes) && p.strokes.length >= 1; })
+            .length;
+          localStorage.setItem(CRAFT_KEY, JSON.stringify({
+            totalBooks: state.missions.length,
+            lastTitle: act.title,
+            manualEdits: act.editsCount || 0,
+            inkedChoicePlates: inkedPlates,
+            updatedAt: Date.now()
+          }));
+        } catch (e) {}
+      }
+
+      function snapshotForUndo(m) {
+        m.prevSnapshot = JSON.stringify({
+          title: m.title,
+          hero: m.hero,
+          spotHex: m.spotHex,
+          moralTitle: m.moralTitle,
+          moralBody: m.moralBody,
+          plotSummary: m.plotSummary,
+          blueprint: m.blueprint,
+          pageOrder: m.pageOrder,
+          pages: m.pages
+        });
+      }
+
+      function toast(msg) {
+        const box = document.getElementById("toastBox");
+        if (!box) return;
+        box.innerHTML = "";
+        const el = document.createElement("div");
+        el.className = "px-4 py-2 rounded-full bg-slate-900/95 border border-amber-400/40 text-amber-200 text-xs font-bold shadow-xl";
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 2300);
+      }
+
+      function applyFontSize() {
+        const px = Math.max(14, Math.min(26, Math.round(state.fontSizePx)));
+        state.fontSizePx = px;
+        try { localStorage.setItem(FONT_KEY, String(px)); } catch (e) {}
+        const rd = document.getElementById("fontSizeReadout");
+        if (rd) rd.textContent = String(px);
+        const b1 = document.getElementById("pageBodyContent");
+        if (b1) {
+          b1.style.fontSize = px + "px";
+          b1.style.lineHeight = px >= 22 ? "1.58" : "1.66";
+        }
+        const b2 = document.getElementById("rackReaderContent");
+        if (b2) {
+          b2.style.fontSize = px + "px";
+          b2.style.lineHeight = px >= 22 ? "1.58" : "1.66";
+        }
+      }
+
+      function stepFontSize(delta) {
+        state.fontSizePx = Math.max(14, Math.min(26, state.fontSizePx + delta));
+        applyFontSize();
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // -----------------------------------------------------------------------
+      // Tap-Any-Word Renderer + Dictionary / Wikipedia Lookup (From Novel Editor)
+      // -----------------------------------------------------------------------
+      function renderTappableProse(container, rawText, useDropcap) {
+        container.innerHTML = "";
+        const paragraphs = String(rawText || "").split(/\n+/).filter(Boolean);
+        paragraphs.forEach(function (para, idx) {
+          const p = document.createElement("p");
+          if (useDropcap && idx === 0) p.className = "dropcap";
+          const tokens = para.split(/(\s+)/);
+          tokens.forEach(function (tok) {
+            if (/^\s+$/.test(tok) || !/[A-Za-z]/.test(tok)) {
+              p.appendChild(document.createTextNode(tok));
+            } else {
+              const span = document.createElement("span");
+              span.className = "tappable-word";
+              span.textContent = tok;
+              span.addEventListener("click", function () {
+                const cleanWord = tok.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'-]+$/g, "");
+                if (cleanWord.length >= 2) {
+                  document.querySelectorAll(".tappable-word-selected").forEach(function (el) {
+                    el.classList.remove("tappable-word-selected");
+                  });
+                  span.classList.add("tappable-word-selected");
+                  lookupWordInDrawer(cleanWord);
+                }
+              });
+              p.appendChild(span);
+            }
+          });
+          container.appendChild(p);
+        });
+      }
+
+      async function lookupWordInDrawer(word) {
+        const clean = (word || "").trim();
+        document.getElementById("lookupModal").classList.remove("hidden");
+        if (!clean) return;
+        document.getElementById("lookupWordInput").value = clean;
+        const body = document.getElementById("lookupResultBody");
+        body.innerHTML = '<p class="text-slate-400 text-xs">Looking up "' + escapeHtml(clean) + '"...</p>';
+        state.dictDataHtml = "";
+        state.wikiDataHtml = "";
+
+        try {
+          const dResp = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(clean.toLowerCase()));
+          if (dResp.ok) {
+            const dJson = await dResp.json();
+            if (Array.isArray(dJson) && dJson[0] && Array.isArray(dJson[0].meanings)) {
+              const blocks = dJson[0].meanings.slice(0, 2).map(function (m) {
+                const def = (m.definitions && m.definitions[0] && m.definitions[0].definition) || "";
+                return '<div class="mt-1.5"><span class="text-amber-300 font-bold italic">' + escapeHtml(m.partOfSpeech || "") + '</span> — ' + escapeHtml(def) + '</div>';
+              }).join("");
+              state.dictDataHtml = '<div class="font-extrabold text-white text-sm">' + escapeHtml(dJson[0].word || clean) + '</div>' + blocks;
+            }
+          }
+        } catch (e) {}
+
+        if (!state.dictDataHtml) {
+          state.dictDataHtml = '<div class="font-extrabold text-white text-sm">' + escapeHtml(clean) + '</div><p class="text-xs text-slate-400 mt-1">No exact dictionary entry—tap Wikipedia for names or topics.</p>';
+        }
+
+        try {
+          const wResp = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(clean));
+          if (wResp.ok) {
+            const wJson = await wResp.json();
+            if (wJson && wJson.extract) {
+              state.wikiDataHtml = '<div class="font-extrabold text-white text-sm">' + escapeHtml(wJson.title || clean) + '</div><p class="text-xs sm:text-sm text-slate-200 mt-1">' + escapeHtml(wJson.extract) + '</p>';
+            }
+          }
+        } catch (e) {}
+
+        if (!state.wikiDataHtml) {
+          state.wikiDataHtml = '<div class="font-extrabold text-white text-sm">' + escapeHtml(clean) + '</div><p class="text-xs text-slate-400 mt-1">No Wikipedia summary found.</p>';
+        }
+        renderLookupTabContent();
+      }
+
+      function renderLookupTabContent() {
+        const body = document.getElementById("lookupResultBody");
+        const dictBtn = document.getElementById("lookupTabDict");
+        const wikiBtn = document.getElementById("lookupTabWiki");
+        if (state.lookupMode === "dict") {
+          dictBtn.className = "py-1.5 rounded-lg bg-amber-400 text-slate-950";
+          wikiBtn.className = "py-1.5 rounded-lg text-slate-400 hover:text-white";
+          body.innerHTML = state.dictDataHtml || '<p class="text-xs text-slate-400">Tap any word on the page or search above.</p>';
+        } else {
+          wikiBtn.className = "py-1.5 rounded-lg bg-amber-400 text-slate-950";
+          dictBtn.className = "py-1.5 rounded-lg text-slate-400 hover:text-white";
+          body.innerHTML = state.wikiDataHtml || '<p class="text-xs text-slate-400">Tap any word on the page or search above.</p>';
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Effortless Single-Bar Back-and-Forth Editor Prompt Handler
+      // (Now powered by Bookmaker 2-Pass Story Blueprint + Live Gemini Worker!)
+      // -----------------------------------------------------------------------
+      function promptNextStage(m, nextStageNum) {
+        m.pendingStage = nextStageNum;
+        state.directDumpOpen = false;
+        const statusEl = document.getElementById("writerStatusNote");
+        const inputEl = document.getElementById("editorPromptInput");
+        const hero = m.hero || "our character";
+        const owner = (m.blueprint && m.blueprint.ownerName) || "the owner";
+        if (nextStageNum === 2) {
+          statusEl.textContent = "Writer: Question 2 (84% closer)—what partial clue pulls " + hero + " deeper as " + owner + " heads back?";
+          inputEl.placeholder = "What partial clue shows at 84%? (or type 'next' for blueprint draft)...";
+        } else if (nextStageNum === 3) {
+          statusEl.textContent = "Writer: Question 3 (99% edge)—what happens right as " + owner + " grabs the door handle?";
+          inputEl.placeholder = "What happens right at 99%? (or type 'next' for blueprint draft)...";
+        } else if (nextStageNum === 4) {
+          statusEl.textContent = "Writer: Ending—what funny, outlandish, or surprising thing blocks " + hero + " at 99.9%?";
+          inputEl.placeholder = "e.g. Twelve inflatable sharks pop out (or type 'surprise me')...";
+        }
+        inputEl.focus();
+      }
+
+      function formatNaturalSentence(rawText) {
+        const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+        if (!clean) return "";
+        const cap = clean.charAt(0).toUpperCase() + clean.slice(1);
+        return /[.!?]$/.test(cap) ? cap : (cap + ".");
+      }
+
+      async function handleEditorPrompt(rawInput) {
+        const text = String(rawInput || "").trim();
+        if (!text || state.writerBusy) return;
+        const m = getActiveMission();
+        const statusEl = document.getElementById("writerStatusNote");
+        const inputEl = document.getElementById("editorPromptInput");
+
+        // 0. Run Teen-Safe Filter FIRST across every setup answer, stage beat, or revision note!
+        const roleHint = (m.plotStep === 2 && !m.pendingStage) ? "temptation" : "general";
+        const safety = checkTeenSafeMissionInput(text, roleHint);
+        if (!safety.safe) {
+          inputEl.value = "";
+          statusEl.textContent = safety.nudge;
+          toast("Pick a PG-13 mystery prop!");
+          renderEditView();
+          return;
+        }
+
+        inputEl.value = "";
+        inputEl.blur();
+
+        // Case A: Adding the next Question Page / Ending ONE AT A TIME (+ Q2, + Q3, + End)
+        if (m.pendingStage) {
+          const stg = m.pendingStage;
+          m.pendingStage = null;
+          snapshotForUndo(m);
+          const isAuto = /^(?:next|go|auto|draft|surprise\s*me|ok|okay)$/i.test(text);
+          const owner = (m.blueprint && m.blueprint.ownerName) || "the owner";
+
+          if (stg === 2) {
+            m.unlockedStage = Math.max(m.unlockedStage || 1, 2);
+            if (!isAuto && m.pages.q2) {
+              const world = analyzeSettingWorld(m.seedPlace, m.hero || "Leo", m.age);
+              const beat = text
+                .replace(/^(?:they\s+see|he\s+sees|she\s+sees|it\s+shows)\s+/i, "")
+                .replace(/[.!?]+$/, "")
+                .trim();
+              m.pages.q2.text =
+                formatNaturalSentence(beat) + "\n\n" +
+                "Eighty-four percent of the mystery is right in front of " + (m.hero || "them") +
+                "—the exact second " + world.returnCue84 + ".";
+
+              // Try cloud Bookmaker polish if deployed on backRoom
+              state.writerBusy = true;
+              statusEl.textContent = "Writer: Writing Question 2 from your story blueprint...";
+              const cloudStage = await requestCloudMissionWriter({
+                mode: "mission_revise",
+                age: m.age,
+                blueprint: m.blueprint,
+                pageKind: "choice",
+                pageId: "q2",
+                currentPage: m.pages.q2,
+                editorNote: "Incorporate this 84%-exposed partial clue naturally right as " + owner + " approaches: " + text
+              });
+              state.writerBusy = false;
+              if (cloudStage && cloudStage.page) Object.assign(m.pages.q2, cloudStage.page);
+            }
+            state.activeSection = "q2";
+            saveMissions();
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+            statusEl.textContent = "Writer: Question 2 (84% closer) is ready! Edit anything, or tap '+ Q3' next.";
+            return;
+          }
+
+          if (stg === 3) {
+            m.unlockedStage = Math.max(m.unlockedStage || 2, 3);
+            if (!isAuto && m.pages.q3) {
+              const world = analyzeSettingWorld(m.seedPlace, m.hero || "Leo", m.age);
+              const beat = text.replace(/[.!?]+$/, "").trim();
+              m.pages.q3.text =
+                formatNaturalSentence(beat) + " Ninety-nine percent of the secret is exposed right as " +
+                world.handleCue99 + "!";
+
+              state.writerBusy = true;
+              statusEl.textContent = "Writer: Writing Question 3 (99% razor's edge)...";
+              const cloudStage = await requestCloudMissionWriter({
+                mode: "mission_revise",
+                age: m.age,
+                blueprint: m.blueprint,
+                pageKind: "choice",
+                pageId: "q3",
+                currentPage: m.pages.q3,
+                editorNote: "Build 99% doorknob-turning suspense incorporating this detail: " + text
+              });
+              state.writerBusy = false;
+              if (cloudStage && cloudStage.page) Object.assign(m.pages.q3, cloudStage.page);
+            }
+            state.activeSection = "q3";
+            saveMissions();
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+            statusEl.textContent = "Writer: Question 3 (99% Edge) is ready! Tap '+ End' for the 99.9% block & moral.";
+            return;
+          }
+
+          if (stg === 4) {
+            m.seedTwistMoral = text;
+            if (!isAuto) {
+              const h = extractCleanHeroProfile(m.seedHero || m.hero);
+              const world = analyzeSettingWorld(m.seedPlace, h.hero, m.age);
+              const prop = translateTemptationToBlueprintProp(m.seedTemptation, text, h, world, m.age);
+              if (m.pages.hit_A) {
+                m.pages.hit_A.headline = prop.wildHeadline;
+                m.pages.hit_A.text =
+                  "Half a blink before the final detail came into view, " + prop.wildScene +
+                  "! By the time the commotion cleared, the secret was sealed shut again and both " +
+                  world.ownerName + " and " + h.hero + " were laughing too hard to speak.";
+              }
+              m.moralBody = prop.moralBody;
+
+              state.writerBusy = true;
+              statusEl.textContent = "Writer: Crafting the 99.9% payoff & end-only moral...";
+              const cloudEnd = await requestCloudMissionWriter({
+                mode: "mission_revise",
+                age: m.age,
+                blueprint: m.blueprint,
+                pageKind: "end",
+                pageId: "hit_A",
+                currentPage: m.pages.hit_A,
+                moralTitle: m.moralTitle,
+                moralBody: m.moralBody,
+                editorNote: "Write the funny/outlandish 99.9% physical interception ending (never landing on anything inappropriate, making the read 100% worth it) and earned moral using: " + text
+              });
+              state.writerBusy = false;
+              if (cloudEnd && cloudEnd.page) Object.assign(m.pages.hit_A, cloudEnd.page);
+              if (cloudEnd && cloudEnd.moralTitle) m.moralTitle = cloudEnd.moralTitle;
+              if (cloudEnd && cloudEnd.moralBody) m.moralBody = cloudEnd.moralBody;
+            }
+            m.unlockedStage = 4;
+            state.activeSection = "hit_A";
+            saveMissions();
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+            statusEl.textContent = "Writer: Full mission & moral complete! Play from Opening or share from Read Rack.";
+            return;
+          }
+        }
+
+        // Case B: Strictly ONE Single Question at a Time during initial setup (3 crisp questions -> Pass 1 Blueprint + Pass 2 Pages!)
+        if (m.plotStep < 3) {
+          if (m.plotStep === 0) {
+            m.seedPlace = text;
+            m.plotStep = 1;
+            saveMissions();
+            renderEditView();
+            statusEl.textContent = "Writer: Great setting. Who is our main character?";
+            return;
+          }
+          if (m.plotStep === 1) {
+            m.seedHero = text;
+            m.plotStep = 2;
+            saveMissions();
+            renderEditView();
+            statusEl.textContent = "Writer: Got our lead. What off-limits thing tempts them while they're alone?";
+            return;
+          }
+          if (m.plotStep === 2) {
+            m.seedTemptation = text;
+            m.plotStep = 3;
+            m.unlockedStage = 1;
+            m.justDraftedTitle = (!m.title || m.title === "Untitled Mission");
+
+            // Step 1: Immediately build coherent 2-Pass Local Blueprint so UI responds with zero wait
+            buildDraftedMission(m);
+            m.editsCount = (m.editsCount || 0) + 1;
+            state.activeSection = "q1";
+            saveMissions();
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+
+            // Step 2: If deployed on live backRoom Worker, upgrade with Gemini Flash 2-Pass Bookmaker Plan!
+            if (resolveLiveWriterEndpoint()) {
+              state.writerBusy = true;
+              statusEl.textContent = "Writer: Locking Bookmaker story blueprint & writing Question 1...";
+              const cloudPlan = await requestCloudMissionWriter({
+                mode: "mission_plan",
+                age: m.age,
+                seedPlace: m.seedPlace,
+                seedHero: m.seedHero,
+                seedTemptation: m.seedTemptation
+              });
+              state.writerBusy = false;
+              if (cloudPlan && applyCloudMissionPlan(m, cloudPlan)) {
+                saveMissions();
+                renderEditView();
+              }
+            }
+            statusEl.textContent = "Writer: Story blueprint locked & Question 1 ready! Check 'Plot' or tap '+ Q2' next.";
+            return;
+          }
+        }
+
+        // Case C: Live Plain-English Edits on Current Page
+        snapshotForUndo(m);
+        m.editsCount = (m.editsCount || 0) + 1;
+        const lower = text.toLowerCase();
+
+        for (let i = 0; i < SPOT_COLORS.length; i++) {
+          const sc = SPOT_COLORS[i];
+          if (new RegExp("\\b(?:spot|color|ink|make\\s+it)\\s+" + sc.name + "\\b|^" + sc.name + "$", "i").test(lower)) {
+            m.spotHex = sc.hex;
+            m.userPickedSpot = true;
+            saveMissions();
+            renderEditView();
+            statusEl.textContent = "Writer: Switched bookplate spot color to " + sc.label + ".";
+            return;
+          }
+        }
+
+        const swapMatch = text.match(/(?:change|replace|swap|rename)\s+["']?([^"']+?)["']?\s+(?:to|with|into)\s+["']?([^"'.!]+)["']?/i);
+        if (swapMatch) {
+          const fromStr = swapMatch[1].trim();
+          const toStr = swapMatch[2].trim();
+          const re = new RegExp(fromStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+          if (m.hero && m.hero.toLowerCase() === fromStr.toLowerCase()) m.hero = toStr;
+          m.title = m.title.replace(re, toStr);
+          m.plotSummary = (m.plotSummary || "").replace(re, toStr);
+          m.moralBody = (m.moralBody || "").replace(re, toStr);
+          Object.values(m.pages).forEach(function (pg) {
+            if (pg.text) pg.text = pg.text.replace(re, toStr);
+            if (pg.prompt) pg.prompt = pg.prompt.replace(re, toStr);
+            if (pg.headline) pg.headline = pg.headline.replace(re, toStr);
+            if (Array.isArray(pg.choices)) {
+              pg.choices.forEach(function (c) { c.label = c.label.replace(re, toStr); });
+            }
+          });
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Updated \"" + fromStr + "\" to \"" + toStr + "\".";
+          return;
+        }
+
+        const moralMatch = text.match(/^(?:change\s+(?:the\s+)?moral\s+to|moral\s*[:=-])\s*(.+)$/i);
+        if (moralMatch) {
+          m.moralBody = moralMatch[1].trim().replace(/[.!?]*$/, ".");
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Updated the end-of-book moral.";
+          return;
+        }
+
+        const pg = m.pages[state.activeSection];
+        const chMatch = text.match(/^(?:make\s+|change\s+|set\s+)?choice\s*([123])\s*(?:to|[:=-])?\s+(.+)$/i);
+        if (chMatch && pg && pg.kind === "choice") {
+          const idx = Number(chMatch[1]) - 1;
+          let lbl = chMatch[2].trim().replace(/^["']|["']$/g, "");
+          if (!/[.!?]$/.test(lbl)) lbl += ".";
+          pg.choices[idx].label = lbl;
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Updated Choice " + (idx + 1) + ".";
+          return;
+        }
+
+        if (/(shuffle|mix\s+choices|mix\s+order|rotate\s+choices)/i.test(lower) && pg && pg.kind === "choice") {
+          pg.choices.push(pg.choices.shift());
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Mixed choice order on this page.";
+          return;
+        }
+
+        if (state.activeSection === "plot") {
+          m.plotSummary = (m.plotSummary || "") + "\n\nEditor Revision Note: " + formatNaturalSentence(text);
+          saveMissions();
+          renderEditView();
+          statusEl.textContent = "Writer: Added note to your Story Blueprint.";
+          return;
+        }
+
+        if (pg) {
+          // Try live Gemini Bookmaker page revision first if connected
+          if (resolveLiveWriterEndpoint()) {
+            state.writerBusy = true;
+            statusEl.textContent = "Writer: Rewriting page per your note...";
+            const cloudRev = await requestCloudMissionWriter({
+              mode: "mission_revise",
+              age: m.age,
+              blueprint: m.blueprint,
+              pageKind: pg.kind,
+              pageId: state.activeSection,
+              currentPage: pg,
+              moralTitle: m.moralTitle,
+              moralBody: m.moralBody,
+              editorNote: text
+            });
+            state.writerBusy = false;
+            if (cloudRev && cloudRev.page) {
+              Object.assign(pg, cloudRev.page);
+              if (cloudRev.moralTitle) m.moralTitle = cloudRev.moralTitle;
+              if (cloudRev.moralBody) m.moralBody = cloudRev.moralBody;
+              saveMissions();
+              renderEditView();
+              statusEl.textContent = "Writer: Rewrote this page from your note!";
+              return;
+            }
+          }
+
+          // Clean local narrative revision (no awkward glued sentence fragments)
+          let cleanBeat = text
+            .replace(/^(?:please\s+)?(?:make\s+it\s+so\s+that|make\s+it\s+so|add\s+that|add|include|have|change\s+this\s+page\s+so|rewrite\s+so\s+that|redo\s*[:=-]?)\s+/i, "")
+            .replace(/[.!?]+$/, "")
+            .trim();
+          if (!cleanBeat) cleanBeat = text.replace(/[.!?]+$/, "").trim();
+          const owner = (m.blueprint && m.blueprint.ownerName) || "the owner";
+
+          if (pg.kind === "end") {
+            const shortH = cleanBeat.length > 58 ? (cleanBeat.slice(0, 55).trim() + "...") : cleanBeat;
+            pg.headline = shortH.charAt(0).toUpperCase() + shortH.slice(1) + "!";
+            pg.text =
+              "Half a second before the secret could land, " +
+              cleanBeat.charAt(0).toLowerCase() + cleanBeat.slice(1) +
+              "! The spoiler vanished completely in the chaos right as " + owner +
+              " walked back in—turning a near-bust into a laugh " + (m.hero || "they") + " talked about all week.";
+            statusEl.textContent = "Writer: Rewrote this ending payoff!";
+          } else if (pg.kind === "choice") {
+            pg.text =
+              formatNaturalSentence(cleanBeat) + " Every second in the quiet room suddenly counts, leaving " +
+              (m.hero || "them") + " one heartbeat to choose.";
+            statusEl.textContent = "Writer: Rewrote this question page.";
+          } else {
+            pg.text = pg.text + "\n\n" + formatNaturalSentence(cleanBeat);
+            statusEl.textContent = "Writer: Updated the opening page.";
+          }
+          saveMissions();
+          renderEditView();
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Render Tab 1: Effortless 1-Page Mission Editor
+      // -----------------------------------------------------------------------
+      function renderEditView() {
+        const m = getActiveMission();
+        document.getElementById("missionTitleInput").value = m.title || "Untitled Mission";
+        document.getElementById("ageToggleBadge").textContent = "Ages " + (m.age || "12-14");
+        document.getElementById("quickShareBtn").classList.toggle("hidden", m.plotStep < 3);
+
+        // 1. Spine Pills Row
+        const pillsRow = document.getElementById("pagePillsRow");
+        pillsRow.innerHTML = "";
+
+        const addSpinePill = function (key, label) {
+          const b = document.createElement("button");
+          b.type = "button";
+          const active = state.activeSection === key;
+          b.className = "px-2.5 py-1 rounded-xl border text-xs font-extrabold shrink-0 transition " +
+            (active ? "chapter-pill-active" : "border-slate-800 bg-slate-950/60 text-slate-300 hover:text-white");
+          b.textContent = label;
+          b.addEventListener("click", function () {
+            state.activeSection = key;
+            state.directDumpOpen = false;
+            renderEditView();
+          });
+          pillsRow.appendChild(b);
+        };
+
+        addSpinePill("plot", "Plot");
+
+        if (m.plotStep >= 3 && m.pages) {
+          const stg = m.unlockedStage || 1;
+          addSpinePill("p1", "Opening");
+          addSpinePill("q1", "Q1");
+          if (stg >= 2) {
+            addSpinePill("q2", "Q2");
+            addSpinePill("q_twist", "Twist Q");
+          }
+          if (stg >= 3) {
+            addSpinePill("q3", "Q3");
+          }
+          if (stg >= 4) {
+            addSpinePill("hit_A", "99% End");
+            addSpinePill("end_clean", "Clean End");
+          }
+
+          if (stg < 4) {
+            const nextStg = stg + 1;
+            const nextLbl = nextStg === 2 ? "+ Q2" : (nextStg === 3 ? "+ Q3" : "+ End");
+            const addStepBtn = document.createElement("button");
+            addStepBtn.type = "button";
+            addStepBtn.className = "px-2.5 py-1 rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300 text-xs font-extrabold shrink-0 hover:bg-amber-400/20";
+            addStepBtn.textContent = nextLbl;
+            addStepBtn.addEventListener("click", function () {
+              promptNextStage(m, nextStg);
+            });
+            pillsRow.appendChild(addStepBtn);
+          }
+        }
+
+        // 2. Dump / Direct Edit Toggle
+        const dumpToggle = document.getElementById("directEditToggleBtn");
+        const canDump = m.plotStep >= 3;
+        dumpToggle.classList.toggle("hidden", !canDump);
+        dumpToggle.textContent = state.directDumpOpen ? "Page" : "Dump";
+
+        document.getElementById("formattedPageScroll").classList.toggle("hidden", state.directDumpOpen);
+        document.getElementById("directDumpWrap").classList.toggle("hidden", !state.directDumpOpen);
+
+        const undoBtn = document.getElementById("undoDraftBtn");
+        undoBtn.classList.toggle("hidden", !m.prevSnapshot);
+
+        const pageTag = document.getElementById("pageHeaderTag");
+        const bodyContent = document.getElementById("pageBodyContent");
+        const promptInput = document.getElementById("editorPromptInput");
+
+        // Direct Dump View
+        if (state.directDumpOpen) {
+          renderDirectDumpFields(m);
+          return;
+        }
+
+        // Guided One-Question-at-a-Time Setup View (With Quick Idea Chips + Story Blueprint View)
+        if (state.activeSection === "plot") {
+          pageTag.textContent = m.plotStep < 3 ? ("Step " + (m.plotStep + 1) + " of 3") : "Blueprint";
+
+          if (m.plotStep < 3) {
+            bodyContent.innerHTML = "";
+            const wrap = document.createElement("div");
+            wrap.className = "space-y-3.5 font-sans text-stone-800";
+
+            const questions = [
+              "Where does this mission take place?",
+              "Who is our main character?",
+              "What off-limits thing tempts them while they're alone?"
+            ];
+
+            const quickIdeas = [
+              [
+                "Older cousin's parked Mustang in the driveway",
+                "Backstage prop hallway after drama rehearsal",
+                "Coach's athletic office right after practice",
+                "Beach surf shop counter right after closing"
+              ],
+              [
+                "Tommy",
+                "Maya",
+                "Leo",
+                "Sienna"
+              ],
+              [
+                "An unlatched glovebox envelope marked DO NOT OPEN",
+                "A glowing tablet left open on a private group note",
+                "The varsity cut-list clipboard sitting unclipped",
+                "A pried backstage crate leaking crimson light"
+              ]
+            ];
+
+            const answered = [
+              ["Setting", m.seedPlace],
+              ["Character", m.seedHero],
+              ["Off-Limits Hook", m.seedTemptation]
+            ];
+            answered.forEach(function (pair) {
+              if (pair[1]) {
+                const b = document.createElement("div");
+                b.className = "p-3.5 rounded-2xl bg-amber-900/10 border border-amber-900/20 text-sm";
+                b.innerHTML = '<span class="font-extrabold text-amber-950">' + pair[0] + ':</span> ' + escapeHtml(pair[1]);
+                wrap.appendChild(b);
+              }
+            });
+
+            const qCard = document.createElement("div");
+            qCard.className = "p-4 sm:p-5 rounded-2xl bg-white/80 border border-stone-300 shadow-sm space-y-3";
+            qCard.innerHTML =
+              '<div class="text-xs font-extrabold uppercase tracking-wider text-amber-800">Bookmaker Story Planner · Question ' + (m.plotStep + 1) + ' of 3</div>' +
+              '<p class="font-bold text-lg text-stone-900">' + escapeHtml(questions[m.plotStep]) + '</p>';
+
+            const chipsWrap = document.createElement("div");
+            chipsWrap.className = "flex flex-wrap gap-1.5 pt-1";
+            (quickIdeas[m.plotStep] || []).forEach(function (idea) {
+              const chip = document.createElement("button");
+              chip.type = "button";
+              chip.className = "px-2.5 py-1.5 rounded-xl bg-amber-950/10 hover:bg-amber-950/20 border border-amber-900/25 text-xs font-semibold text-stone-800 text-left transition";
+              chip.textContent = idea;
+              chip.addEventListener("click", function () {
+                handleEditorPrompt(idea);
+              });
+              chipsWrap.appendChild(chip);
+            });
+            qCard.appendChild(chipsWrap);
+            wrap.appendChild(qCard);
+
+            bodyContent.appendChild(wrap);
+            promptInput.placeholder =
+              m.plotStep === 0 ? "Type a setting (or tap an idea above)..." :
+              m.plotStep === 1 ? "Type a character name (e.g. Tommy or Maya)..." :
+              "Type an off-limits object or secret (e.g. Coach's clipboard)...";
+            return;
+          }
+
+          bodyContent.innerHTML = "";
+          const bpHead = document.createElement("div");
+          bpHead.className = "font-sans text-xs font-extrabold uppercase tracking-wider text-amber-900 mb-2";
+          bpHead.textContent = "Locked Story Blueprint & Causal Arc";
+          bodyContent.appendChild(bpHead);
+
+          const proseWrap = document.createElement("div");
+          proseWrap.className = "space-y-3";
+          renderTappableProse(proseWrap, m.plotSummary, false);
+          bodyContent.appendChild(proseWrap);
+
+          promptInput.placeholder = "Type a blueprint note, or tap Opening / Q1 above to read & play...";
+          return;
+        }
+
+        // 3. Render Live Playable Book Page (Opening / Choice Page with B&W+Spot Plate / Ending+Moral)
+        const pg = m.pages[state.activeSection] || m.pages.p1;
+        if (!pg) return;
+
+        bodyContent.innerHTML = "";
+
+        if (pg.kind === "open") {
+          pageTag.textContent = "p. 1 · Text Only";
+          const chHead = document.createElement("div");
+          chHead.className = "text-center py-3 space-y-1.5";
+          chHead.innerHTML =
+            '<div class="text-[11px] font-sans font-bold uppercase tracking-[0.18em] text-stone-500">Ages ' + escapeHtml(m.age) + ' · Curiosity Mission</div>' +
+            '<h1 class="text-2xl sm:text-3xl font-bold text-stone-900">' + escapeHtml(m.title) + '</h1>' +
+            '<div class="w-12 h-px bg-stone-400 mx-auto mt-2"></div>';
+          bodyContent.appendChild(chHead);
+
+          const proseDiv = document.createElement("div");
+          proseDiv.className = "space-y-3.5";
+          renderTappableProse(proseDiv, pg.text, true);
+          bodyContent.appendChild(proseDiv);
+
+          const foot = document.createElement("div");
+          foot.className = "pt-4 mt-4 border-t border-stone-300/80 flex items-center justify-between font-sans";
+          foot.innerHTML = '<span class="text-xs text-stone-500">— 1 —</span>';
+          const turnBtn = document.createElement("button");
+          turnBtn.type = "button";
+          turnBtn.className = "px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-100 text-xs font-extrabold shadow";
+          turnBtn.textContent = "Turn to p. 2 →";
+          turnBtn.addEventListener("click", function () {
+            state.activeSection = pg.next || "q1";
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+          });
+          foot.appendChild(turnBtn);
+          bodyContent.appendChild(foot);
+
+          promptInput.placeholder = "Type an edit note (e.g. 'change " + (m.hero || "Leo") + " to Sam' or 'add rain outside')...";
+        } else if (pg.kind === "choice") {
+          pageTag.textContent = "p. " + pg.pageNo + " · Choice Plate";
+
+          // B&W + 1 Spot-Color Bookplate (STRICTLY ON CHOICE PAGES ONLY!)
+          const fig = document.createElement("div");
+          fig.className = "relative w-full border-2 border-stone-900 rounded overflow-hidden bg-[#ece2ce]";
+          const img = document.createElement("img");
+          img.src = renderStrokesToDataUrl(pg.strokes || [], m.spotHex);
+          img.alt = m.title + " choice illustration";
+          img.className = "w-full h-auto block";
+          fig.appendChild(img);
+
+          const inkBtn = document.createElement("button");
+          inkBtn.type = "button";
+          inkBtn.className = "absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-stone-900/85 hover:bg-stone-900 text-amber-200 font-sans text-[11px] font-extrabold shadow";
+          inkBtn.textContent = "🖋 Ink";
+          inkBtn.addEventListener("click", function () {
+            openInkModal();
+          });
+          fig.appendChild(inkBtn);
+          bodyContent.appendChild(fig);
+
+          const proseDiv = document.createElement("div");
+          proseDiv.className = "space-y-3";
+          renderTappableProse(proseDiv, pg.text, false);
+          bodyContent.appendChild(proseDiv);
+
+          const choiceWrap = document.createElement("div");
+          choiceWrap.className = "pt-3 border-t border-stone-300/80 space-y-2.5";
+          const promptP = document.createElement("div");
+          promptP.className = "italic text-stone-700 text-[15.5px]";
+          promptP.textContent = pg.prompt;
+          choiceWrap.appendChild(promptP);
+
+          pg.choices.forEach(function (ch) {
+            const target = m.pages[ch.next];
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "choice-slip";
+            btn.innerHTML =
+              '<span class="text-[15.5px] leading-snug text-stone-900">' + escapeHtml(ch.label) + '</span>' +
+              '<span class="text-xs italic text-rose-800 shrink-0">p. ' + (target ? target.pageNo : "?") + ' ›</span>';
+            btn.addEventListener("click", function () {
+              const stg = m.unlockedStage || 1;
+              if ((ch.next === "q2" || ch.next === "q_twist") && stg < 2) {
+                promptNextStage(m, 2);
+                return;
+              }
+              if (ch.next === "q3" && stg < 3) {
+                promptNextStage(m, 3);
+                return;
+              }
+              if ((ch.next === "hit_A" || ch.next === "hit_B" || ch.next === "end_bailed" || ch.next === "end_clean") && stg < 4) {
+                promptNextStage(m, 4);
+                return;
+              }
+              if (m.pages[ch.next]) {
+                state.activeSection = ch.next;
+                renderEditView();
+                document.getElementById("formattedPageScroll").scrollTop = 0;
+              }
+            });
+            choiceWrap.appendChild(btn);
+          });
+          bodyContent.appendChild(choiceWrap);
+
+          promptInput.placeholder = "Edit note (e.g. 'choice 1: Peek inside fast', 'shuffle', 'color blue')...";
+        } else {
+          // Ending + Moral Bookplate (Pure Reader Page — Zero Image!)
+          pageTag.textContent = "p. " + pg.pageNo + " · Moral End";
+
+          const head = document.createElement("div");
+          head.className = "space-y-1";
+          head.innerHTML =
+            '<div class="font-sans text-[11px] font-extrabold uppercase tracking-widest text-rose-800">' + escapeHtml(pg.kicker || "Outcome") + '</div>' +
+            '<h2 class="text-xl sm:text-2xl font-bold leading-snug text-stone-900">' + escapeHtml(pg.headline || "") + '</h2>';
+          bodyContent.appendChild(head);
+
+          const proseDiv = document.createElement("div");
+          proseDiv.className = "space-y-3";
+          renderTappableProse(proseDiv, pg.text, false);
+          bodyContent.appendChild(proseDiv);
+
+          const moralSec = document.createElement("section");
+          moralSec.className = "moral-plate space-y-1 mt-3";
+          moralSec.innerHTML =
+            '<div class="font-sans text-[10px] font-extrabold uppercase tracking-[0.15em] text-stone-500">The Moral</div>' +
+            '<div class="font-bold text-base text-stone-900">' + escapeHtml(m.moralTitle || "The Takeaway") + '</div>' +
+            '<p class="text-[15px] leading-relaxed text-stone-700">' + escapeHtml(m.moralBody || "") + '</p>';
+          bodyContent.appendChild(moralSec);
+
+          const foot = document.createElement("div");
+          foot.className = "pt-3 mt-2 border-t border-stone-300/80 flex items-center justify-between font-sans";
+          const replayBtn = document.createElement("button");
+          replayBtn.type = "button";
+          replayBtn.className = "px-3.5 py-1.5 rounded-xl bg-stone-900 text-amber-100 text-xs font-extrabold";
+          replayBtn.textContent = "↺ Back to p. 1";
+          replayBtn.addEventListener("click", function () {
+            state.activeSection = "p1";
+            renderEditView();
+            document.getElementById("formattedPageScroll").scrollTop = 0;
+          });
+          foot.innerHTML = '<span class="text-xs text-stone-500">— ' + pg.pageNo + ' —</span>';
+          foot.appendChild(replayBtn);
+          bodyContent.appendChild(foot);
+
+          promptInput.placeholder = "Edit ending or moral (e.g. 'make 20 alpacas sneeze on him' or 'moral: ...')...";
+        }
+      }
+
+      // Direct Page Dump Fields (Clean 1-Sheet Direct Text Editor)
+      function renderDirectDumpFields(m) {
+        const lbl = document.getElementById("dumpSheetLabel");
+        const ta = document.getElementById("directDumpTextarea");
+        const chFields = document.getElementById("directChoicesFields");
+        const moralFields = document.getElementById("directMoralFields");
+        chFields.innerHTML = "";
+        moralFields.innerHTML = "";
+        chFields.classList.add("hidden");
+        moralFields.classList.add("hidden");
+
+        if (state.activeSection === "plot") {
+          lbl.textContent = "Edit Story Blueprint Directly";
+          ta.value = m.plotSummary || "";
+          return;
+        }
+
+        const pg = m.pages[state.activeSection];
+        if (!pg) return;
+        lbl.textContent = pg.name + " — Direct Edit";
+        ta.value = pg.text || "";
+
+        if (pg.kind === "choice") {
+          chFields.classList.remove("hidden");
+          const pInput = document.createElement("input");
+          pInput.id = "dumpPromptInput";
+          pInput.type = "text";
+          pInput.value = pg.prompt || "";
+          pInput.className = "w-full bg-white/80 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-sans text-sm";
+          chFields.appendChild(pInput);
+
+          pg.choices.forEach(function (c, i) {
+            const cIn = document.createElement("input");
+            cIn.type = "text";
+            cIn.setAttribute("data-dump-choice", String(i));
+            cIn.value = c.label;
+            cIn.placeholder = "Choice " + (i + 1) + " (5–9 words)";
+            cIn.className = "w-full bg-white/80 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-sans text-sm";
+            chFields.appendChild(cIn);
+          });
+        } else if (pg.kind === "end") {
+          moralFields.classList.remove("hidden");
+          moralFields.innerHTML =
+            '<input id="dumpHeadlineInput" type="text" value="' + escapeHtml(pg.headline || "") + '" placeholder="Ending Headline" class="w-full bg-white/80 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-sans text-sm font-bold" />' +
+            '<textarea id="dumpMoralTextarea" rows="2" placeholder="The Moral (shown at the end)" class="w-full bg-white/80 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-sans text-sm">' + escapeHtml(m.moralBody || "") + '</textarea>';
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Inline Choice-Page Ink Overlay
+      // -----------------------------------------------------------------------
+      function openInkModal() {
+        const m = getActiveMission();
+        const pg = m.pages[state.activeSection];
+        if (!pg || pg.kind !== "choice") return;
+
+        document.getElementById("inkModalPageLabel").textContent = m.title + " · " + pg.name;
+        document.getElementById("spotBtnDot").style.background = m.spotHex || "#c81e3a";
+
+        const swRow = document.getElementById("spotSwatchRow");
+        swRow.innerHTML = SPOT_COLORS.map(function (sc) {
+          const active = (m.spotHex || "").toLowerCase() === sc.hex.toLowerCase();
+          return '<button type="button" data-shex="' + sc.hex + '" title="' + sc.label + '" class="w-6 h-6 rounded-full border-2 ' +
+            (active ? "border-stone-900 scale-110" : "border-stone-400") + '" style="background:' + sc.hex + ';"></button>';
+        }).join("");
+
+        swRow.querySelectorAll("[data-shex]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            m.spotHex = b.getAttribute("data-shex");
+            m.userPickedSpot = true;
+            state.inkTool = "spot";
+            syncInkToolButtons();
+            saveMissions();
+            openInkModal();
+          });
+        });
+
+        syncInkToolButtons();
+        redrawInkModalCanvas();
+        document.getElementById("inkDrawerModal").classList.remove("hidden");
+      }
+
+      function syncInkToolButtons() {
+        document.querySelectorAll("#inkToolBtns .ink-tool-btn").forEach(function (b) {
+          const on = b.getAttribute("data-tool") === state.inkTool;
+          b.className = "ink-tool-btn px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1 " +
+            (on ? "bg-stone-900 text-amber-100 border-stone-900" : "bg-white/75 text-stone-800 border-stone-300");
+        });
+      }
+
+      function redrawInkModalCanvas() {
+        const m = getActiveMission();
+        const pg = m.pages[state.activeSection];
+        if (!pg || pg.kind !== "choice") return;
+        renderStrokesToDataUrl(pg.strokes || [], m.spotHex, document.getElementById("inkCanvas"));
+      }
+
+      function getCanvasPoint(e) {
+        const cv = document.getElementById("inkCanvas");
+        const r = cv.getBoundingClientRect();
+        return [
+          Math.max(0, Math.min(750, Math.round(((e.clientX - r.left) / r.width) * 750))),
+          Math.max(0, Math.min(500, Math.round(((e.clientY - r.top) / r.height) * 500)))
+        ];
+      }
+
+      // -----------------------------------------------------------------------
+      // Share Link (#play=...) & Standalone HTML Export
+      // -----------------------------------------------------------------------
+      function buildSharePlayUrl(m) {
+        const slim = JSON.parse(JSON.stringify(m));
+        delete slim.prevSnapshot;
+        if (slim.pages) {
+          Object.values(slim.pages).forEach(function (p) {
+            if (Array.isArray(p.strokes)) {
+              p.strokes = p.strokes.map(function (st) {
+                if (st && st.t === "plate") return st;
+                return {
+                  t: st.t,
+                  w: st.w,
+                  pts: (st.pts || []).filter(function (_, idx) { return idx === 0 || idx === st.pts.length - 1 || idx % 2 === 0; })
+                };
+              });
+            }
+          });
+        }
+        const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
+        return window.location.href.split("#")[0] + "#play=" + b64;
+      }
+
+      function copySafe(txt, msg) {
+        const fb = function () {
+          const ta = document.createElement("textarea");
+          ta.value = txt;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); } catch (e) {}
+          document.body.removeChild(ta);
+          toast(msg);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(function () { toast(msg); }).catch(fb);
+        } else {
+          fb();
+        }
+      }
+
+      function exportMissionHtml(m) {
+        const baked = {};
+        (m.pageOrder || []).forEach(function (pid) {
+          const p = m.pages[pid];
+          if (p && p.kind === "choice") baked[pid] = renderStrokesToDataUrl(p.strokes || [], m.spotHex);
+        });
+        const payload = JSON.stringify({ book: m, baked: baked });
+        const slug = (m.title || "curiosity_mission").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "curiosity_mission";
+        const doc =
+          '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>index</title>' +
+          '<style>body{margin:0;background:#090d16;color:#1c1610;font-family:Georgia,serif;padding:14px;}' +
+          '.sheet{max-width:560px;margin:0 auto;background:#ece2ce;border-radius:18px;padding:22px;min-height:82vh;display:flex;flex-direction:column;justify-content:space-between;gap:14px;}' +
+          '.plate{border:2px solid #1c1610;width:100%;height:auto;display:block;border-radius:3px;}' +
+          '.slip{width:100%;text-align:left;padding:11px 13px;margin-top:7px;background:rgba(255,255,255,.6);border:1px solid rgba(28,22,16,.28);border-radius:8px;font:15.5px Georgia,serif;cursor:pointer;display:flex;justify-content:space-between;gap:10px;}' +
+          '.moral{padding:13px 15px;background:#e2d6be;border-top:3px double rgba(28,22,16,.45);border-bottom:3px double rgba(28,22,16,.45);}' +
+          '.btn{padding:8px 15px;border-radius:9px;border:none;background:#1c1610;color:#fef3c7;font:bold 13px sans-serif;cursor:pointer;}</style></head>' +
+          '<body><main class="sheet" id="s"></main><script>document.title=' + JSON.stringify(m.title) + ';const D=' + payload + ';let cur="p1",h=[],ok=false,fa=12+Math.floor(Math.random()*7),fb=[6,7,8,9,11,12][Math.floor(Math.random()*6)],msg="";function r(){const b=D.book,p=b.pages[cur]||b.pages.p1,s=document.getElementById("s");if(!ok){s.innerHTML="<div style=\"text-align:center;padding:12px 4px\"><div style=\"padding:14px;background:#e2d6be;border-top:3px double #9f1239;border-bottom:3px double #9f1239\"><small style=\"color:#9f1239;font-weight:bold;letter-spacing:.12em\">FOR YOUNG ADULTS ONLY · AGES 12–18+</small><h2 style=\"margin:8px 0\">Young Adult Reading Warning</h2><p style=\"font-size:15px;line-height:1.5;margin:0\">This interactive mission book is written for young adults and deals with real-life temptation, privacy, and judgment calls—not for younger kids.</p></div><form id=\"gf\" style=\"margin-top:18px;padding:16px;background:rgba(255,255,255,.6);border:1px solid rgba(28,22,16,.3);border-radius:10px\"><div style=\"font:bold 12px sans-serif;text-transform:uppercase;color:#57534e\">Solve to enter</div><div style=\"font-size:28px;font-weight:bold;margin:10px 0\">"+fa+" × "+fb+" = ?</div><input id=\"gi\" type=\"text\" inputmode=\"numeric\" style=\"width:110px;padding:8px;font-size:18px;text-align:center;border-radius:6px;border:1px solid #1c1610\" placeholder=\"Answer\"/> <button type=\"submit\" class=\"btn\" style=\"padding:10px 15px;font-size:14px\">Unlock →</button><div style=\"color:#9f1239;font-size:13px;margin-top:8px\">"+msg+"</div></form></div><div style=\"text-align:center;font-size:12px;color:#57534e\">Ages "+b.age+"</div>";document.getElementById("gf").onsubmit=(e)=>{e.preventDefault();if(parseInt(document.getElementById("gi").value,10)===fa*fb){ok=true;r();}else{fa=12+Math.floor(Math.random()*7);fb=[6,7,8,9,11,12][Math.floor(Math.random()*6)];msg="Not quite — try this new problem.";r();}};return;}' +
+          'if(p.kind==="open"){s.innerHTML="<div><div style=\\"text-align:center;padding:10px 0\\"><small>AGES "+b.age+"</small><h1>"+b.title+"</h1></div>"+p.text.split(/\\n+/).map(x=>"<p style=\\"font-size:18px;line-height:1.65\\">"+x+"</p>").join("")+"</div><div style=\\"display:flex;justify-content:space-between;align-items:center\\"><span>— 1 —</span><button class=\\"btn\\" data-nx=\\"1\\">Turn to p. 2 →</button></div>";s.querySelector("[data-nx]").onclick=()=>{h.push(cur);cur=p.next||"q1";r();};}' +
+          'else if(p.kind==="choice"){s.innerHTML="<div><img class=\\"plate\\" src=\\""+D.baked[cur]+"\\"/>"+p.text.split(/\\n+/).map(x=>"<p style=\\"font-size:16.5px;line-height:1.58\\">"+x+"</p>").join("")+"<p><em>"+p.prompt+"</em></p>"+p.choices.map((c,i)=>"<button class=\\"slip\\" data-i=\\""+i+"\\"><span>"+c.label+"</span><em style=\\"color:#9f1239\\">p. "+(b.pages[c.next]?b.pages[c.next].pageNo:"?")+" ›</em></button>").join("")+"</div><div><button class=\\"btn\\" data-bk=\\"1\\">← Back</button></div>";s.querySelector("[data-bk]").onclick=()=>{if(h.length){cur=h.pop();r();}};s.querySelectorAll("[data-i]").forEach(el=>el.onclick=()=>{h.push(cur);cur=p.choices[Number(el.dataset.i)].next;r();});}' +
+          'else{s.innerHTML="<div><small style=\\"color:#9f1239;font-weight:800;text-transform:uppercase\\">"+p.kicker+"</small><h2>"+p.headline+"</h2>"+p.text.split(/\\n+/).map(x=>"<p style=\\"line-height:1.6\\">"+x+"</p>").join("")+"<div class=\\"moral\\"><small>THE MORAL</small><div><strong>"+b.moralTitle+"</strong></div><p style=\\"margin:4px 0 0\\">"+b.moralBody+"</p></div></div><div style=\\"display:flex;justify-content:space-between\\"><button class=\\"btn\\" data-bk=\\"1\\">← Back</button><button class=\\"btn\\" data-rp=\\"1\\">↺ Replay</button></div>";s.querySelector("[data-bk]").onclick=()=>{if(h.length){cur=h.pop();r();}};s.querySelector("[data-rp]").onclick=()=>{cur="p1";h=[];r();};}}r();<\/script></body></html>';
+
+        const blob = new Blob([doc], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = slug + ".html";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        toast("Downloaded " + slug + ".html");
+      }
+
+      // -----------------------------------------------------------------------
+      // Tab 2: Read Rack + Distraction-Free Play Reader
+      // -----------------------------------------------------------------------
+      function renderReadRack() {
+        const shelf = document.getElementById("myMissionsShelf");
+        shelf.innerHTML = "";
+
+        state.missions.forEach(function (m) {
+          const ready = m.plotStep >= 3 && m.pages && m.pages.p1;
+          const card = document.createElement("div");
+          card.className = "rounded-2xl p-4 bg-gradient-to-br from-amber-950/90 via-stone-900 to-slate-950 border border-amber-400/35 shadow-lg flex flex-col justify-between gap-3";
+          card.innerHTML =
+            '<div>' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Ages ' + escapeHtml(m.age || "12-14") + ' · Mission</span>' +
+                '<span class="text-[11px] font-semibold text-stone-400">' + (ready ? "Playable Book" : "In Setup") + '</span>' +
+              '</div>' +
+              '<h3 class="mt-1 text-base font-extrabold text-white truncate">' + escapeHtml(m.title || "Untitled Mission") + '</h3>' +
+              '<p class="mt-0.5 text-xs text-stone-300 line-clamp-2">' + escapeHtml(ready ? (m.pages.p1.text.split(/\n+/)[0] || "") : "Answer 3 quick setup questions to lock a full story blueprint.") + '</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-2 pt-1">' +
+              (ready ? '<button type="button" data-read-id="' + escapeHtml(m.id) + '" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Read &amp; Play</button>' : '') +
+              '<button type="button" data-edit-id="' + escapeHtml(m.id) + '" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">Edit</button>' +
+              (ready ? '<button type="button" data-share-id="' + escapeHtml(m.id) + '" class="ml-auto px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-400/30 text-amber-300 text-xs font-bold">Share</button>' : '') +
+            '</div>';
+          shelf.appendChild(card);
+        });
+
+        shelf.querySelectorAll("[data-read-id]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            const target = state.missions.find(function (x) { return x.id === b.getAttribute("data-read-id"); });
+            if (target) openMissionInReader(target, false);
+          });
+        });
+        shelf.querySelectorAll("[data-edit-id]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            const target = state.missions.find(function (x) { return x.id === b.getAttribute("data-edit-id"); });
+            if (target) {
+              state.activeMissionId = target.id;
+              state.activeSection = target.plotStep >= 3 ? "q1" : "plot";
+              switchTab("edit");
+            }
+          });
+        });
+        shelf.querySelectorAll("[data-share-id]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            const target = state.missions.find(function (x) { return x.id === b.getAttribute("data-share-id"); });
+            if (target) copySafe(buildSharePlayUrl(target), "Copied playable mission link!");
+          });
+        });
+
+        // Auto-discover saved Novels & Comics from Novel Editor / Manga / Toon Studios
+        const otherShelf = document.getElementById("otherWorksShelf");
+        otherShelf.innerHTML = "";
+        const extras = [];
+        try {
+          const rawNov = localStorage.getItem("backroom_novel_editor_v2");
+          if (rawNov) {
+            const pNov = JSON.parse(rawNov);
+            if (pNov && Array.isArray(pNov.novels)) {
+              pNov.novels.forEach(function (n) {
+                if (n && n.chapters && n.chapters.length) {
+                  extras.push({ badge: "My Novel", title: n.title, sub: n.chapters.length + " Chapters" });
+                }
+              });
+            }
+          }
+        } catch (e) {}
+
+        if (extras.length === 0) {
+          otherShelf.innerHTML = '<div class="col-span-2 sm:col-span-3 rounded-2xl p-4 bg-slate-900/70 border border-slate-800 text-xs text-slate-400">Any books or comics you save in Novel Editor, Manga Studio, or Toon &amp; Ink Studio show up alongside your missions on the backRoom Read Rack.</div>';
+        } else {
+          extras.forEach(function (ex) {
+            const d = document.createElement("div");
+            d.className = "rounded-2xl p-4 bg-slate-900/90 border border-slate-700 space-y-1";
+            d.innerHTML = '<span class="text-[10px] font-extrabold uppercase text-sky-300">' + escapeHtml(ex.badge) + '</span><h3 class="text-sm font-extrabold text-white truncate">' + escapeHtml(ex.title) + '</h3><div class="text-xs text-slate-400">' + escapeHtml(ex.sub) + '</div>';
+            otherShelf.appendChild(d);
+          });
+        }
+      }
+
+      function openMissionInReader(missionObj, readOnlyShare) {
+        state.readerMission = missionObj;
+        state.readerPageId = "p1";
+        state.readerHistory = [];
+        state.readerPicks = [];
+        state.sharedReadOnly = Boolean(readOnlyShare);
+        document.getElementById("closeRackReaderBtn").textContent = readOnlyShare ? "✎ Remix in Editor" : "← Rack";
+        document.getElementById("rackReaderModal").classList.remove("hidden");
+        applyFontSize();
+        paintRackMissionPage();
+      }
+
+      function paintRackMissionPage() {
+        const m = state.readerMission;
+        if (!m || !m.pages) return;
+        const pg = m.pages[state.readerPageId] || m.pages.p1;
+        document.getElementById("rackReaderTitle").textContent = m.title + " · Ages " + (m.age || "12-14");
+
+        const content = document.getElementById("rackReaderContent");
+        content.innerHTML = "";
+
+        if (pg.kind === "open") {
+          const head = document.createElement("div");
+          head.className = "text-center py-3 space-y-1.5";
+          head.innerHTML =
+            '<div class="font-sans text-[11px] font-bold uppercase tracking-[0.18em] text-stone-500">Ages ' + escapeHtml(m.age) + '</div>' +
+            '<h1 class="text-2xl sm:text-3xl font-bold text-stone-900">' + escapeHtml(m.title) + '</h1>' +
+            '<div class="w-12 h-px bg-stone-400 mx-auto mt-2"></div>';
+          content.appendChild(head);
+
+          const prose = document.createElement("div");
+          prose.className = "space-y-3.5";
+          renderTappableProse(prose, pg.text, true);
+          content.appendChild(prose);
+
+          const foot = document.createElement("div");
+          foot.className = "pt-4 mt-4 border-t border-stone-300 flex items-center justify-between font-sans";
+          foot.innerHTML = '<span class="text-xs text-stone-500">— 1 —</span>';
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "px-4 py-2 rounded-xl bg-stone-900 text-amber-100 text-xs font-extrabold";
+          btn.textContent = "Turn to p. 2 →";
+          btn.addEventListener("click", function () {
+            state.readerHistory.push({ pid: state.readerPageId, picked: false });
+            state.readerPageId = pg.next || "q1";
+            paintRackMissionPage();
+            document.getElementById("rackReaderPage").scrollTop = 0;
+          });
+          foot.appendChild(btn);
+          content.appendChild(foot);
+        } else if (pg.kind === "choice") {
+          const fig = document.createElement("div");
+          fig.className = "w-full border-2 border-stone-900 rounded overflow-hidden bg-[#ece2ce]";
+          const img = document.createElement("img");
+          img.src = renderStrokesToDataUrl(pg.strokes || [], m.spotHex);
+          img.alt = m.title + " choice plate";
+          img.className = "w-full h-auto block";
+          fig.appendChild(img);
+          content.appendChild(fig);
+
+          const prose = document.createElement("div");
+          prose.className = "space-y-3";
+          renderTappableProse(prose, pg.text, false);
+          content.appendChild(prose);
+
+          const cWrap = document.createElement("div");
+          cWrap.className = "pt-3 border-t border-stone-300 space-y-2.5";
+          cWrap.innerHTML = '<div class="italic text-stone-700">' + escapeHtml(pg.prompt) + '</div>';
+          pg.choices.forEach(function (ch) {
+            const tgt = m.pages[ch.next];
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "choice-slip";
+            b.innerHTML = '<span>' + escapeHtml(ch.label) + '</span><span class="text-xs italic text-rose-800 shrink-0">p. ' + (tgt ? tgt.pageNo : "?") + ' ›</span>';
+            b.addEventListener("click", function () {
+              state.readerHistory.push({ pid: state.readerPageId, picked: true });
+              state.readerPicks.push(ch.label);
+              state.readerPageId = ch.next;
+              paintRackMissionPage();
+              document.getElementById("rackReaderPage").scrollTop = 0;
+            });
+            cWrap.appendChild(b);
+          });
+          content.appendChild(cWrap);
+
+          if (state.readerHistory.length > 0) {
+            const backRow = document.createElement("div");
+            backRow.className = "pt-3 border-t border-stone-300 flex items-center justify-between font-sans";
+            const bk = document.createElement("button");
+            bk.type = "button";
+            bk.className = "px-3 py-1.5 rounded-lg border border-stone-400 text-xs font-bold text-stone-800";
+            bk.textContent = "← Back";
+            bk.addEventListener("click", stepReaderBack);
+            backRow.appendChild(bk);
+            const fol = document.createElement("span");
+            fol.className = "text-xs text-stone-500";
+            fol.textContent = "— " + pg.pageNo + " —";
+            backRow.appendChild(fol);
+            content.appendChild(backRow);
+          }
+        } else {
+          const head = document.createElement("div");
+          head.className = "space-y-1";
+          head.innerHTML =
+            '<div class="font-sans text-[11px] font-extrabold uppercase tracking-widest text-rose-800">' + escapeHtml(pg.kicker) + '</div>' +
+            '<h2 class="text-xl sm:text-2xl font-bold text-stone-900">' + escapeHtml(pg.headline) + '</h2>';
+          content.appendChild(head);
+
+          const prose = document.createElement("div");
+          prose.className = "space-y-3";
+          renderTappableProse(prose, pg.text, false);
+          content.appendChild(prose);
+
+          const moral = document.createElement("section");
+          moral.className = "moral-plate space-y-1 mt-3";
+          moral.innerHTML =
+            '<div class="font-sans text-[10px] font-extrabold uppercase tracking-[0.15em] text-stone-500">The Moral</div>' +
+            '<div class="font-bold text-base text-stone-900">' + escapeHtml(m.moralTitle) + '</div>' +
+            '<p class="text-[15px] leading-relaxed text-stone-700">' + escapeHtml(m.moralBody) + '</p>';
+          content.appendChild(moral);
+
+          if (state.readerPicks.length) {
+            const tr = document.createElement("div");
+            tr.className = "text-xs italic text-stone-500";
+            tr.textContent = "Choices taken: " + state.readerPicks.map(function (x) { return "“" + x + "”"; }).join(" → ");
+            content.appendChild(tr);
+          }
+
+          const foot = document.createElement("div");
+          foot.className = "pt-3 border-t border-stone-300 flex items-center justify-between font-sans";
+          const bk = document.createElement("button");
+          bk.type = "button";
+          bk.className = "px-3 py-1.5 rounded-lg border border-stone-400 text-xs font-bold text-stone-800";
+          bk.textContent = "← Back";
+          bk.addEventListener("click", stepReaderBack);
+          const rp = document.createElement("button");
+          rp.type = "button";
+          rp.className = "px-3.5 py-1.5 rounded-xl bg-stone-900 text-amber-100 text-xs font-extrabold";
+          rp.textContent = "↺ Try Another Path";
+          rp.addEventListener("click", function () {
+            state.readerPageId = "p1";
+            state.readerHistory = [];
+            state.readerPicks = [];
+            paintRackMissionPage();
+          });
+          foot.appendChild(bk);
+          foot.appendChild(rp);
+          content.appendChild(foot);
+        }
+      }
+
+      function stepReaderBack() {
+        if (!state.readerHistory.length) return;
+        const prev = state.readerHistory.pop();
+        if (prev.picked) state.readerPicks.pop();
+        state.readerPageId = prev.pid;
+        paintRackMissionPage();
+      }
+
+      function switchTab(next) {
+        state.tab = next;
+        document.getElementById("panelEditMission").classList.toggle("hidden", next !== "edit");
+        document.getElementById("panelReadRack").classList.toggle("hidden", next !== "rack");
+        document.querySelectorAll(".top-tab").forEach(function (btn) {
+          const active = btn.getAttribute("data-tab") === next;
+          btn.className = active
+            ? "top-tab tab-pill-active py-2 rounded-xl text-sm font-extrabold transition truncate"
+            : "top-tab py-2 rounded-xl text-sm font-extrabold text-slate-200 hover:text-white transition truncate";
+        });
+        if (next === "edit") renderEditView();
+        if (next === "rack") renderReadRack();
+      }
+
+      // -----------------------------------------------------------------------
+      // Init & Event Listeners
+      // -----------------------------------------------------------------------
+      function init() {
+        loadMissions();
+
+        // Check if opened via #play=... shareable link
+        if (window.location.hash && window.location.hash.startsWith("#play=")) {
+          try {
+            const decoded = JSON.parse(decodeURIComponent(escape(atob(window.location.hash.slice(6)))));
+            if (decoded && decoded.pages) {
+              decoded.plotStep = 3; decoded.unlockedStage = 4;
+              openMissionInReader(decoded, true);
+            }
+          } catch (e) {}
+        }
+
+        document.getElementById("backBtn").addEventListener("click", function () {
+          saveMissions();
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "BACKROOM_CLOSE_APP" }, "*");
+          } else {
+            switchTab(state.tab === "edit" ? "rack" : "edit");
+          }
+        });
+
+        document.querySelectorAll(".top-tab").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            switchTab(btn.getAttribute("data-tab"));
+          });
+        });
+
+        document.getElementById("fontDownBtn").addEventListener("click", function () { stepFontSize(-2); });
+        document.getElementById("fontUpBtn").addEventListener("click", function () { stepFontSize(2); });
+        document.getElementById("rackFontDownBtn").addEventListener("click", function () { stepFontSize(-2); });
+        document.getElementById("rackFontUpBtn").addEventListener("click", function () { stepFontSize(2); });
+
+        document.getElementById("missionTitleInput").addEventListener("change", function (e) {
+          const m = getActiveMission();
+          const val = e.target.value.trim();
+          if (val && !checkTeenSafeMissionInput(val, "title").safe) {
+            e.target.value = m.title || "Untitled Mission";
+            toast("Keep titles PG-13 and teen-safe!");
+            return;
+          }
+          m.title = val || "Untitled Mission";
+          m.justDraftedTitle = false;
+          m.editsCount = (m.editsCount || 0) + 1;
+          saveMissions();
+          renderEditView();
+        });
+
+        document.getElementById("ageToggleBadge").addEventListener("click", function () {
+          const m = getActiveMission();
+          m.age = m.age === "15-18" ? "12-14" : "15-18";
+          if (m.plotStep >= 3 && (m.editsCount || 0) <= 1) {
+            buildDraftedMission(m);
+          }
+          saveMissions();
+          renderEditView();
+          toast("Switched shelf to Ages " + m.age);
+        });
+
+        document.getElementById("directEditToggleBtn").addEventListener("click", function () {
+          state.directDumpOpen = !state.directDumpOpen;
+          renderEditView();
+        });
+
+        document.getElementById("saveDumpBtn").addEventListener("click", function () {
+          const m = getActiveMission();
+          const val = document.getElementById("directDumpTextarea").value.trim();
+          if (!checkTeenSafeMissionInput(val, "dump").safe) {
+            toast("Keep mission text PG-13 and teen-safe!");
+            return;
+          }
+          snapshotForUndo(m);
+          if (state.activeSection === "plot") {
+            m.plotSummary = val;
+          } else if (m.pages[state.activeSection]) {
+            const pg = m.pages[state.activeSection];
+            pg.text = val;
+            if (pg.kind === "choice") {
+              const pIn = document.getElementById("dumpPromptInput");
+              if (pIn) pg.prompt = pIn.value.trim();
+              document.querySelectorAll("[data-dump-choice]").forEach(function (inp) {
+                const idx = Number(inp.getAttribute("data-dump-choice"));
+                if (pg.choices[idx]) pg.choices[idx].label = inp.value.trim();
+              });
+            } else if (pg.kind === "end") {
+              const hIn = document.getElementById("dumpHeadlineInput");
+              const mTa = document.getElementById("dumpMoralTextarea");
+              if (hIn) pg.headline = hIn.value.trim();
+              if (mTa) m.moralBody = mTa.value.trim();
+            }
+          }
+          m.editsCount = (m.editsCount || 0) + 1;
+          state.directDumpOpen = false;
+          saveMissions();
+          renderEditView();
+          toast("Saved to your mission");
+        });
+
+        document.getElementById("undoDraftBtn").addEventListener("click", function () {
+          const m = getActiveMission();
+          if (!m.prevSnapshot) return;
+          try {
+            const snap = JSON.parse(m.prevSnapshot);
+            Object.assign(m, snap);
+            m.prevSnapshot = null;
+            saveMissions();
+            renderEditView();
+            document.getElementById("writerStatusNote").textContent = "Writer: Restored previous draft.";
+          } catch (e) {}
+        });
+
+        document.getElementById("quickShareBtn").addEventListener("click", function () {
+          const m = getActiveMission();
+          saveMissions();
+          copySafe(buildSharePlayUrl(m), "Copied playable mission link!");
+        });
+
+        document.getElementById("editorPromptForm").addEventListener("submit", function (e) {
+          e.preventDefault();
+          handleEditorPrompt(document.getElementById("editorPromptInput").value);
+        });
+
+        document.getElementById("newMissionFromRackBtn").addEventListener("click", function () {
+          const fresh = createBlankMission();
+          state.missions.unshift(fresh);
+          state.activeMissionId = fresh.id;
+          state.activeSection = "plot";
+          saveMissions();
+          switchTab("edit");
+          document.getElementById("writerStatusNote").textContent = "Writer: Tell me where our mission takes place.";
+        });
+
+        document.getElementById("closeRackReaderBtn").addEventListener("click", function () {
+          document.getElementById("rackReaderModal").classList.add("hidden");
+          if (state.sharedReadOnly && state.readerMission) {
+            const copy = JSON.parse(JSON.stringify(state.readerMission));
+            copy.id = "mission-remix-" + Date.now();
+            state.missions.unshift(copy);
+            state.activeMissionId = copy.id;
+            state.activeSection = "p1";
+            state.sharedReadOnly = false;
+            saveMissions();
+            switchTab("edit");
+          }
+        });
+
+        document.getElementById("rackShareBtn").addEventListener("click", function () {
+          if (state.readerMission) copySafe(buildSharePlayUrl(state.readerMission), "Copied playable mission link!");
+        });
+        document.getElementById("rackExportBtn").addEventListener("click", function () {
+          if (state.readerMission) exportMissionHtml(state.readerMission);
+        });
+
+        // Inline Ink Overlay Controls
+        const inkCv = document.getElementById("inkCanvas");
+        inkCv.addEventListener("pointerdown", function (e) {
+          const m = getActiveMission();
+          const pg = m.pages[state.activeSection];
+          if (!pg || pg.kind !== "choice") return;
+          e.preventDefault();
+          inkCv.setPointerCapture(e.pointerId);
+          state.inkDrawing = true;
+          const w = state.inkTool === "wash" ? 18 : (state.inkTool === "spot" ? 10 : (state.inkTool === "erase" ? 12 : 3.5));
+          state.inkActiveStroke = { t: state.inkTool, w: w, pts: [getCanvasPoint(e)] };
+          if (!Array.isArray(pg.strokes)) pg.strokes = [];
+          pg.strokes.push(state.inkActiveStroke);
+          redrawInkModalCanvas();
+        });
+        inkCv.addEventListener("pointermove", function (e) {
+          if (!state.inkDrawing || !state.inkActiveStroke) return;
+          e.preventDefault();
+          const pt = getCanvasPoint(e);
+          const last = state.inkActiveStroke.pts[state.inkActiveStroke.pts.length - 1];
+          if (!last || Math.hypot(pt[0] - last[0], pt[1] - last[1]) >= 3) {
+            state.inkActiveStroke.pts.push(pt);
+            redrawInkModalCanvas();
+          }
+        });
+        const endInk = function () {
+          if (!state.inkDrawing) return;
+          state.inkDrawing = false;
+          state.inkActiveStroke = null;
+          const m = getActiveMission();
+          m.editsCount = (m.editsCount || 0) + 1;
+          saveMissions();
+        };
+        inkCv.addEventListener("pointerup", endInk);
+        inkCv.addEventListener("pointercancel", endInk);
+
+        document.querySelectorAll("#inkToolBtns .ink-tool-btn").forEach(function (b) {
+          b.addEventListener("click", function () {
+            state.inkTool = b.getAttribute("data-tool");
+            syncInkToolButtons();
+          });
+        });
+
+        document.getElementById("inkScenePresetSelect").addEventListener("change", function (e) {
+          const val = e.target.value;
+          if (!val) return;
+          const m = getActiveMission();
+          const pg = m.pages[state.activeSection];
+          if (pg && pg.kind === "choice") {
+            const stg = state.activeSection === "q3" ? 3 : (state.activeSection === "q1" ? 1 : 2);
+            pg.strokes = buildBookplateStrokes(val, stg);
+            m.editsCount = (m.editsCount || 0) + 1;
+            saveMissions();
+            redrawInkModalCanvas();
+          }
+          e.target.value = "";
+        });
+
+        document.getElementById("inkUndoBtn").addEventListener("click", function () {
+          const m = getActiveMission();
+          const pg = m.pages[state.activeSection];
+          if (pg && Array.isArray(pg.strokes) && pg.strokes.length > 1) {
+            pg.strokes.pop();
+            saveMissions();
+            redrawInkModalCanvas();
+          }
+        });
+
+        document.getElementById("inkClearBtn").addEventListener("click", function () {
+          const m = getActiveMission();
+          const pg = m.pages[state.activeSection];
+          if (pg && pg.kind === "choice") {
+            pg.strokes = [{ t: "pen", w: 3, pts: [[22, 22], [728, 22], [728, 478], [22, 478], [22, 22]] }];
+            saveMissions();
+            redrawInkModalCanvas();
+          }
+        });
+
+        document.getElementById("doneInkingBtn").addEventListener("click", function () {
+          document.getElementById("inkDrawerModal").classList.add("hidden");
+          renderEditView();
+        });
+
+        // Dictionary / Wikipedia Lookup Modal
+        document.getElementById("openLookupBtn").addEventListener("click", function () {
+          const modal = document.getElementById("lookupModal");
+          const show = modal.classList.contains("hidden");
+          modal.classList.toggle("hidden", !show);
+          if (show) document.getElementById("lookupWordInput").focus();
+        });
+        document.getElementById("closeLookupBtn").addEventListener("click", function () {
+          document.getElementById("lookupModal").classList.add("hidden");
+        });
+        document.getElementById("lookupTabDict").addEventListener("click", function () {
+          state.lookupMode = "dict";
+          renderLookupTabContent();
+        });
+        document.getElementById("lookupTabWiki").addEventListener("click", function () {
+          state.lookupMode = "wiki";
+          renderLookupTabContent();
+        });
+        document.getElementById("lookupSearchForm").addEventListener("submit", function (e) {
+          e.preventDefault();
+          lookupWordInDrawer(document.getElementById("lookupWordInput").value);
+        });
+
+        renderEditView();
+      }
+
+      window.addEventListener("load", init);
+    })();
+  </script>
+
+<!-- backRoom Young Adult Warning & Multiplication Gate -->
+<style id="br-ya-gate-style">
+  #brYaMathGateOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: radial-gradient(circle at 50% 15%, rgba(28, 24, 18, 0.96), rgba(7, 9, 16, 0.985));
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #brYaMathGateOverlay.open {
+    display: flex;
+  }
+  .br-ya-sheet {
+    width: 100%;
+    max-width: 470px;
+    background: #ece2ce;
+    color: #1b1917;
+    border-radius: 10px 16px 16px 10px;
+    border: 1px solid rgba(28, 25, 23, 0.28);
+    box-shadow: inset 12px 0 20px -12px rgba(28,25,23,0.18), 0 26px 60px rgba(0,0,0,0.72);
+    padding: 22px 22px 18px 24px;
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+  .br-ya-plate {
+    padding: 14px 16px;
+    background: #e3d7bf;
+    border-top: 3px double #9f1239;
+    border-bottom: 3px double #9f1239;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .br-ya-kicker {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 11px;
+    font-weight: 850;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #9f1239;
+  }
+  .br-ya-title {
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #1b1917;
+  }
+  .br-ya-desc {
+    font-size: 15px;
+    line-height: 1.52;
+    color: #44403c;
+  }
+  .br-ya-box {
+    padding: 15px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(28, 25, 23, 0.32);
+    background: rgba(255, 255, 255, 0.62);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 11px;
+  }
+  .br-ya-eq {
+    font-size: 27px;
+    font-weight: 700;
+    color: #1b1917;
+    letter-spacing: 0.03em;
+  }
+  .br-ya-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .br-ya-inp {
+    width: 116px;
+    padding: 9px 11px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(28, 25, 23, 0.42);
+    background: #ffffff;
+    color: #1b1917;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 18px;
+    font-weight: 750;
+    text-align: center;
+    outline: none;
+  }
+  .br-ya-btn {
+    padding: 10px 16px;
+    border-radius: 6px;
+    border: 1px solid #1b1917;
+    background: #1b1917;
+    color: #ece2ce;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 13.5px;
+    font-weight: 750;
+    cursor: pointer;
+  }
+  .br-ya-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 12px;
+  }
+  .br-ya-link {
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid rgba(28, 25, 23, 0.26);
+    background: rgba(255, 255, 255, 0.5);
+    color: #1b1917;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .br-ya-msg {
+    min-height: 18px;
+    font-size: 13px;
+    font-style: italic;
+    color: #9f1239;
+    text-align: center;
+  }
+</style>
+<div id="brYaMathGateOverlay" role="dialog" aria-modal="true" aria-labelledby="brYaGateTitle">
+  <div class="br-ya-sheet">
+    <div class="br-ya-plate">
+      <span class="br-ya-kicker">For Young Adults Only · Ages 12–18+</span>
+      <h2 class="br-ya-title" id="brYaGateTitle">Young Adult Reading Warning</h2>
+      <p class="br-ya-desc">These books and interactive missions are written for young adults and deal with real-life temptation, privacy, and tough judgment calls—not for younger kids.</p>
+    </div>
+    <form class="br-ya-box" id="brYaGateForm">
+      <span style="font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;font-size:11px;font-weight:750;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Solve this multiplication problem to enter</span>
+      <div class="br-ya-eq" id="brYaEquation">14 × 7 = ?</div>
+      <div class="br-ya-row">
+        <input id="brYaInput" class="br-ya-inp" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Answer" aria-label="Multiplication answer" />
+        <button type="submit" class="br-ya-btn">Unlock →</button>
+      </div>
+      <div class="br-ya-msg" id="brYaFeedback"></div>
+    </form>
+    <div class="br-ya-foot">
+      <button type="button" class="br-ya-link" id="brYaLeaveBtn">← Back to Room</button>
+      <button type="button" class="br-ya-link" id="brYaRollBtn">↻ New Problem</button>
+    </div>
+  </div>
+</div>
+<script id="br-ya-gate-script">
+(function () {
+  var KEY = "br_ya_math_unlocked_v1";
+  var FA = [12, 13, 14, 15, 16, 17, 18];
+  var FB = [6, 7, 8, 9, 11, 12];
+  var ans = 98;
+  var overlay = document.getElementById("brYaMathGateOverlay");
+  var eqEl = document.getElementById("brYaEquation");
+  var inpEl = document.getElementById("brYaInput");
+  var msgEl = document.getElementById("brYaFeedback");
+
+  function isUnlocked() {
+    try { return sessionStorage.getItem(KEY) === "1"; } catch (_e) { return false; }
+  }
+  function roll() {
+    var a = FA[Math.floor(Math.random() * FA.length)];
+    var b = FB[Math.floor(Math.random() * FB.length)];
+    ans = a * b;
+    if (eqEl) eqEl.textContent = a + " × " + b + " = ?";
+    if (inpEl) inpEl.value = "";
+  }
+  window.__brLockYaBooksGate = function () {
+    try { sessionStorage.removeItem(KEY); } catch (_e) {}
+    if (msgEl) msgEl.textContent = "";
+    roll();
+    if (overlay) overlay.classList.add("open");
+  };
+
+  if (!isUnlocked()) {
+    roll();
+    if (overlay) overlay.classList.add("open");
+  }
+
+  var form = document.getElementById("brYaGateForm");
+  if (form) {
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = parseInt(String((inpEl && inpEl.value) || "").trim(), 10);
+      if (v === ans) {
+        try { sessionStorage.setItem(KEY, "1"); } catch (_e) {}
+        if (overlay) overlay.classList.remove("open");
+      } else {
+        roll();
+        if (msgEl) msgEl.textContent = "Not quite — try this new multiplication problem.";
+      }
+    });
+  }
+  var rollBtn = document.getElementById("brYaRollBtn");
+  if (rollBtn) {
+    rollBtn.addEventListener("click", function () {
+      if (msgEl) msgEl.textContent = "";
+      roll();
+    });
+  }
+  document.querySelectorAll("[data-open-module]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      var target = el.getAttribute("data-open-module");
+      if (target) window.location.href = target;
+    });
+  });
+  var leaveBtn = document.getElementById("brYaLeaveBtn");
+  if (leaveBtn) {
+    leaveBtn.addEventListener("click", function () {
+      if (window.parent && window.parent !== window && window.parent.closeBackroomApp) {
+        window.parent.closeBackroomApp();
+      } else {
+        window.location.href = "index.html";
+      }
+    });
+  }
+})();
+</script>
+<!-- /backRoom Young Adult Warning & Multiplication Gate -->
+
+</body>
+</html>

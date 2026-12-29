@@ -518,6 +518,53 @@ async function fetchWithWriterTimeout(url, init, timeoutMs) {
   }
 }
 
+
+const KIDSDESK_BRIDGE_ENDPOINTS = [
+  "https://kidsdesk.alongwithyou.app/api/family-gemini-bridge",
+  "https://thekidsdesk.cryptobotman.workers.dev/api/family-gemini-bridge"
+];
+
+async function callKidsDeskFamilyGeminiBridge(env, payload) {
+  const customUrl = (env && env.KIDSDESK_GEMINI_BRIDGE_URL) ? String(env.KIDSDESK_GEMINI_BRIDGE_URL).trim() : "";
+  const sharedSecret = (env && env.DRDIRT_FAMILY_SECRET) ? String(env.DRDIRT_FAMILY_SECRET).trim() : "drdirt-family-v1";
+  const hdrs = {
+    "Content-Type": "application/json",
+    "X-DrDirt-Family-App": "backroom",
+    "X-DrDirt-Family-Key": sharedSecret,
+    "Origin": "https://backroom.alongwithyou.app"
+  };
+
+  // 1. If Cloudflare Service Binding KIDSDESK_SERVICE is attached, call zero-latency in-memory
+  if (env && env.KIDSDESK_SERVICE && typeof env.KIDSDESK_SERVICE.fetch === "function") {
+    try {
+      const sbRes = await env.KIDSDESK_SERVICE.fetch("https://kidsdesk.alongwithyou.app/api/family-gemini-bridge", {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify(payload)
+      });
+      if (sbRes && sbRes.ok) {
+        const j = await sbRes.json().catch(() => null);
+        if (j && (j.ok || j._safetyBlocked)) return j;
+      }
+    } catch (_sbErr) {}
+  }
+
+  // 2. Otherwise call live kidsDesk Worker over HTTPS so backRoom reuses kidsDesk's GEMINI_API_KEY directly
+  const urls = customUrl ? [customUrl, ...KIDSDESK_BRIDGE_ENDPOINTS] : KIDSDESK_BRIDGE_ENDPOINTS;
+  for (const u of urls) {
+    const resp = await fetchWithWriterTimeout(u, {
+      method: "POST",
+      headers: hdrs,
+      body: JSON.stringify(payload)
+    }, 26000);
+    if (!resp) continue;
+    if (resp.status === 404) continue; // bridge route not uploaded to kidsDesk yet
+    const data = await resp.json().catch(() => null);
+    if (data && (data.ok || data._safetyBlocked)) return data;
+  }
+  return null;
+}
+
 async function callBackroomWriterJson(env, systemInstruction, userPrompt, temperature = 0.65) {
   const apiKey = getBackroomGeminiKey(env);
   const customModel = (env && env.NOVEL_WRITER_MODEL) ? String(env.NOVEL_WRITER_MODEL).trim() : "";
@@ -638,6 +685,24 @@ async function callBackroomWriterJson(env, systemInstruction, userPrompt, temper
     }
   }
 
+  // Automatic Shared Bridge to kidsDesk's existing Gemini API (zero second key needed!)
+  if (!apiKey) {
+    const bridged = await callKidsDeskFamilyGeminiBridge(env, {
+      kind: "json",
+      systemInstruction,
+      userPrompt,
+      temperature
+    });
+    if (bridged && bridged._safetyBlocked) {
+      return { _safetyBlocked: true, reason: bridged.reason || "That scene pushed past our teen-safe story boundary." };
+    }
+    if (bridged && bridged.ok && bridged.data && typeof bridged.data === "object") {
+      const outObj = bridged.data;
+      outObj._model = bridged.model || "kidsdesk-shared-gemini";
+      return outObj;
+    }
+  }
+
   // Optional Cloudflare Workers AI fallback if bound on the Worker
   if (env && env.AI && typeof env.AI.run === "function") {
     try {
@@ -662,7 +727,7 @@ async function callBackroomWriterJson(env, systemInstruction, userPrompt, temper
   return {
     _failed: true,
     reason: !apiKey
-      ? "GEMINI_API_KEY is not set on this Cloudflare Worker yet."
+      ? "Waiting for kidsDesk Gemini bridge (upload updated kidsDesk worker.js once so backRoom shares your kidsDesk Gemini key automatically)."
       : (lastErr || "Story writer is busy right now—try sending that again in a moment.")
   };
 }
@@ -979,6 +1044,186 @@ async function handleBackroomNovelWriter(request, env) {
   return jsonResp({ ok: false, error: "Unknown writer mode." }, 400);
 }
 
+
+// ---------------------------------------------------------------------------
+// BOOKMAKER-GRADE CHOOSE-YOUR-OWN-MISSION WRITER (/api/book-writer)
+// Ports kidsDesk Bookmaker's 2-Pass Story Blueprint + Page-1 Companion Grounding
+// + Strict Cause-and-Effect + 99% Funny/Outlandish Interception + End-Only Moral
+// ---------------------------------------------------------------------------
+const BOOKMAKER_MISSION_LAWS =
+  "MANDATORY BOOKMAKER CURIOSITY-MISSION STORYTELLING LAWS:\n" +
+  "1. PASS-1 COMPREHENSIVE STORY BLUEPRINT (ZERO MAD-LIBS STRING PASTING!): Never treat an abstract topic as a physical door or paste raw input into boilerplate. First translate the Editor's setting, main character, and temptation/topic into:\n" +
+  "   - A concrete physical container or prop that naturally belongs in that exact room ('concreteProp' & 'propShort', e.g., 'Coach Alvarez\'s zippered varsity clipboard folder' -> 'the clipboard folder').\n" +
+  "   - A named secondary character ('ownerName' & 'ownerRole', e.g., older cousin Marcus, stage manager Tessa, Coach Alvarez, shift lead Priya) explicitly introduced on Page 1 with a believable 2-to-3-minute reason for stepping out ('alibiWindow'). NEVER bring footsteps or a doorknob turn into Q2/Q3 without grounding who stepped out on Page 1!\n" +
+  "2. STRICT CAUSE-AND-EFFECT ESCALATION ('Because of that...'):\n" +
+  "   - Opening ('p1', Text Only): Ground why the lead is legitimately in that setting, introduce 'ownerName' stepping out for 2–3 minutes, and reveal the concrete off-limits prop within arm's reach.\n" +
+  "   - Choice 1 ('q1', 38% Curiosity Hook): Up-close physical clue making one two-second peek feel completely harmless while the coast is clear.\n" +
+  "   - Clean-Path Second Temptation ('q_twist'): Logical consequence of resisting 'q1'—'ownerName' hurries back relieved and accidentally leaves a second, even easier clue right beside the lead while turning their back for five seconds.\n" +
+  "   - Choice 2 ('q2', 84% Partial Clue): Direct physical result of clicking closer on 'q1'—uncovering 84% of a specific clue (a real header, name, or half-visible detail) at the exact second 'ownerName'\'s footsteps/keys echo back.\n" +
+  "   - Choice 3 ('q3', 99% Razor's Edge): One final inch/tap away from the full reveal right as 'ownerName' grabs the door handle three feet away.\n" +
+  "3. WORTH-THE-READ 99.9% FUNNY / OUTLANDISH / SURPRISING INTERCEPTION ('hit_A' & 'hit_B'): Gets right to the edge and NEVER lands on anything explicit or unsafe—interrupted half a blink before the reveal by a genuinely funny, outlandish, surprising, or slightly magical physical chain reaction native to THAT exact setting and prop so the reader laughs and feels the read was 100% worth it.\n" +
+  "4. STRICT 5–9 WORD TEMPTING CHOICES & ROTATED CLEAN SLOT: Every choice button must be 5 to 9 words in natural everyday teen English (zero tech/frame-rate/laptop-model jargon, zero art-medium prose leaks mentioning ink/paper/bookplates), mixing the clean step-back choice across top, middle, and bottom positions.\n" +
+  "5. END-ONLY EARNED MORAL ('moralTitle' & 'moralBody'): Never preach during the story; state the crisp, relatable moral strictly at the end.\n";
+
+async function handleBackroomMissionWriter(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const mode = String(body.mode || "mission_plan").trim();
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const authorKey = String(body.deviceId || ip).slice(0, 64);
+  const pin = request.headers.get("X-Creator-Pin") || "";
+  const isCreator = isCreatorPinValid(pin, env);
+
+  const checkBlob = [
+    body.seedPlace,
+    body.seedHero,
+    body.seedTemptation,
+    body.editorNote,
+    body.moralTitle,
+    body.moralBody
+  ].filter(Boolean).join(" ");
+
+  const safety = runChildSafePromptFilter("", checkBlob);
+  if (!safety.safe) {
+    return jsonResp({
+      ok: false,
+      error: "Let's keep this mission PG-13 and teen-safe—pick a mysterious off-limits prop we can build suspense around!"
+    }, 400);
+  }
+
+  if (!isCreator) {
+    const wQuotas = await kvRead(env, "writerQuotas", {});
+    const now = Date.now();
+    const recent = (Array.isArray(wQuotas[authorKey]) ? wQuotas[authorKey] : []).filter(ts => (now - Number(ts || 0)) < DAY_MS);
+    if (recent.length >= WRITER_DAILY_TURN_CAP) {
+      return jsonResp({ ok: false, error: "You've reached today's AI story writer limit—use Dump to keep editing by hand or pick back up tomorrow!" }, 429);
+    }
+    recent.push(now);
+    wQuotas[authorKey] = recent;
+    await kvWrite(env, "writerQuotas", wQuotas);
+  }
+
+  const age = body.age === "15-18" ? "15-18" : "12-14";
+
+  if (mode === "mission_plan") {
+    const seedPlace = String(body.seedPlace || "").trim().slice(0, 300);
+    const seedHero = String(body.seedHero || "").trim().slice(0, 160);
+    const seedTemptation = String(body.seedTemptation || "").trim().slice(0, 300);
+
+    const sys =
+      `You are the teen Editor's master Choose-Your-Own-Mission author inside backRoom (target shelf: Ages ${age}, close third-person prose). ` +
+      "First construct a complete Story Blueprint so every character, prop, alibi window, escalation beat, funny 99.9% interception, and end-only moral connects with 100% logical cause-and-effect, then write all 9 branching nodes.\n\n" +
+      BOOKMAKER_MISSION_LAWS +
+      "Return STRICT JSON ONLY matching this exact structure:\n" +
+      "{\n" +
+      '  "title": "Punchy paperback mission title",\n' +
+      '  "hero": "Clean main character first name",\n' +
+      '  "scene": "One of: car | screen | lockbox | button | crate | door",\n' +
+      '  "concreteProp": "Exact physical off-limits object in the room",\n' +
+      '  "moralTitle": "Crisp 3-to-6-word takeaway title",\n' +
+      '  "moralBody": "1-to-2 crisp, non-preachy everyday sentences stating the earned moral",\n' +
+      '  "blueprint": {\n' +
+      '    "hero": "Main character name",\n' +
+      '    "ownerName": "Secondary character introduced on Page 1",\n' +
+      '    "ownerRole": "Relationship/role to hero",\n' +
+      '    "place": "Grounded setting",\n' +
+      '    "alibiWindow": "Why owner stepped out for 2-3 minutes",\n' +
+      '    "concreteProp": "Tangible prop",\n' +
+      '    "propShort": "Short noun handle like the glovebox",\n' +
+      '    "scene": "car | screen | lockbox | button | crate | door"\n' +
+      "  },\n" +
+      '  "plotSummary": "5 short numbered lines summarizing Setting & Cast, Concrete Prop, 38%->84%->99% Escalation, 99.9% Funny Block, and End-Only Moral separated by \\n\\n",\n' +
+      '  "pages": {\n' +
+      '    "p1": { "text": "2 vivid opening paragraphs separated by \\n\\n grounding hero arrival, ownerName stepping out, and concreteProp discovery" },\n' +
+      '    "q1": { "text": "Up-close 38% hook paragraph (45-75 words)", "prompt": "Short tension question?", "choices": [ { "label": "5-9 word choice.", "next": "q2" }, { "label": "5-9 word clean step-back choice.", "next": "q_twist" }, { "label": "5-9 word tempting choice.", "next": "q2" } ] },\n' +
+      '    "q2": { "text": "84% partial-clue reveal + ownerName returning sound cue (45-75 words)", "prompt": "Short urgent question?", "choices": [ { "label": "5-9 word bail-out choice.", "next": "end_bailed" }, { "label": "5-9 word push-further choice.", "next": "q3" }, { "label": "5-9 word quick-photo/peek choice.", "next": "q3" } ] },\n' +
+      '    "q3": { "text": "99% razor-edge reveal right as ownerName grabs the handle three feet away (45-75 words)", "prompt": "Half-second left question?", "choices": [ { "label": "5-9 word hold-on choice.", "next": "hit_A" }, { "label": "5-9 word snap-blind-shot choice.", "next": "hit_B" }, { "label": "5-9 word drop-hands-clean choice.", "next": "end_bailed" } ] },\n' +
+      '    "q_twist": { "text": "Owner returns relieved and accidentally drops an even easier second clue beside hero while turning away for 5 seconds (45-75 words)", "prompt": "Short second-temptation question?", "choices": [ { "label": "5-9 word quick-glance choice.", "next": "hit_A" }, { "label": "5-9 word stay-solid-twice choice.", "next": "end_clean" }, { "label": "5-9 word tilt-closer choice.", "next": "hit_B" } ] },\n' +
+      '    "hit_A": { "kicker": "Intercepted at 99.9%", "headline": "Funny/outlandish interception headline!", "text": "55-85 word hilarious/surprising physical chain-reaction block native to the setting right before ownerName opens the door" },\n' +
+      '    "hit_B": { "kicker": "Last-Millisecond Backfire", "headline": "Funny flash/grab backfire headline!", "text": "50-75 word comedic backfire ending" },\n' +
+      '    "end_bailed": { "kicker": "Two-Second Getaway", "headline": "Narrow escape & unspoiled truth headline!", "text": "50-75 word satisfying narrow escape revealing what the surprise really was" },\n' +
+      '    "end_clean": { "kicker": "Earned the Real Keys", "headline": "VIP trust payoff headline!", "text": "50-75 word earned reward where ownerName invites hero in legitimately" }\n' +
+      "  }\n" +
+      "}";
+
+    const usr =
+      `Target Shelf: Ages ${age}\n` +
+      `Where the Mission Happens: ${seedPlace}\n` +
+      `Main Character: ${seedHero}\n` +
+      `What Tempts Them / Topic: ${seedTemptation}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.64);
+    if (!out || out._failed || out._safetyBlocked || !out.pages) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Could not plan mission right now." }, out && out._safetyBlocked ? 400 : 502);
+    }
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      title: out.title,
+      hero: out.hero,
+      scene: out.scene,
+      concreteProp: out.concreteProp,
+      moralTitle: out.moralTitle,
+      moralBody: out.moralBody,
+      blueprint: out.blueprint,
+      plotSummary: out.plotSummary,
+      pages: out.pages
+    });
+  }
+
+  if (mode === "mission_revise") {
+    const bp = (body.blueprint && typeof body.blueprint === "object") ? body.blueprint : {};
+    const curPg = (body.currentPage && typeof body.currentPage === "object") ? body.currentPage : {};
+    const pageKind = String(body.pageKind || curPg.kind || "choice");
+    const editorNote = String(body.editorNote || "").trim().slice(0, 500);
+
+    const sys =
+      `You are revising one page of an interactive Choose-Your-Own-Mission paperback (Ages ${age}, close third-person prose) inside backRoom while keeping 100% continuity with the locked Story Blueprint.\n\n` +
+      BOOKMAKER_MISSION_LAWS +
+      "Keep existing choice 'next' targets unchanged when revising a choice page, and keep every choice label strictly 5 to 9 words.\n" +
+      "Return STRICT JSON ONLY:\n" +
+      "{\n" +
+      '  "page": { "text": "Revised page prose", "prompt": "Updated question if choice page", "headline": "Updated headline if ending page", "choices": [ { "label": "5-9 word choice.", "next": "existing_next" } ] },\n' +
+      '  "moralTitle": "Optional updated moral title if ending/moral note",\n' +
+      '  "moralBody": "Optional updated moral body if ending/moral note"\n' +
+      "}";
+
+    const usr =
+      `Story Blueprint: ${JSON.stringify(bp)}\n` +
+      `Page Type: ${pageKind} (${String(body.pageId || "")})\n` +
+      `Current Page JSON: ${JSON.stringify({ text: curPg.text, prompt: curPg.prompt, headline: curPg.headline, choices: curPg.choices })}\n` +
+      `Current Moral: ${String(body.moralTitle || "")} — ${String(body.moralBody || "")}\n` +
+      `Editor's Note: ${editorNote}`;
+
+    const out = await callBackroomWriterJson(env, sys, usr, 0.62);
+    if (!out || out._failed || out._safetyBlocked || !out.page) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Could not revise page right now." }, out && out._safetyBlocked ? 400 : 502);
+    }
+    const mergedPage = {};
+    if (out.page.text) mergedPage.text = String(out.page.text).trim();
+    if (pageKind === "choice") {
+      if (out.page.prompt) mergedPage.prompt = String(out.page.prompt).trim();
+      if (Array.isArray(out.page.choices) && Array.isArray(curPg.choices) && out.page.choices.length === curPg.choices.length) {
+        mergedPage.choices = curPg.choices.map((oldCh, idx) => ({
+          label: String((out.page.choices[idx] && out.page.choices[idx].label) || oldCh.label).trim(),
+          next: oldCh.next
+        }));
+      }
+    } else if (pageKind === "end" && out.page.headline) {
+      mergedPage.headline = String(out.page.headline).trim();
+    }
+
+    return jsonResp({
+      ok: true,
+      model: out._model || "",
+      page: mergedPage,
+      moralTitle: out.moralTitle ? String(out.moralTitle).trim() : undefined,
+      moralBody: out.moralBody ? String(out.moralBody).trim() : undefined
+    });
+  }
+
+  return jsonResp({ ok: false, error: "Unknown mission writer mode." }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1210,9 +1455,14 @@ export default {
 
       // 3. Generate Sprite Quad via Gemini Nano Banana 3 (if GEMINI_API_KEY configured)
       let quad = null;
-      const geminiKey = env && (env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
+      const geminiKey = getBackroomGeminiKey(env);
       if (geminiKey) {
         quad = await generateNanoBananaSpriteQuad(geminiKey, env, title, themePrompt, baseGame);
+      } else {
+        const bImg = await callKidsDeskFamilyGeminiBridge(env, { kind: "sprite_quad", title, themePrompt, baseGame });
+        if (bImg && bImg.ok && bImg.dataUrl) {
+          quad = { model: bImg.model || "kidsdesk-nano-banana", dataUrl: bImg.dataUrl };
+        }
       }
 
       // 4. Record credit consumption (1 Build, then Re-Roll 1, then Re-Roll 2 -> Lock)
@@ -1559,6 +1809,11 @@ export default {
       return handleBackroomNovelWriter(request, env);
     }
 
+    // 0B. POST /api/book-writer — Bookmaker-Grade 2-Pass Choose-Your-Own-Mission Strategist & Co-Writer
+    if ((url.pathname === "/api/book-writer" || url.pathname === "/api/mission-writer") && request.method === "POST") {
+      return handleBackroomMissionWriter(request, env);
+    }
+
     // 1. GET /api/rack-books — Approved community books on the Reading Rack
     if (url.pathname === "/api/rack-books" && request.method === "GET") {
       const books = await kvRead(env, "rackBooks", []);
@@ -1591,10 +1846,17 @@ export default {
       const reasons = [...det.reasons];
       let aiSummary = "Screened by backRoom child-safety & anti-spam engine.";
 
-      const geminiKey = env && (env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
-      if (geminiKey && reasons.length === 0) {
+      const geminiKey = getBackroomGeminiKey(env);
+      if (reasons.length === 0) {
         try {
-          const aiRes = await runGeminiSafetyScreen(geminiKey, title, author, ageShelf, det.fullText);
+          const aiRes = geminiKey
+            ? await runGeminiSafetyScreen(geminiKey, title, author, ageShelf, det.fullText)
+            : ((await callKidsDeskFamilyGeminiBridge(env, {
+                kind: "json",
+                temperature: 0.1,
+                systemInstruction: "You are a teen-safe community book moderator for ages 12-18. Block hate speech, explicit sexual content, self-harm, doxxing/personal phone/address info, or gibberish spam. Return JSON ONLY: { \"safe\": boolean, \"reasons\": string[], \"summary\": string }",
+                userPrompt: `Title: ${title}\nAuthor: ${author}\nShelf: ${ageShelf}\nText:\n${String(det.fullText || "").slice(0, 12000)}`
+              })) || {}).data;
           if (aiRes && aiRes.safe === false) {
             if (Array.isArray(aiRes.reasons) && aiRes.reasons.length) {
               aiRes.reasons.forEach(r => reasons.push(String(r)));

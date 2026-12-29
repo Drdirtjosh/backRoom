@@ -1,5 +1,5 @@
 /* backRoom Service Worker v9 — Weak-Signal & Offline Instant Cache */
-const CACHE_NAME = "backroom-signal-cache-v28-v18-5";
+const CACHE_NAME = "backroom-signal-cache-v30-v19";
 const CORE_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const CORE_SHELL = [
   './icon-512.png',
   './favicon.png'
 ];
-const ROOM_MODULES = ["./arcade_booth.html", "./swarm_360_3d.html", "./train_heist_3d.html", "./skate_plaza_3d.html", "./karen_kombat.html", "./uber_yeets.html", "./art_studio.html", "./beast_kombat.html", "./camera_sync.html", "./car_garage.html", "./cert_hub.html", "./college_corkboard.html", "./driving_sim.html", "./fast_meals.html", "./flip_clock.html", "./flip_phone.html", "./future_globe.html", "./game_builder.html", "./graphing_calc.html", "./hidden_vault.html", "./homework_quiz.html", "./infinite_brainstorm.html", "./infinite_doodle.html", "./manga_maker.html", "./marble_madness.html", "./novel_editor.html", "./orbie_chomp.html", "./paycheck_tin.html", "./qr_jukebox.html", "./quiet_lantern.html", "./rage_cellar.html", "./rain_mixer.html", "./reading_rack.html", "./resume_typewriter.html", "./scam_radar.html", "./skate_bike_fixes.html", "./skate_toolbox.html", "./skill_judge.html", "./sounds_studio.html", "./spinner_wheel.html", "./telescope.html", "./the_boss.html", "./toon_ink_studio.html", "./vent_tin.html"];
+const ROOM_MODULES = ["./arcade_booth.html", "./swarm_360_3d.html", "./train_heist_3d.html", "./skate_plaza_3d.html", "./karen_kombat.html", "./uber_yeets.html", "./art_studio.html", "./beast_kombat.html", "./camera_sync.html", "./car_garage.html", "./cert_hub.html", "./college_corkboard.html", "./driving_sim.html", "./fast_meals.html", "./flip_clock.html", "./flip_phone.html", "./future_globe.html", "./game_builder.html", "./graphing_calc.html", "./hidden_vault.html", "./homework_quiz.html", "./infinite_brainstorm.html", "./infinite_doodle.html", "./manga_maker.html", "./marble_madness.html", "./novel_editor.html", "./mission_book_studio.html", "./curiosity_missions.html", "./orbie_chomp.html", "./paycheck_tin.html", "./qr_jukebox.html", "./quiet_lantern.html", "./rage_cellar.html", "./rain_mixer.html", "./reading_rack.html", "./resume_typewriter.html", "./scam_radar.html", "./skate_bike_fixes.html", "./skate_toolbox.html", "./skill_judge.html", "./sounds_studio.html", "./spinner_wheel.html", "./telescope.html", "./the_boss.html", "./toon_ink_studio.html", "./vent_tin.html"];
 const CDN_LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
   'https://cdn.tailwindcss.com/3.4.17',

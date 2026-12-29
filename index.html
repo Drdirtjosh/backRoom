@@ -1882,7 +1882,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
 <!-- Full-Screen Instant Room App & Arcade Overlay (Preserves 3D Treehouse State Underneath!) -->
 <div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#050811;display:none;">
-  <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; gyroscope; accelerometer; autoplay; fullscreen; clipboard-write" style="width:100%;height:100%;border:none;display:block;background:#050811;"></iframe>
+  <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; geolocation; gyroscope; accelerometer; magnetometer; autoplay; fullscreen; clipboard-write" style="width:100%;height:100%;border:none;display:block;background:#050811;"></iframe>
   <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(8px,env(safe-area-inset-top,8px));left:8px;z-index:135;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fef3c7;font-size:21px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.6);">‹</button>
   <button id="br-sibling-pill" type="button" style="position:fixed;bottom:max(14px,env(safe-area-inset-bottom,14px));left:14px;z-index:135;padding:7px 13px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fde68a;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:none;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.6);"></button>
   <a id="br-overlay-prop-link" href="#" target="_blank" rel="noopener" style="position:fixed;top:max(12px,env(safe-area-inset-top,12px));right:14px;z-index:145;padding:7px 13px;border-radius:999px;border:1.5px solid #39ff14;background:rgba(10,15,28,0.94);color:#dcfce7;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;text-decoration:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.68);">↗ Private Link</a>
@@ -9852,6 +9852,12 @@ document.title = "backRoom";
     try { drawBeanbagSketchpad(overridePayload || null); } catch (_e) {}
   };
 
+  window.__brRequestParentMotionPermission = async function () {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      return await DeviceOrientationEvent.requestPermission();
+    }
+    return 'granted';
+  };
   window.closeBackroomApp = function () {
     try {
       if (appFrame && appFrame.contentWindow) {

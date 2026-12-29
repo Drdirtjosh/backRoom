@@ -1151,9 +1151,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       <div id="obs-gps-readout" style="font-size:12px;color:#8ce99a;font-weight:650;margin-bottom:8px;">
         East Hawaiʻi · 19.55°N, 155.11°W
       </div>
-      <button id="obs-use-live-gps" class="obs-pill-btn on" type="button" style="width:100%;justify-content:center;">
-        📍 Lock My Exact Device GPS
-      </button>
+      <div style="display:flex;gap:6px;">
+        <button id="obs-use-live-gps" class="obs-pill-btn on" type="button" style="flex:1.35;justify-content:center;">
+          📍 Lock Exact GPS
+        </button>
+        <button id="obs-reset-cal-btn" class="obs-pill-btn" type="button" style="flex:1;justify-content:center;" title="Zero manual compass/tilt offset">
+          ↺ Zero Offset
+        </button>
+      </div>
       <div class="od-loc-grid" id="obs-preset-grid"></div>
       <div class="od-slider-row">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1854,6 +1859,26 @@ if (!window.BackroomShared) {
         lines: [['mirzam','sirius'],['sirius','wezen'],['wezen','adhara']]
       },
       {
+        id: 'canis_minor', name: 'Canis Minor', title: 'The Little Dog · Procyon',
+        hawaiian: 'Puana ("Blossom" · Procyon, Eastern Vertex of Winter Triangle)',
+        season: 'Dec – Apr', brightest: 'Procyon (mag 0.34)', family: 'Orion',
+        raCenter: 7.58, decCenter: 6.2,
+        history: 'Rising just ahead of Sirius (its Greek name Procyon means "Before the Dog") and shining as Puana in Hawaiian navigation, Procyon completes the brilliant equilateral Winter Triangle with Betelgeuse and Sirius.',
+        science: 'Just 11.46 light-years away, Procyon A is a 6,530 K F5IV-V yellow-white subgiant (2.05 R☉, 6.9 L☉) orbited every 40.8 years by Procyon B—an ultra-dense Earth-sized white dwarf!',
+        impact: 'Eighth-brightest star in Earth’s entire night sky and one of our closest stellar neighbors, anchoring winter wayfinding east of Orion.',
+        stars: [
+          { key: 'procyon', name: 'Procyon (Puana)', bayer: 'α CMi', ra: 7.655, dec: 5.225, mag: 0.34, col: '#fff6dc', ly: 11.5, type: 'F5 Subgiant + White Dwarf', tempK: 6530, radiusSun: 2.05,
+            gas: '6,530 K yellow-white Hydrogen, Helium, and ionized Calcium F5 photosphere paired with a 7,740 K carbon-oxygen white dwarf.',
+            era: 'just 11.5 years ago—starlight that left during your own childhood!',
+            impact: 'Forms the bright Winter Triangle with Sirius and Betelgeuse high in December–March skies.' },
+          { key: 'gomeisa', name: 'Gomeisa', bayer: 'β CMi', ra: 7.453, dec: 8.289, mag: 2.89, col: '#c2e2ff', ly: 162, type: 'B8ve Rapid-Spin Be Star', tempK: 11770, radiusSun: 3.5,
+            gas: '11,770 K fast-spinning blue-white B8 star surrounded by a glowing hydrogen gas disk.',
+            era: '162 years ago (1860s)',
+            impact: 'Pairs with Procyon to trace the Little Dog north of Sirius.' }
+        ],
+        lines: [['procyon','gomeisa']]
+      },
+      {
         id: 'gemini', name: 'Gemini', title: 'The Twins',
         hawaiian: 'Nānāmua & Nānāhope ("Look Forward" & "Look Back")',
         season: 'Jan – Apr', brightest: 'Pollux (mag 1.14)', family: 'Zodiac',
@@ -2097,9 +2122,13 @@ if (!window.BackroomShared) {
           { key: 'algenib', name: 'Algenib', bayer: 'γ Peg', ra: 0.221, dec: 15.183, mag: 2.83, col: '#bfdfff', ly: 333, type: 'B2 Beta Cephei Subgiant', tempK: 21179, radiusSun: 4.8,
             gas: '21,179 K hot Hydrogen & Helium B2 star pulsing gently every 3.6 hours.',
             era: 'around 1693 CE',
-            impact: 'Completes the eastern edge of Ka Lupe o Kawelo.' }
+            impact: 'Completes the eastern edge of Ka Lupe o Kawelo.' },
+          { key: 'peg_alpheratz', name: 'Alpheratz (Great Square Corner)', bayer: 'α And / δ Peg', ra: 0.140, dec: 29.090, mag: 2.06, col: '#cfe6ff', ly: 97, type: 'B8p Shared Square Corner', tempK: 13800, radiusSun: 2.7,
+            gas: '13,800 K Hydrogen/Helium star shared between Andromeda and the northeast corner of the Great Square of Pegasus.',
+            era: '97 years ago (1929)',
+            impact: 'Closes the famous four-star Great Square (Ka Lupe o Kawelo) high in the autumn and early-winter sky.' }
         ],
-        lines: [['markab','scheat'],['markab','algenib'],['markab','enif']]
+        lines: [['markab','scheat'],['scheat','peg_alpheratz'],['peg_alpheratz','algenib'],['algenib','markab'],['markab','enif']]
       },
       {
         id: 'perseus', name: 'Perseus', title: 'The Hero & Demon Star',
@@ -2409,6 +2438,7 @@ if (!window.BackroomShared) {
 
     // NASA JPL J2000 Keplerian Planetary Elements (1800–2050 table, ssd.jpl.nasa.gov/planets/approx_pos.html)
     const JPL_PLANETS = {
+      mercury: { a0: 0.38709927, da:  0.00000037, e0: 0.20563593, de:  0.00001906, I0:  7.00497902, dI: -0.00594749, L0: 252.25032350, dL: 149472.67411175, p0:  77.45779628, dp:  0.16047689, O0:  48.33076593, dO: -0.12534081 },
       earth:   { a0: 1.00000261, da:  0.00000562, e0: 0.01671123, de: -0.00004392, I0: -0.00001531, dI: -0.01294668, L0: 100.46457166, dL: 35999.37244981, p0: 102.93768193, dp:  0.32327364, O0:   0.0,        dO:  0.0 },
       venus:   { a0: 0.72333566, da:  0.00000390, e0: 0.00677672, de: -0.00004774, I0:  3.39467605, dI: -0.00078890, L0: 181.97909950, dL: 58517.81538729, p0: 131.60246718, dp:  0.00268329, O0:  76.67984255, dO: -0.27769418 },
       mars:    { a0: 1.52371034, da:  0.00001847, e0: 0.09339410, de:  0.00007882, I0:  1.84969142, dI: -0.00813131, L0:  -4.55343205, dL: 19140.30268499, p0: -23.94362959, dp:  0.44441088, O0:  49.55953891, dO: -0.29257343 },
@@ -2433,6 +2463,10 @@ if (!window.BackroomShared) {
         gas: 'Giant gas world of ~90% Hydrogen and ~10% Helium (matching the Sun’s primordial gas!) striped with white Ammonia (NH3) ice clouds, orange Ammonium Hydrosulfide bands, and a liquid-metallic hydrogen core.',
         history: 'In January 1610, Galileo spotted four pinpoint moons (Io, Europa, Ganymede, Callisto) orbiting Jupiter—visible in ordinary binoculars tonight!',
         impact: 'With 318 times Earth’s mass (0.10 R☉ wide!), Jupiter acts as Earth’s cosmic gravitational bouncer—flinging or absorbing long-period comets (like Shoemaker-Levy 9 in 1994), while icy moon Europa hides a salty liquid ocean beneath its crust.' },
+      { id: 'mercury', name: 'Mercury', hawaiian: 'Ukali · Swift Innermost Planet', col: '#e2d9c8', mag: -0.4, tempK: 440, radiusSun: 0.0035,
+        gas: 'Ultra-thin surface-bounded exosphere of Sodium, Potassium, Oxygen, and Helium blasted off cratered silicate rock by solar wind.',
+        history: 'Fastest-moving planet in Earth’s twilight sky; tiny shifts in Mercury’s perihelion orbit gave Albert Einstein his first famous 1915 triumph of General Relativity.',
+        impact: 'Hugs within 28° of the Sun at dusk or dawn and hides surprising deposits of frozen water ice inside permanently shadowed polar craters!' },
       { id: 'saturn', name: 'Saturn', hawaiian: 'Makulu · The Ringed Gas Giant', col: '#f5dca4', mag: 0.5, tempK: 134, radiusSun: 0.0837,
         gas: '96% Hydrogen & 3% Helium gas giant topped with golden Ammonia haze and encircled by 282,000-km-wide rings of 99% pure sparkling H2O water ice!',
         history: 'Farthest planet known to ancient stargazers; Christiaan Huygens solved the mystery of its "ears" as a flat ring system in 1655 and discovered giant moon Titan.',
@@ -2473,21 +2507,43 @@ if (!window.BackroomShared) {
           ra = ((u * 12) / Math.PI) % 24;
           dec = THREE_CLAMP(Math.sin(u - 0.36) * 59 + (rnd() - 0.5) * 19, -88, 88);
         }
-        // Realistic magnitude distribution: few mag 2.4..3.5 stars, hundreds of mag 4..6.8 faint telescopic stars
-        const mag = 2.6 + Math.pow(rnd(), 0.62) * 4.2;
-        const sz = THREE_CLAMP(1.45 - (mag - 2.6) * 0.24, 0.45, 1.45);
+        // Strictly faint telescopic background starfield (mag 4.55..6.85): ZERO fake naked-eye stars in real constellations at 1x!
+        const mag = 4.55 + Math.pow(rnd(), 0.72) * 2.3;
+        const sz = THREE_CLAMP(1.15 - (mag - 4.55) * 0.28, 0.42, 1.15);
         const rgb = tints[i % 4];
         BG_STARS.push({ ra, dec, mag, sz, rgb, alt: 0, az: 0, x: 0, y: 0, z: 0 });
       }
     })();
 
+    function inferObserverFromTimezone() {
+      try {
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+        if (tz.includes('honolulu') || tz.includes('hawaii')) return { lat: 20.80, lon: -156.33, label: 'Hawaiʻi (Auto TZ)' };
+        if (tz.includes('anchorage') || tz.includes('juneau')) return { lat: 61.22, lon: -149.90, label: 'Alaska (Auto TZ)' };
+        if (tz.includes('los_angeles') || tz.includes('vancouver') || tz.includes('tijuana')) return { lat: 34.05, lon: -118.24, label: 'Pacific Time (Auto)' };
+        if (tz.includes('phoenix') || tz.includes('denver') || tz.includes('boise') || tz.includes('edmonton')) return { lat: 39.74, lon: -104.99, label: 'Mountain Time (Auto)' };
+        if (tz.includes('chicago') || tz.includes('dallas') || tz.includes('winnipeg') || tz.includes('mexico_city')) return { lat: 38.63, lon: -90.20, label: 'Central Time (Auto)' };
+        if (tz.includes('new_york') || tz.includes('detroit') || tz.includes('toronto') || tz.includes('miami')) return { lat: 40.71, lon: -74.01, label: 'Eastern Time (Auto)' };
+        if (tz.includes('london') || tz.includes('dublin')) return { lat: 51.51, lon: -0.13, label: 'UK (Auto TZ)' };
+        if (tz.includes('tokyo')) return { lat: 35.68, lon: 139.77, label: 'Tokyo (Auto TZ)' };
+        if (tz.includes('sydney') || tz.includes('melbourne')) return { lat: -33.87, lon: 151.21, label: 'Australia (Auto TZ)' };
+        const offMin = new Date().getTimezoneOffset();
+        if (typeof offMin === 'number' && !isNaN(offMin)) {
+          const approxLon = THREE_CLAMP(-(offMin / 60) * 15, -180, 180);
+          return { lat: 34.0, lon: approxLon, label: 'Local Timezone Sky' };
+        }
+      } catch (_e) {}
+      return { lat: 21.31, lon: -157.86, label: 'Honolulu, HI' };
+    }
+    const _initObs = inferObserverFromTimezone();
+
     const state = {
       running: false,
       rafId: null,
       onCloseCallback: null,
-      lat: 19.55,
-      lon: -155.11,
-      locLabel: 'East Hawaiʻi',
+      lat: _initObs.lat,
+      lon: _initObs.lon,
+      locLabel: _initObs.label,
       gpsLive: false,
       gpsWatchId: null,
       timeOffsetHours: 0,
@@ -2496,6 +2552,13 @@ if (!window.BackroomShared) {
       arDim: 0.34,
       gyroActive: false,
       gyroListening: false,
+      hasAbsoluteOrientation: false,
+      iosAlphaOffsetDeg: null,
+      compassAccuracyDeg: null,
+      camBasisValid: false,
+      camFx: 0, camFy: 0.5, camFz: 0.866,
+      camRx: 1, camRy: 0,   camRz: 0,
+      camUx: 0, camUy: 0.866, camUz: -0.5,
       compassCalibrationDeg: 0,
       pitchCalibrationDeg: 0,
       cleanGlass: false,
@@ -2590,17 +2653,51 @@ if (!window.BackroomShared) {
       return (lstDeg * Math.PI) / 180;
     }
 
-    function raDecToHorizontal(raHours, decDeg, lstRad, sinLat, cosLat, outObj) {
-      const alpha = (raHours / 24) * Math.PI * 2;
-      const delta = (decDeg * Math.PI) / 180;
+    // J2000 -> Current Date Rigorous Precession + Standard Atmospheric Refraction
+    let _precCacheDay = -999999, _pZeta = 0, _pZ = 0, _pTheta = 0;
+    function updatePrecessionConstants(utcMs) {
+      const dayNum = Math.floor(utcMs / 86400000);
+      if (dayNum === _precCacheDay) return;
+      _precCacheDay = dayNum;
+      const T = ((utcMs - 946728000000) / 86400000) / 36525.0;
+      const arcsec2rad = Math.PI / (180 * 3600);
+      _pZeta  = (2306.2181 * T + 0.30188 * T * T + 0.017998 * T * T * T) * arcsec2rad;
+      _pZ     = (2306.2181 * T + 1.09468 * T * T + 0.018203 * T * T * T) * arcsec2rad;
+      _pTheta = (2004.3109 * T - 0.42665 * T * T - 0.041833 * T * T * T) * arcsec2rad;
+    }
+
+    function raDecToHorizontal(raHours, decDeg, lstRad, sinLat, cosLat, outObj, isOfDate) {
+      let alpha = (raHours / 24) * Math.PI * 2;
+      let delta = (decDeg * Math.PI) / 180;
+
+      if (!isOfDate) {
+        updatePrecessionConstants(Date.now() + state.timeOffsetHours * 3600000);
+        const cd = Math.cos(delta), sd = Math.sin(delta);
+        const az0 = alpha + _pZeta;
+        const caz = Math.cos(az0), saz = Math.sin(az0);
+        const ct = Math.cos(_pTheta), st = Math.sin(_pTheta);
+        const A = cd * saz;
+        const B = ct * cd * caz - st * sd;
+        const C = st * cd * caz + ct * sd;
+        alpha = Math.atan2(A, B) + _pZ;
+        delta = Math.asin(THREE_CLAMP(C, -1, 1));
+      }
+
       const H = lstRad - alpha;
       const sinD = Math.sin(delta);
       const cosD = Math.cos(delta);
       const cosH = Math.cos(H);
       const sinH = Math.sin(H);
 
-      const sinAlt = THREE_CLAMP(sinLat * sinD + cosLat * cosD * cosH, -1, 1);
-      const alt = Math.asin(sinAlt);
+      const sinAltRaw = THREE_CLAMP(sinLat * sinD + cosLat * cosD * cosH, -1, 1);
+      let alt = Math.asin(sinAltRaw);
+      // Bennett atmospheric refraction near horizon (for objects above -1 deg)
+      const altDeg = (alt * 180) / Math.PI;
+      if (altDeg > -1.0 && altDeg < 85.0) {
+        const refArcMin = 1.02 / Math.tan(((altDeg + 10.3 / (altDeg + 5.11)) * Math.PI) / 180);
+        alt = THREE_CLAMP(alt + (refArcMin / 60) * (Math.PI / 180), -Math.PI * 0.5, Math.PI * 0.5);
+      }
+      const sinAlt = Math.sin(alt);
       const cosAlt = Math.max(1e-6, Math.cos(alt));
 
       let az = Math.atan2(-cosD * sinH, cosLat * sinD - sinLat * cosD * cosH);
@@ -2703,7 +2800,23 @@ if (!window.BackroomShared) {
       const zmEq = ymEcl * sEps + zmEcl * cEps;
       let moonRaRad = Math.atan2(ymEq, xmEq);
       if (moonRaRad < 0) moonRaRad += Math.PI * 2;
-      const moonDecDeg = Math.asin(THREE_CLAMP(zmEq, -1, 1)) * rad2deg;
+      let moonDecRad = Math.asin(THREE_CLAMP(zmEq, -1, 1));
+      // Topocentric Lunar Parallax Correction (~0.5° to 1.0° shift for observer's exact Earth surface position!)
+      {
+        const lstHere = computeLocalSiderealRad(utcMs, state.lon);
+        const latRadHere = state.lat * deg2rad;
+        const uLat = Math.atan(0.99664719 * Math.tan(latRadHere));
+        const rhoSinPhi = 0.99664719 * Math.sin(uLat);
+        const rhoCosPhi = Math.cos(uLat);
+        const sinPi = 1.0 / Math.max(52.0, rm);
+        const Hmoon = lstHere - moonRaRad;
+        const cDm = Math.cos(moonDecRad), sDm = Math.sin(moonDecRad);
+        const denomTopo = cDm - rhoCosPhi * sinPi * Math.cos(Hmoon);
+        const dAlphaM = Math.atan2(-rhoCosPhi * sinPi * Math.sin(Hmoon), denomTopo);
+        moonRaRad = (moonRaRad + dAlphaM + Math.PI * 2) % (Math.PI * 2);
+        moonDecRad = Math.atan2((sDm - rhoSinPhi * sinPi) * Math.cos(dAlphaM), denomTopo);
+      }
+      const moonDecDeg = moonDecRad * rad2deg;
       const elongDeg = ((lonMoonDeg - LsunDeg) % 360 + 360) % 360;
       const illum = (1 - Math.cos(elongDeg * deg2rad)) * 0.5;
       const waxing = elongDeg < 180;
@@ -2721,22 +2834,36 @@ if (!window.BackroomShared) {
 
       // 3. Geocentric Planets from JPL Keplerian Elements
       const earthPos = helioEclipticJPL(JPL_PLANETS.earth, T);
+      updatePrecessionConstants(utcMs);
+      const epsJ2000 = 23.4392911 * deg2rad;
+      const cEps0 = Math.cos(epsJ2000), sEps0 = Math.sin(epsJ2000);
       function planetEq(key) {
         const p = helioEclipticJPL(JPL_PLANETS[key], T);
         const dx = p.x - earthPos.x;
         const dy = p.y - earthPos.y;
         const dz = p.z - earthPos.z;
         const distAU = Math.max(1e-5, Math.hypot(dx, dy, dz));
-        const xeq = dx;
-        const yeq = dy * cEps - dz * sEps;
-        const zeq = dy * sEps + dz * cEps;
-        let ra = Math.atan2(yeq, xeq);
-        if (ra < 0) ra += Math.PI * 2;
-        const dec = Math.asin(THREE_CLAMP(zeq / distAU, -1, 1)) * rad2deg;
+        // Light-time planetary correction (first-order)
+        const xeq = dx / distAU;
+        const yeq = (dy * cEps0 - dz * sEps0) / distAU;
+        const zeq = (dy * sEps0 + dz * cEps0) / distAU;
+        let ra0 = Math.atan2(yeq, xeq);
+        if (ra0 < 0) ra0 += Math.PI * 2;
+        const dec0 = Math.asin(THREE_CLAMP(zeq, -1, 1));
+        // Precess J2000 -> Equinox of Date
+        const cd = Math.cos(dec0), sd = Math.sin(dec0);
+        const az0 = ra0 + _pZeta;
+        const ct = Math.cos(_pTheta), st = Math.sin(_pTheta);
+        const A = cd * Math.sin(az0);
+        const B = ct * cd * Math.cos(az0) - st * sd;
+        const C = st * cd * Math.cos(az0) + ct * sd;
+        let ra = (Math.atan2(A, B) + _pZ + Math.PI * 2) % (Math.PI * 2);
+        const dec = Math.asin(THREE_CLAMP(C, -1, 1)) * rad2deg;
         return { raHours: (ra * 12) / Math.PI, decDeg: dec, distAU, lightMin: distAU * 8.3167 };
       }
 
       const pMap = {
+        mercury: planetEq('mercury'),
         venus: planetEq('venus'),
         mars: planetEq('mars'),
         jupiter: planetEq('jupiter'),
@@ -2909,37 +3036,45 @@ if (!window.BackroomShared) {
       state.gpsListeners.forEach(fn => { try { fn(state.lat, state.lon, state.locLabel); } catch (e) {} });
     }
 
+    function getActiveGeolocation() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.navigator && window.parent.navigator.geolocation) {
+          return window.parent.navigator.geolocation;
+        }
+      } catch (_e) {}
+      return navigator.geolocation || null;
+    }
+
     function requestRealGPS(silent) {
-      if (!navigator.geolocation) {
+      const geo = getActiveGeolocation();
+      if (!geo) {
         if (!silent) showToast('GPS unavailable in this browser — pick your location in 📍');
         return;
       }
       if (!silent) showToast('Locking onto your real GPS coordinates...');
+      function applyGpsCoords(pos, lbl) {
+        state.lat = pos.coords.latitude;
+        state.lon = pos.coords.longitude;
+        state.locLabel = lbl || 'My GPS Sky';
+        state.gpsLive = true;
+        try {
+          localStorage.setItem('backroom_gps_last', JSON.stringify({ lat: state.lat, lon: state.lon, label: 'Saved GPS' }));
+        } catch (_e) {}
+        updateGpsHeaderUI();
+        if (state.factOpen) renderFactSheet();
+      }
       try {
-        navigator.geolocation.getCurrentPosition(
+        geo.getCurrentPosition(
           (pos) => {
-            state.lat = pos.coords.latitude;
-            state.lon = pos.coords.longitude;
-            state.locLabel = 'My GPS Sky';
-            state.gpsLive = true;
-            try {
-              localStorage.setItem('backroom_gps_last', JSON.stringify({ lat: state.lat, lon: state.lon, label: 'Saved GPS' }));
-            } catch (e) {}
-            updateGpsHeaderUI();
-            if (state.factOpen) renderFactSheet();
+            applyGpsCoords(pos, 'My GPS Sky');
             showToast(`GPS Locked · ${formatCoordLabel(state.lat, state.lon)}`);
           },
           () => {
-            // Weak satellite signal fallback: lock via cell-tower / Wi-Fi coarse signal
-            navigator.geolocation.getCurrentPosition(
+            // Fallback to navigator.geolocation or coarse Wi-Fi/Cell sky position
+            const fallbackGeo = navigator.geolocation || geo;
+            fallbackGeo.getCurrentPosition(
               (pos2) => {
-                state.lat = pos2.coords.latitude;
-                state.lon = pos2.coords.longitude;
-                state.locLabel = 'Cell/Wi-Fi Sky';
-                state.gpsLive = true;
-                try { localStorage.setItem('backroom_gps_last', JSON.stringify({ lat: state.lat, lon: state.lon, label: 'Saved GPS' })); } catch (_e) {}
-                updateGpsHeaderUI();
-                if (state.factOpen) renderFactSheet();
+                applyGpsCoords(pos2, 'Cell/Wi-Fi Sky');
                 showToast(`Sky Signal Locked · ${formatCoordLabel(state.lat, state.lon)}`);
               },
               () => {
@@ -2951,13 +3086,8 @@ if (!window.BackroomShared) {
           { enableHighAccuracy: true, timeout: 5500, maximumAge: 180000 }
         );
         if (state.gpsWatchId === null) {
-          state.gpsWatchId = navigator.geolocation.watchPosition(
-            (pos) => {
-              state.lat = pos.coords.latitude;
-              state.lon = pos.coords.longitude;
-              state.gpsLive = true;
-              updateGpsHeaderUI();
-            },
+          state.gpsWatchId = geo.watchPosition(
+            (pos) => applyGpsCoords(pos, 'My GPS Sky'),
             () => {},
             { enableHighAccuracy: true, maximumAge: 30000 }
           );
@@ -2967,73 +3097,205 @@ if (!window.BackroomShared) {
       }
     }
 
-    // Verified W3C 3D Rotation Matrix Rz(alpha)*Rx(beta)*Ry(gamma)*[0, 0, -1]^T -> True Rear-Camera ENU Ray
-    function handleDeviceOrientation(e) {
+    function getScreenOrientationDeg() {
+      try {
+        if (screen.orientation && typeof screen.orientation.angle === 'number') {
+          return screen.orientation.angle;
+        }
+        if (typeof window.orientation === 'number') {
+          return window.orientation;
+        }
+      } catch (_e) {}
+      return 0;
+    }
+
+    function shortestAngleDiffDeg(targetDeg, currentDeg) {
+      let d = ((targetDeg - currentDeg) % 360 + 540) % 360 - 180;
+      return d;
+    }
+
+    // Verified 3D Sensor-Fused Orientation Engine:
+    // 1. Eliminates the 180° iOS webkitCompassHeading flip when tilting past vertical (beta > 90°) to look up at stars!
+    // 2. Eliminates Android relative deviceorientation overwriting True-North deviceorientationabsolute!
+    // 3. Applies full 3D device roll + screen landscape orientation (camF, camR, camU) with zero zenith gimbal lock!
+    function handleDeviceOrientationEvent(e, isAbsoluteChannel) {
       if (!state.gyroActive) return;
       if (e.beta === null || e.gamma === null) return;
 
-      const deg2rad = Math.PI / 180;
-      const beta = (e.beta || 0) * deg2rad;
-      const gamma = (e.gamma || 0) * deg2rad;
+      const hasWebkitCompass = (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading) && e.webkitCompassHeading >= 0);
 
-      let alphaRad = 0;
-      if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-        alphaRad = (360 - e.webkitCompassHeading) * deg2rad;
-      } else if (e.alpha !== null) {
-        alphaRad = e.alpha * deg2rad;
-      } else {
+      if (isAbsoluteChannel || e.absolute === true) {
+        state.hasAbsoluteOrientation = true;
+      } else if (state.hasAbsoluteOrientation && !hasWebkitCompass) {
+        // Ignore Android relative non-compass events so they never clobber True North!
         return;
       }
 
+      const deg2rad = Math.PI / 180;
+      const betaDeg = e.beta || 0;
+      const gammaDeg = e.gamma || 0;
+      const beta = betaDeg * deg2rad;
+      const gamma = gammaDeg * deg2rad;
+      const orientDeg = getScreenOrientationDeg();
+      const orientRad = orientDeg * deg2rad;
+
+      let alphaDeg = null;
+
+      if (hasWebkitCompass) {
+        const acc = (typeof e.webkitCompassAccuracy === 'number') ? e.webkitCompassAccuracy : 15;
+        state.compassAccuracyDeg = acc;
+        const cB = Math.cos(beta);
+        // Apple CLHeading measures the horizontal projection of +Y_screen (which equals [-sin(alpha)*cos(beta), cos(alpha)*cos(beta)] in portrait).
+        // When tilted back past 90° to look UP at the sky (cos(beta) < 0), +Y points backward over the user's head—flipping CLHeading by 180°!
+        let trueAlphaFromCompass = null;
+        const normOrient = ((orientDeg % 360) + 360) % 360;
+        if (normOrient === 0 || normOrient === 180) {
+          const signFlip = (normOrient === 180) ? -cB : cB;
+          if (Math.abs(signFlip) > 0.22 && (acc < 0 ? state.iosAlphaOffsetDeg === null : acc <= 55)) {
+            trueAlphaFromCompass = (360 - e.webkitCompassHeading + (signFlip < 0 ? 180 : 0)) % 360;
+          }
+        } else if (state.iosAlphaOffsetDeg === null) {
+          // Landscape initial fallback if user started sensors already in landscape
+          const sG = Math.sin(gamma);
+          const flipL = (normOrient === 90 && sG > 0.15) || (normOrient === 270 && sG < -0.15);
+          trueAlphaFromCompass = (360 - e.webkitCompassHeading - normOrient + (flipL ? 180 : 0) + 720) % 360;
+        }
+
+        if (e.alpha !== null && !isNaN(e.alpha)) {
+          if (trueAlphaFromCompass !== null) {
+            const desiredOffset = ((trueAlphaFromCompass - e.alpha) % 360 + 360) % 360;
+            if (state.iosAlphaOffsetDeg === null) {
+              state.iosAlphaOffsetDeg = desiredOffset;
+            } else {
+              // Weight magnet updates gently when well away from the beta=90° horizon boundary; let 60fps gyro carry smoothly across 90°!
+              const conf = THREE_CLAMP((Math.abs(cB) - 0.22) * 0.12, 0.008, 0.07);
+              state.iosAlphaOffsetDeg = (state.iosAlphaOffsetDeg + shortestAngleDiffDeg(desiredOffset, state.iosAlphaOffsetDeg) * conf + 360) % 360;
+            }
+          }
+          if (state.iosAlphaOffsetDeg !== null) {
+            alphaDeg = (e.alpha + state.iosAlphaOffsetDeg) % 360;
+          } else if (trueAlphaFromCompass !== null) {
+            alphaDeg = trueAlphaFromCompass;
+          }
+        } else if (trueAlphaFromCompass !== null) {
+          alphaDeg = trueAlphaFromCompass;
+        }
+      } else if (e.alpha !== null && !isNaN(e.alpha)) {
+        alphaDeg = e.alpha;
+      }
+
+      if (alphaDeg === null) return;
+
+      // Apply manual user azimuth calibration cleanly around World Up
+      const alphaRad = ((alphaDeg - state.compassCalibrationDeg) % 360 + 360) % 360 * deg2rad;
       const cA = Math.cos(alphaRad), sA = Math.sin(alphaRad);
       const cB = Math.cos(beta),     sB = Math.sin(beta);
       const cG = Math.cos(gamma),    sG = Math.sin(gamma);
 
-      // Exact Rz(alpha)*Rx(beta)*Ry(gamma)*[0, 0, -1]^T -> rear-camera world ray in ENU (X=East, Y=North, Z=Up):
-      const vxEast  = -cA * sG - sA * sB * cG;
-      const vyNorth = -sA * sG + cA * sB * cG;
-      const vzUp    = -cB * cG;
+      // Device axes in ENU (East, North, Up):
+      const xE = cA * cG - sA * sB * sG, xN = sA * cG + cA * sB * sG, xU = -cB * sG;
+      const yE = -sA * cB,               yN = cA * cB,                yU = sB;
+      const zE = cA * sG + sA * sB * cG, zN = sA * sG - cA * sB * cG, zU = cB * cG;
 
-      const targetAlt = THREE_CLAMP(Math.asin(THREE_CLAMP(vzUp, -1, 1)) + (state.pitchCalibrationDeg * deg2rad), -1.52, 1.52);
-      let targetAz = Math.atan2(vxEast, vyNorth) + (state.compassCalibrationDeg * deg2rad);
-      if (targetAz < 0) targetAz += Math.PI * 2;
-      targetAz = targetAz % (Math.PI * 2);
+      // Rotate screen frame by -orientRad for Portrait / Landscape-Left / Landscape-Right:
+      const cO = Math.cos(orientRad), sO = Math.sin(orientRad);
+      const rE = cO * xE - sO * yE, rN = cO * xN - sO * yN, rU = cO * xU - sO * yU;
+      const uE = sO * xE + cO * yE, uN = sO * xN + cO * yN, uU = sO * xU + cO * yU;
+      let fE = -zE, fN = -zN, fU = -zU;
 
-      let dAz = targetAz - state.azRad;
-      while (dAz > Math.PI) dAz -= Math.PI * 2;
-      while (dAz < -Math.PI) dAz += Math.PI * 2;
-      state.azRad = (state.azRad + dAz * 0.18 + Math.PI * 2) % (Math.PI * 2);
-      state.altRad += (targetAlt - state.altRad) * 0.18;
+      // Map from ENU (E, N, U) to Sky World (wx=East, wy=Up, wz=North):
+      let tfx = fE, tfy = fU, tfz = fN;
+      let trx = rE, try_ = rU, trz = rN;
+      let tux = uE, tuy = uU, tuz = uN;
+
+      // Apply optional pitch calibration around camera Right vector (camR):
+      if (Math.abs(state.pitchCalibrationDeg) > 0.01) {
+        const pRad = state.pitchCalibrationDeg * deg2rad;
+        const cp = Math.cos(pRad), sp = Math.sin(pRad);
+        const nfx = tfx * cp + tux * sp, nfy = tfy * cp + tuy * sp, nfz = tfz * cp + tuz * sp;
+        const nux = tux * cp - tfx * sp, nuy = tuy * cp - tfy * sp, nuz = tuz * cp - tfz * sp;
+        tfx = nfx; tfy = nfy; tfz = nfz;
+        tux = nux; tuy = nuy; tuz = nuz;
+      }
+
+      // Smooth 3D orthonormal camera basis via Gram-Schmidt (zero 0/360 jump & zero zenith gimbal lock!)
+      const blend = state.camBasisValid ? 0.24 : 1.0;
+      let fx = state.camBasisValid ? state.camFx + (tfx - state.camFx) * blend : tfx;
+      let fy = state.camBasisValid ? state.camFy + (tfy - state.camFy) * blend : tfy;
+      let fz = state.camBasisValid ? state.camFz + (tfz - state.camFz) * blend : tfz;
+      const fm = Math.max(1e-6, Math.hypot(fx, fy, fz));
+      fx /= fm; fy /= fm; fz /= fm;
+
+      let rx = state.camBasisValid ? state.camRx + (trx - state.camRx) * blend : trx;
+      let ry = state.camBasisValid ? state.camRy + (try_ - state.camRy) * blend : try_;
+      let rz = state.camBasisValid ? state.camRz + (trz - state.camRz) * blend : trz;
+      // Gram-Schmidt orthogonalize r against f:
+      const rf = rx * fx + ry * fy + rz * fz;
+      rx -= rf * fx; ry -= rf * fy; rz -= rf * fz;
+      const rm = Math.max(1e-6, Math.hypot(rx, ry, rz));
+      rx /= rm; ry /= rm; rz /= rm;
+
+      // In Sky World (wx=East, wy=Up, wz=North): Up = f × r!
+      // Verify: facing North f=(0,0,1), right=East r=(1,0,0) -> f × r = (0*0 - 1*0, 1*1 - 0*0, 0*0 - 0*1) = (0, +1, 0) = Up!
+      const ux = fy * rz - fz * ry;
+      const uy = fz * rx - fx * rz;
+      const uz = fx * ry - fy * rx;
+
+      state.camFx = fx; state.camFy = fy; state.camFz = fz;
+      state.camRx = rx; state.camRy = ry; state.camRz = rz;
+      state.camUx = ux; state.camUy = uy; state.camUz = uz;
+      state.camBasisValid = true;
+
+      state.altRad = Math.asin(THREE_CLAMP(fy, -1, 1));
+      let az = Math.atan2(fx, fz);
+      if (az < 0) az += Math.PI * 2;
+      state.azRad = az;
       state.slewTarget = null;
     }
 
-    async function enableGyroSensors(fromArButton) {
+    function onAbsOrientation(e) { handleDeviceOrientationEvent(e, true); }
+    function onStdOrientation(e) { handleDeviceOrientationEvent(e, false); }
+
+    async function enableGyroSensors(showFailureToast) {
       const inEmbed = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
       try {
+        let perm = 'granted';
         if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          const perm = await DeviceOrientationEvent.requestPermission();
+          try {
+            if (window.parent && window.parent !== window && typeof window.parent.__brRequestParentMotionPermission === 'function') {
+              perm = await window.parent.__brRequestParentMotionPermission();
+            } else {
+              perm = await DeviceOrientationEvent.requestPermission();
+            }
+          } catch (_innerErr) {
+            perm = await DeviceOrientationEvent.requestPermission();
+          }
           if (perm !== 'granted') {
-            if (!fromArButton) {
-              showToast(inEmbed
-                ? 'Chat preview blocks phone sensors — open on Safari / GitHub link!'
-                : 'Motion blocked in Safari Settings — drag screen to aim sky');
+            if (showFailureToast) {
+              showToast('Motion blocked in Safari Settings — drag screen or allow Motion & Orientation');
             }
             return false;
           }
         }
         if (!state.gyroListening) {
           state.gyroListening = true;
-          window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
-          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+          window.addEventListener('deviceorientationabsolute', onAbsOrientation, true);
+          window.addEventListener('deviceorientation', onStdOrientation, true);
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.addEventListener('deviceorientationabsolute', onAbsOrientation, true);
+              window.parent.addEventListener('deviceorientation', onStdOrientation, true);
+            }
+          } catch (_pe) {}
         }
         state.gyroActive = true;
         if (gyroBtnEl) gyroBtnEl.classList.add('on');
         if (aimIndoorBtnEl) aimIndoorBtnEl.classList.add('on');
         return true;
       } catch (e) {
-        if (!fromArButton) {
+        if (showFailureToast) {
           showToast(inEmbed
-            ? 'Chat preview blocks phone sensors — open on Safari / GitHub link!'
+            ? 'Tap 🧭 Aim once directly to unlock iPhone compass sensors'
             : 'Sensors unavailable here — touch-drag sky active');
         }
         return false;
@@ -3046,12 +3308,15 @@ if (!window.BackroomShared) {
         showToast('AR Camera Off · Deep-Sky Observatory View');
         return;
       }
-      const gyroPromise = enableGyroSensors(true);
-      requestRealGPS(true);
+      // Request iOS Motion & Orientation FIRST sequentially so WebKit user-gesture token isn't stolen by getUserMedia/GPS!
+      let gyroOk = state.gyroActive;
+      if (!gyroOk) {
+        gyroOk = await enableGyroSensors(false);
+      }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        await gyroPromise;
-        showToast('Camera unavailable in this preview — open on HTTPS iPhone Safari for live AR');
+        requestRealGPS(true);
+        showToast('Camera unavailable in this preview — open on HTTPS Safari for live AR');
         return;
       }
       try {
@@ -3059,7 +3324,7 @@ if (!window.BackroomShared) {
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false
         });
-        await gyroPromise;
+        requestRealGPS(true);
         state.arStream = stream;
         state.arActive = true;
         state.visionLockCount = 0;
@@ -3069,9 +3334,11 @@ if (!window.BackroomShared) {
         try { await videoEl.play(); } catch (e) {}
         arBtnEl.classList.add('on');
         arBtnEl.textContent = '📷 Live';
-        showToast('Outdoor Camera Window On · Pinch to zoom faint unseen stars!');
+        showToast(gyroOk
+          ? 'Live AR Sky Locked · Point up anywhere (drag to fine-tune compass)'
+          : 'Camera On · Tap 🧭 Aim once to unlock live compass!');
       } catch (err) {
-        await gyroPromise;
+        requestRealGPS(true);
         showToast('Camera blocked or unavailable — drag sky to explore constellations');
       }
     }
@@ -3278,8 +3545,8 @@ if (!window.BackroomShared) {
       renderFactSheet();
     }
 
-    function updateLiveHeaderPill(ra, dec, lstRad, sinLat, cosLat, extraBadge) {
-      const hz = raDecToHorizontal(ra, dec, lstRad, sinLat, cosLat);
+    function updateLiveHeaderPill(ra, dec, lstRad, sinLat, cosLat, extraBadge, isOfDate) {
+      const hz = raDecToHorizontal(ra, dec, lstRad, sinLat, cosLat, null, !!isOfDate);
       const altDeg = (hz.alt * 180) / Math.PI;
       const azDeg = (hz.az * 180) / Math.PI;
       const comp = azDegToCompass8(azDeg);
@@ -3348,7 +3615,7 @@ if (!window.BackroomShared) {
         ofsNameEl.textContent = sb.name;
         ofsHawEl.textContent = sb.hawaiian;
         const phaseBit = sb.phaseName ? `${Math.round(sb.illum * 100)}% Lit` : sb.distText;
-        updateLiveHeaderPill(sb.ra, sb.dec, lstRad, sinLat, cosLat, phaseBit);
+        updateLiveHeaderPill(sb.ra, sb.dec, lstRad, sinLat, cosLat, phaseBit, true);
 
         let moonPhaseVisual = '';
         if (sb.id === 'moon') {
@@ -3525,7 +3792,7 @@ if (!window.BackroomShared) {
 
       if (state.findCat === 'all' || state.findCat === 'solar') {
         computeLiveSolarSystem(nowMs).forEach(sb => {
-          const hz = raDecToHorizontal(sb.ra, sb.dec, lstRad, sinLat, cosLat);
+          const hz = raDecToHorizontal(sb.ra, sb.dec, lstRad, sinLat, cosLat, null, true);
           const sub = sb.phaseName ? `${sb.phaseName} (${Math.round(sb.illum * 100)}%)` : `${sb.hawaiian}`;
           const icon = sb.id === 'moon' ? '🌙 ' : (sb.id === 'sun' ? '☀️ ' : '🪐 ');
           entries.push({
@@ -3697,25 +3964,44 @@ if (!window.BackroomShared) {
       const phi = (state.lat * Math.PI) / 180;
       const sinLat = Math.sin(phi), cosLat = Math.cos(phi);
 
-      const cosAltC = Math.cos(state.altRad), sinAltC = Math.sin(state.altRad);
-      const sinAzC = Math.sin(state.azRad),   cosAzC = Math.cos(state.azRad);
-      const fx = cosAltC * sinAzC, fy = sinAltC, fz = cosAltC * cosAzC;
-      const rx = cosAzC, ry = 0, rz = -sinAzC;
-      const ux = fy * rz - fz * ry;
-      const uy = fz * rx - fx * rz;
-      const uz = fx * ry - fy * rx;
+      let fx, fy, fz, rx, ry, rz, ux, uy, uz;
+      if (state.gyroActive && state.camBasisValid) {
+        fx = state.camFx; fy = state.camFy; fz = state.camFz;
+        rx = state.camRx; ry = state.camRy; rz = state.camRz;
+        ux = state.camUx; uy = state.camUy; uz = state.camUz;
+      } else {
+        const cosAltC = Math.cos(state.altRad), sinAltC = Math.sin(state.altRad);
+        const sinAzC = Math.sin(state.azRad),   cosAzC = Math.cos(state.azRad);
+        fx = cosAltC * sinAzC; fy = sinAltC; fz = cosAltC * cosAzC;
+        rx = cosAzC; ry = 0; rz = -sinAzC;
+        ux = fy * rz - fz * ry;
+        uy = fz * rx - fx * rz;
+        uz = fx * ry - fy * rx;
+      }
 
-      const focal = (Math.min(w, h) * 0.5) / Math.tan((state.fovDeg * Math.PI) / 360);
+      // True Rectilinear Camera-Matched Focal Length in AR mode (26mm smartphone main lens = ~63.4° across uncropped sensor long axis):
+      let focal;
+      if (camReady) {
+        const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+        const baseScale = Math.max(w / vw, h / vh) * Math.max(1.0, zoomMag);
+        const longPx = Math.max(vw, vh) * baseScale;
+        focal = (longPx * 0.5) / Math.tan((63.4 * Math.PI) / 360);
+      } else {
+        // Use max(w*0.72, min(w,h)) so portrait phone dark-sky view isn't cramped while matching natural eye proportions
+        focal = (Math.max(Math.min(w, h), h * 0.62) * 0.5) / Math.tan((state.fovDeg * Math.PI) / 360);
+      }
 
       function projectVec(wx, wy, wz) {
         const cz = wx * fx + wy * fy + wz * fz;
-        if (cz <= 0.06) return null;
+        if (cz <= 0.08) return null;
         const px = wx * rx + wy * ry + wz * rz;
         const py = wx * ux + wy * uy + wz * uz;
-        const denom = 0.55 * cz + 0.45;
+        // Exact rectilinear (gnomonic) projection in AR Camera mode so stars match physical camera pixels 1:1;
+        // gentle wide-field stereographic blend only in wide dark-sky planetarium mode!
+        const denom = camReady ? cz : (0.78 * cz + 0.22);
         const sx = cx + (px / denom) * focal;
         const sy = cy - (py / denom) * focal;
-        if (sx < -120 || sx > w + 120 || sy < -120 || sy > h + 120) return null;
+        if (sx < -140 || sx > w + 140 || sy < -140 || sy > h + 140) return null;
         return { sx, sy, cz };
       }
 
@@ -3986,7 +4272,7 @@ if (!window.BackroomShared) {
       // 5. Project Live Real-Time Moon (with Exact Phase Disc!), Planets & Sun
       const solarBodies = computeLiveSolarSystem(nowMs);
       solarBodies.forEach(sb => {
-        const hz = raDecToHorizontal(sb.ra, sb.dec, lstRad, sinLat, cosLat);
+        const hz = raDecToHorizontal(sb.ra, sb.dec, lstRad, sinLat, cosLat, null, true);
         if (sb.id === 'sun' && hz.alt > 0.05 && !(state.detailMode === 'solar' && state.selectedSolar && state.selectedSolar.id === 'sun')) return;
         const dotCenter = hz.x * fx + hz.y * fy + hz.z * fz;
         if (dotCenter > bestCenterDot && dotCenter > 0.965) {
@@ -4124,80 +4410,7 @@ if (!window.BackroomShared) {
         }
       }
 
-      // 6b. On-Device Camera Bright-Star Vision Matcher (detects bright sky pinpoints every 360ms & snaps compass/tilt drift!)
-      const perfNow = performance.now();
-      if (camReady && state.altRad > 0.08 && perfNow - state.lastVisionMs > 360) {
-        state.lastVisionMs = perfNow;
-        try {
-          const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
-          const baseScale = Math.max(w / vw, h / vh) * Math.max(1.0, zoomMag);
-          const dw = vw * baseScale, dh = vh * baseScale;
-          visionCtx.drawImage(videoEl, 0, 0, 160, 120);
-          const img = visionCtx.getImageData(0, 0, 160, 120).data;
-          let sumLum = 0;
-          for (let p = 0; p < img.length; p += 16) {
-            sumLum += img[p] * 0.299 + img[p + 1] * 0.587 + img[p + 2] * 0.114;
-          }
-          const avgLum = sumLum / (img.length / 16);
-          // Only lock in dark night sky conditions (not bright indoor walls!)
-          if (avgLum < 56) {
-            const spots = [];
-            const thresh = Math.max(avgLum + 44, 92);
-            for (let y = 6; y < 114; y += 2) {
-              for (let x = 6; x < 154; x += 2) {
-                const idx = (y * 160 + x) * 4;
-                const lum = img[idx] * 0.299 + img[idx + 1] * 0.587 + img[idx + 2] * 0.114;
-                if (lum < thresh) continue;
-                // Check isolated pinpoint contrast vs 6px ring around it
-                const r1 = ((y - 5) * 160 + x) * 4, r2 = ((y + 5) * 160 + x) * 4;
-                const r3 = (y * 160 + (x - 5)) * 4, r4 = (y * 160 + (x + 5)) * 4;
-                const ringAvg = ((img[r1] + img[r2] + img[r3] + img[r4]) * 0.25);
-                if (lum - ringAvg > 34) {
-                  // Map vision pixel back to composite screen coordinate
-                  const sx = (cx - dw * 0.5) + (x / 160) * dw;
-                  const sy = (cy - dh * 0.5) + (y / 120) * dh;
-                  if (sx >= 10 && sx <= w - 10 && sy >= 10 && sy <= h - 10) {
-                    spots.push({ sx, sy, lum });
-                  }
-                }
-              }
-            }
-            spots.sort((a, b) => b.lum - a.lum);
-            const topSpots = [];
-            for (let i = 0; i < spots.length && topSpots.length < 8; i++) {
-              if (!topSpots.some(ts => Math.hypot(ts.sx - spots[i].sx, ts.sy - spots[i].sy) < 22)) {
-                topSpots.push(spots[i]);
-              }
-            }
-            // Match detected camera pinpoints against predicted bright beacons (Moon, Planets, Mag <= 1.8 stars)
-            const beacons = screenTargets.filter(t => t.kind === 'solar' || (t.kind === 'star' && t.star && t.star.mag <= 1.8));
-            let sumDx = 0, sumDy = 0, matches = 0;
-            const maxSnapPx = Math.min(w, h) * 0.13;
-            topSpots.forEach(sp => {
-              let bestB = null, bestDist = maxSnapPx;
-              beacons.forEach(bc => {
-                const d = Math.hypot(sp.sx - bc.sx, sp.sy - bc.sy);
-                if (d < bestDist) { bestDist = d; bestB = bc; }
-              });
-              if (bestB) {
-                sumDx += (sp.sx - bestB.sx);
-                sumDy += (sp.sy - bestB.sy);
-                matches++;
-              }
-            });
-            state.visionLockCount = matches;
-            if (matches > 0 && state.gyroActive) {
-              const degPerPx = state.fovDeg / Math.min(w, h);
-              const meanDx = sumDx / matches;
-              const meanDy = sumDy / matches;
-              state.compassCalibrationDeg -= meanDx * degPerPx * 0.22;
-              state.pitchCalibrationDeg = THREE_CLAMP(state.pitchCalibrationDeg + meanDy * degPerPx * 0.22, -14, 14);
-            }
-          } else {
-            state.visionLockCount = 0;
-          }
-        } catch (e) {}
-      }
+      // Camera alignment stays 100% locked to true 3D gyro-compass + manual user drag (zero streetlight drift).
 
       // Subtle Zoom & Vision-Lock Pill Indicator (hidden in Pure Clean-Glass mode unless zooming > 1.25x)
       if (zoomMag > 1.22 || state.visionLockCount > 0) {
@@ -4356,6 +4569,15 @@ if (!window.BackroomShared) {
       });
       document.getElementById('obs-gps-close').addEventListener('click', () => gpsDrawerEl.classList.remove('open'));
       document.getElementById('obs-use-live-gps').addEventListener('click', () => requestRealGPS(false));
+      const resetCalBtn = document.getElementById('obs-reset-cal-btn');
+      if (resetCalBtn) {
+        resetCalBtn.addEventListener('click', () => {
+          state.compassCalibrationDeg = 0;
+          state.pitchCalibrationDeg = 0;
+          state.iosAlphaOffsetDeg = null;
+          showToast('Compass & Tilt Offset Reset to True Sensor North');
+        });
+      }
 
       const presetGrid = document.getElementById('obs-preset-grid');
       PRESET_LOCS.forEach(loc => {

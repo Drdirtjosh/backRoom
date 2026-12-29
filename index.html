@@ -502,10 +502,13 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     navigator.serviceWorker.register('sw.js').then(function (reg) {
       setTimeout(function () {
         try {
+          var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          if (conn && (conn.saveData || /^(slow-2g|2g|3g)$/i.test(conn.effectiveType || ''))) return;
+          if (window.__brTreehousePaused) return;
           var sw = reg.active || reg.waiting || reg.installing;
           if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
         } catch (_e) {}
-      }, 2800);
+      }, 22000);
     }).catch(function () {});
   });
 }
@@ -1868,6 +1871,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="34" y="24" width="92" height="52" rx="10" fill="#0d1b2a" stroke="#39ff14" stroke-width="2"/><text x="80" y="57" text-anchor="middle" fill="#fef3c7" font-size="22" font-weight="900" font-family="sans-serif">10.0</text></svg>
         <div class="br-app-tile-name">Olympic Cards</div>
       </button>
+      <button class="br-app-tile" data-openapp="lab_microscope" data-opentab="" type="button">
+        <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#081512"/><circle cx="80" cy="48" r="32" fill="#102b22" stroke="#ffd166" stroke-width="2"/><rect x="56" y="76" width="48" height="8" rx="4" fill="#334155"/><path d="M88 76 C104 72 106 44 88 34" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/><rect x="64" y="54" width="32" height="4" rx="2" fill="#e2e8f0"/><rect x="73" y="20" width="10" height="22" rx="3" transform="rotate(-22 78 31)" fill="#fbbf24"/><circle cx="77" cy="50" r="4" fill="#39ff14"/></svg>
+        <div class="br-app-tile-name">Lab Microscope</div>
+      </button>
+      <button class="br-app-tile" data-openapp="poster_studio" data-opentab="" type="button">
+        <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="46" y="14" width="68" height="72" rx="6" fill="#3b2314" stroke="#fbbf24" stroke-width="2.4"/><rect x="53" y="21" width="54" height="58" rx="3" fill="#13263a"/><circle cx="80" cy="42" r="11" fill="#fbbf24"/><path d="M53 72 L70 52 L84 64 L95 54 L107 72 Z" fill="#1e4d3b"/><line x1="62" y1="75" x2="98" y2="75" stroke="#fde68a" stroke-width="2.2"/></svg>
+        <div class="br-app-tile-name">Earned Posters</div>
+      </button>
       <button class="br-app-tile" data-openapp="homework_quiz" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="38" y="18" width="84" height="64" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="2.4"/><line x1="80" y1="18" x2="80" y2="82" stroke="#d97706" stroke-width="2"/><line x1="48" y1="34" x2="72" y2="34" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/><line x1="48" y1="48" x2="70" y2="48" stroke="#64748b" stroke-width="2.2" stroke-linecap="round"/><polygon points="102,28 91,50 101,50 95,70 112,45 101,45" fill="#f59e0b"/></svg>
         <div class="br-app-tile-name">Speed Quiz</div>
@@ -1882,8 +1893,14 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
 <!-- Full-Screen Instant Room App & Arcade Overlay (Preserves 3D Treehouse State Underneath!) -->
 <div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#050811;display:none;">
-  <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; geolocation; gyroscope; accelerometer; magnetometer; autoplay; fullscreen; clipboard-write" style="width:100%;height:100%;border:none;display:block;background:#050811;"></iframe>
-  <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(8px,env(safe-area-inset-top,8px));left:8px;z-index:135;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fef3c7;font-size:21px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.6);">‹</button>
+  <div id="br-app-loader" style="position:fixed;inset:0;z-index:132;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070b14;color:#fef3c7;font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;pointer-events:auto;">
+    <div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(251,191,36,0.22);border-top-color:#fbbf24;animation:brSpin 0.75s linear infinite;"></div>
+    <div id="br-app-loader-text" style="font-size:14px;font-weight:750;letter-spacing:0.02em;color:#fde68a;">Opening…</div>
+    <button id="br-app-retry" type="button" style="display:none;margin-top:4px;padding:8px 16px;border-radius:999px;border:1.5px solid rgba(251,191,36,0.6);background:rgba(251,191,36,0.16);color:#fef3c7;font-size:13px;font-weight:800;cursor:pointer;">↻ Retry Load</button>
+  </div>
+  <style>@keyframes brSpin{to{transform:rotate(360deg);}}</style>
+  <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; geolocation; gyroscope; accelerometer; magnetometer; autoplay; fullscreen; clipboard-write" style="position:relative;z-index:133;width:100%;height:100%;border:none;display:block;background:transparent;"></iframe>
+  <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(8px,env(safe-area-inset-top,8px));left:8px;z-index:140;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fef3c7;font-size:21px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.6);">‹</button>
   <button id="br-sibling-pill" type="button" style="position:fixed;bottom:max(14px,env(safe-area-inset-bottom,14px));left:14px;z-index:135;padding:7px 13px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fde68a;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:none;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.6);"></button>
   <a id="br-overlay-prop-link" href="#" target="_blank" rel="noopener" style="position:fixed;top:max(12px,env(safe-area-inset-top,12px));right:14px;z-index:145;padding:7px 13px;border-radius:999px;border:1.5px solid #39ff14;background:rgba(10,15,28,0.94);color:#dcfce7;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;text-decoration:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.68);">↗ Private Link</a>
 </div>
@@ -1967,7 +1984,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   </div>
 </div>
 
-<script src="backroom-shared.js?v=18"></script>
+<script src="backroom-shared.js?v=25"></script>
 <script>
   // Instant Weak-Signal / Zero-Wait QR Mod & 2P Room Auto-Launcher (runs before 3D scene load)
   (function earlyQrArcadeBoot() {
@@ -2256,11 +2273,18 @@ document.title = "backRoom";
         n.stop(t + 0.16);
       } catch (e) {}
     },
+    _foleyTimers: [],
+    clearFoleyTimers() {
+      while (this._foleyTimers && this._foleyTimers.length) {
+        clearTimeout(this._foleyTimers.pop());
+      }
+    },
     pageRifle(count) {
       if (!this.ctx || !this.wake()) return;
+      this.clearFoleyTimers();
       const num = count || 6;
       for (let i = 0; i < num; i++) {
-        setTimeout(() => {
+        const tid = setTimeout(() => {
           if (!this.ctx || !this.wake()) return;
           try {
             const t = this.now();
@@ -2280,6 +2304,7 @@ document.title = "backRoom";
             n.stop(t + 0.06);
           } catch (e) {}
         }, i * 42);
+        this._foleyTimers.push(tid);
       }
     },
     wireSqueak() {
@@ -8882,6 +8907,319 @@ document.title = "backRoom";
     }
   });
 
+  // -------------------------------------------------------------------------
+  // [NEW!] 3D COMPOUND LAB & SOIL MICROSCOPE ON NORTH WINDOW SILL -> lab_microscope.html
+  // -------------------------------------------------------------------------
+  const labMicroscope = new THREE.Group();
+  const scopeIronMat = new THREE.MeshStandardMaterial({ color: 0x1a2824, roughness: 0.42, metalness: 0.62 });
+  const scopeChromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.22, metalness: 0.85 });
+  const scopeStageMat = new THREE.MeshStandardMaterial({ color: 0x111822, roughness: 0.36, metalness: 0.55 });
+
+  // Heavy horseshoe base + glowing sub-stage condenser lens
+  const scBase = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.028, 0.21), scopeIronMat);
+  scBase.position.y = 0.014;
+  scBase.castShadow = true;
+  scBase.receiveShadow = true;
+  labMicroscope.add(scBase);
+
+  const scLampHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.024, 18), scopeChromeMat);
+  scLampHousing.position.set(0, 0.036, 0.02);
+  labMicroscope.add(scLampHousing);
+
+  const scCondenserGlow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.024, 0.008, 16),
+    new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffb703, emissiveIntensity: 0.85, roughness: 0.18 })
+  );
+  scCondenserGlow.position.set(0, 0.050, 0.02);
+  labMicroscope.add(scCondenserGlow);
+
+  // Curved C-arm pillar + bilateral brass coarse & fine focus knobs
+  const scPillar = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.17, 0.044), scopeIronMat);
+  scPillar.position.set(0, 0.11, -0.068);
+  scPillar.rotation.x = 0.14;
+  scPillar.castShadow = true;
+  labMicroscope.add(scPillar);
+
+  const scUpperNeck = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.075, 0.11), scopeIronMat);
+  scUpperNeck.position.set(0, 0.205, -0.028);
+  scUpperNeck.rotation.x = -0.18;
+  scUpperNeck.castShadow = true;
+  labMicroscope.add(scUpperNeck);
+
+  [-0.032, 0.032].forEach(kx => {
+    const coarseKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 16), brassMat);
+    coarseKnob.rotation.z = Math.PI / 2;
+    coarseKnob.position.set(kx, 0.095, -0.062);
+    labMicroscope.add(coarseKnob);
+    const fineKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.022, 16), scopeChromeMat);
+    fineKnob.rotation.z = Math.PI / 2;
+    fineKnob.position.set(kx * 1.25, 0.095, -0.062);
+    labMicroscope.add(fineKnob);
+  });
+
+  // Mechanical XY stage + wet-mount glass slide + 4x4mm emerald/amber soil drop + stage clips
+  const scStage = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.014, 0.125), scopeStageMat);
+  scStage.position.set(0, 0.122, 0.018);
+  scStage.castShadow = true;
+  labMicroscope.add(scStage);
+
+  const scGlassSlide = new THREE.Mesh(
+    new THREE.BoxGeometry(0.096, 0.004, 0.034),
+    new THREE.MeshStandardMaterial({ color: 0xd8f3ff, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.82 })
+  );
+  scGlassSlide.position.set(0, 0.131, 0.02);
+  labMicroscope.add(scGlassSlide);
+
+  const scSpecimenDrop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012, 0.012, 0.005, 14),
+    new THREE.MeshStandardMaterial({ color: 0x39ff14, emissive: 0x15803d, emissiveIntensity: 0.55, roughness: 0.2 })
+  );
+  scSpecimenDrop.position.set(0, 0.133, 0.02);
+  labMicroscope.add(scSpecimenDrop);
+
+  // Revolving 4-Objective Nosepiece Turret (4x Red, 10x Yellow, 40x Blue, 100x White Oil)
+  const scopeTurretPivot = new THREE.Group();
+  scopeTurretPivot.position.set(0, 0.182, 0.02);
+  const turretDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.014, 18), scopeChromeMat);
+  scopeTurretPivot.add(turretDisc);
+  [
+    [0, 0.018, 0xef4444, 0.026],
+    [0.018, 0, 0xfbbf24, 0.032],
+    [0, -0.018, 0x38bdf8, 0.038],
+    [-0.018, 0, 0xf8fafc, 0.041]
+  ].forEach(([ox, oz, ringCol, len]) => {
+    const objGroup = new THREE.Group();
+    objGroup.position.set(ox, -len / 2 - 0.005, oz);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.0055, len, 12), scopeChromeMat);
+    objGroup.add(barrel);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0076, 0.0076, 0.005, 12), new THREE.MeshBasicMaterial({ color: ringCol }));
+    band.position.y = -len * 0.22;
+    objGroup.add(band);
+    scopeTurretPivot.add(objGroup);
+  });
+  labMicroscope.add(scopeTurretPivot);
+
+  // Angled Binocular Eyepiece Head
+  const scHeadPrism = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 0.042, 16), scopeIronMat);
+  scHeadPrism.position.set(0, 0.236, 0.012);
+  labMicroscope.add(scHeadPrism);
+  [-0.014, 0.014].forEach(ex => {
+    const eyeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.011, 0.088, 14), scopeChromeMat);
+    eyeTube.position.set(ex, 0.278, 0.048);
+    eyeTube.rotation.x = 0.68;
+    labMicroscope.add(eyeTube);
+    const eyeCup = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.011, 0.018, 14), scopeStageMat);
+    eyeCup.position.set(ex, 0.312, 0.078);
+    eyeCup.rotation.x = 0.68;
+    labMicroscope.add(eyeCup);
+  });
+
+  labMicroscope.position.set(0.80, 0.925, -2.98);
+  labMicroscope.rotation.y = 0.12;
+  scene.add(labMicroscope);
+
+  let scopeTurretTargetRot = 0;
+  registerProp(labMicroscope, {
+    id: 'labMicroscope',
+    isLiveRoom: true,
+    areaLabel: 'Sky, Science & Study Sill',
+    featureTitle: '56-Slide Lab & Soil Microscope',
+    baseY: 0,
+    radius: 0.14,
+    height: 0.33,
+    onTap: () => {
+      scopeTurretTargetRot += Math.PI / 2;
+      scopeTurretPivot.rotation.y = scopeTurretTargetRot;
+      SFX.metalClink(0.55);
+      if (!moveMode && window.openBackroomApp) {
+        setTimeout(() => window.openBackroomApp('lab_microscope', '', 'labMicroscope'), 170);
+      }
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // [NEW!] 3 LIVE-UPDATING 3D EARNED WALL POSTER FRAMES -> poster_studio.html
+  //   - rewardPoster1 (South Reading Lounge Wall)
+  //   - rewardPoster2 (East Study/Arcade Wall)
+  //   - joshSignaturePoster (Koa & Brass "Handmade by Uncle Josh" Centerpiece Frame)
+  // -------------------------------------------------------------------------
+  function makePosterSlotTexture(slotKey) {
+    const cv = makeCanvas(240, 320);
+    const ctx = cv.getContext('2d');
+    const tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+
+    function paintDefault() {
+      const isSig = slotKey === 'signature';
+      const g = ctx.createLinearGradient(0, 0, 0, 320);
+      if (isSig) {
+        g.addColorStop(0, '#1e130a'); g.addColorStop(0.55, '#3b2314'); g.addColorStop(1, '#0f0a06');
+      } else if (slotKey === 'slot2') {
+        g.addColorStop(0, '#090d24'); g.addColorStop(0.6, '#1e1b4b'); g.addColorStop(1, '#070a14');
+      } else {
+        g.addColorStop(0, '#0d231e'); g.addColorStop(0.6, '#1b4332'); g.addColorStop(1, '#071310');
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 240, 320);
+
+      ctx.strokeStyle = isSig ? '#fbbf24' : '#fde68a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, 212, 292);
+
+      // Stylized screenprint sun & ridge artwork
+      ctx.fillStyle = isSig ? '#fbbf24' : (slotKey === 'slot2' ? '#38bdf8' : '#f59e0b');
+      ctx.beginPath();
+      ctx.arc(120, 112, 42, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isSig ? '#29180d' : '#091512';
+      ctx.beginPath();
+      ctx.moveTo(16, 248);
+      ctx.lineTo(76, 174);
+      ctx.lineTo(128, 212);
+      ctx.lineTo(174, 162);
+      ctx.lineTo(224, 248);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fffbeb';
+      ctx.font = '900 17px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isSig ? 'HANDMADE BY' : 'EARNED ROOM', 120, 268);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '900 19px -apple-system, sans-serif';
+      ctx.fillText(isSig ? 'UNCLE JOSH' : 'POSTER', 120, 291);
+      tex.needsUpdate = true;
+    }
+
+    paintDefault();
+    return { cv, ctx, tex, paintDefault };
+  }
+
+  function createWallPosterProp(opts) {
+    const grp = new THREE.Group();
+    const slotObj = makePosterSlotTexture(opts.slotKey);
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: opts.isSignature ? 0x4a2812 : 0x261a12,
+      roughness: opts.isSignature ? 0.38 : 0.58,
+      metalness: opts.isSignature ? 0.18 : 0.08
+    });
+    const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(opts.w, opts.h, 0.032), frameMat);
+    frameMesh.castShadow = true;
+    grp.add(frameMesh);
+
+    if (opts.isSignature) {
+      const brassRim = new THREE.Mesh(new THREE.BoxGeometry(opts.w - 0.03, opts.h - 0.03, 0.035), brassMat);
+      grp.add(brassRim);
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.032, 0.040), brassMat);
+      plaque.position.set(0, -opts.h / 2 + 0.026, 0.004);
+      grp.add(plaque);
+    }
+
+    const artPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(opts.w - 0.068, opts.h - 0.078),
+      new THREE.MeshStandardMaterial({ map: slotObj.tex, roughness: 0.42 })
+    );
+    artPlane.position.z = 0.019;
+    grp.add(artPlane);
+
+    // Subtle brass corner tacks on standard frames
+    if (!opts.isSignature) {
+      [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sy]) => {
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), brassMat);
+        pin.position.set(sx * (opts.w / 2 - 0.022), sy * (opts.h / 2 - 0.022), 0.02);
+        grp.add(pin);
+      });
+    }
+
+    grp.position.set(opts.x, opts.y, opts.z);
+    grp.rotation.y = opts.rotY;
+    scene.add(grp);
+
+    registerProp(grp, {
+      id: opts.id,
+      isLiveRoom: true,
+      areaLabel: opts.areaLabel,
+      featureTitle: opts.title,
+      baseY: -opts.h / 2,
+      radius: Math.max(opts.w, opts.h) * 0.5,
+      height: opts.h,
+      wallMountable: true,
+      wallMounted: true,
+      onTap: () => {
+        SFX.pageRifle(0.45);
+        if (!moveMode && window.openBackroomApp) {
+          const tab = opts.isSignature ? 'joshua' : 'maker';
+          setTimeout(() => window.openBackroomApp('poster_studio', tab, opts.id), 150);
+        }
+      }
+    });
+
+    return { group: grp, slotKey: opts.slotKey, slotObj };
+  }
+
+  const rewardPoster1Obj = createWallPosterProp({
+    id: 'rewardPoster1',
+    slotKey: 'slot1',
+    isSignature: false,
+    w: 0.52, h: 0.68,
+    x: -1.78, y: 1.56, z: 3.07, rotY: Math.PI,
+    areaLabel: 'Books & Lounge Wall',
+    title: 'Earned Wall Poster (Frame 1)'
+  });
+  const rewardPoster1 = rewardPoster1Obj.group;
+
+  const rewardPoster2Obj = createWallPosterProp({
+    id: 'rewardPoster2',
+    slotKey: 'slot2',
+    isSignature: false,
+    w: 0.52, h: 0.68,
+    x: 3.45, y: 1.56, z: -0.18, rotY: -Math.PI / 2,
+    areaLabel: 'Study & Arcade Wall',
+    title: 'Earned Wall Poster (Frame 2)'
+  });
+  const rewardPoster2 = rewardPoster2Obj.group;
+
+  const joshSignaturePosterObj = createWallPosterProp({
+    id: 'joshSignaturePoster',
+    slotKey: 'signature',
+    isSignature: true,
+    w: 0.58, h: 0.76,
+    x: -0.82, y: 1.58, z: 3.07, rotY: Math.PI,
+    areaLabel: 'Signature Trophy Wall',
+    title: 'Handmade by Uncle Josh Signature Poster'
+  });
+  const joshSignaturePoster = joshSignaturePosterObj.group;
+
+  window.refreshRoomPosters = function () {
+    try {
+      const raw = localStorage.getItem('br_hung_room_posters_v1');
+      const map = raw ? JSON.parse(raw) : {};
+      [rewardPoster1Obj, rewardPoster2Obj, joshSignaturePosterObj].forEach(pObj => {
+        const rec = map && map[pObj.slotKey];
+        if (!rec || !rec.imageUrl) {
+          pObj.slotObj.paintDefault();
+          return;
+        }
+        const im = new Image();
+        im.onload = function () {
+          pObj.slotObj.ctx.clearRect(0, 0, 240, 320);
+          pObj.slotObj.ctx.drawImage(im, 0, 0, 240, 320);
+          pObj.slotObj.tex.needsUpdate = true;
+        };
+        im.onerror = function () { pObj.slotObj.paintDefault(); };
+        im.src = rec.imageUrl;
+      });
+    } catch (_e) {}
+  };
+  window.refreshRoomPosters();
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.type === 'BACKROOM_POSTERS_UPDATED') {
+      window.refreshRoomPosters();
+    }
+  });
+
+
   const looseSprayCans = movableProps.filter(p => p.userData.propCfg.id.indexOf('looseSprayCan_') === 0);
   const tvCartridges = movableProps.filter(p => p.userData.propCfg.id.indexOf('cartridge_') === 0);
 
@@ -8944,6 +9282,8 @@ document.title = "backRoom";
     { key: 'glowBoard', app: 'infinite_brainstorm', propId: 'glowBoard', group: 'Study, Work & Future Area', name: 'Infinite Brainstorm', role: 'Live Dry-Erase Whiteboard Mind-Map', locked: false, props: [glowBoard], extras: [] },
     { key: 'scamRadarLens', app: 'scam_radar', propId: 'scamRadarLens', group: 'Study, Work & Future Area', name: 'Scam & Rip-Off Radar', role: 'Red-Flag Folder & Magnifier', locked: false, props: [scamRadarLens], extras: [] },
 
+    { key: 'labMicroscope', app: 'lab_microscope', propId: 'labMicroscope', group: 'Sky, Driving, DIY & Art Area', name: '56-Slide Lab & Soil Microscope', role: 'Window Sill Microscope · Soil, Story Cases & AP Bio', locked: false, props: [labMicroscope], extras: [] },
+    { key: 'rewardPosters', app: 'poster_studio', propId: 'rewardPoster1', group: 'Books, Calm & Secret Vault Area', name: 'Earned 3D Wall Posters & Poster Maker', role: '3 Wall Frames · Filtered AI Press & Handmade by Uncle Josh', locked: false, props: [rewardPoster1, rewardPoster2, joshSignaturePoster], extras: [] },
     { key: 'spyglass', app: 'telescope', propId: 'spyglass', group: 'Sky, Driving, DIY & Art Area', name: 'Sky Observatory Telescope', role: '22 Constellations, Live Planets & AR Sky', locked: false, props: [spyglass], extras: [] },
     { key: 'driveSimRig', app: 'driving_sim', propId: 'driveSimRig', group: 'Sky, Driving, DIY & Art Area', name: '3D Drive Simulator & DMV', role: '4 Locations, Road Test, Permit & 50-State DMV', locked: false, props: [driveSimRig], extras: [] },
     { key: 'carGarageCan', app: 'car_garage', propId: 'carGarageCan', group: 'Sky, Driving, DIY & Art Area', name: 'Car, Fair Repair & Gas Split', role: 'Garage Can · Loan, KBB/AAA Repair & Gas', locked: false, props: [carGarageCan], extras: [] },
@@ -9048,6 +9388,251 @@ document.title = "backRoom";
   }
 
   SPIDER_SETTINGS_ITEMS.forEach(it => applyItemVisibility(it, roomVisState[it.key]));
+
+  // === Launch Hub Direct On-Item Click-to-Remove & Open Bridge ===
+  window.__brHubOnItemReady = true;
+  let __brHubHiddenSet = new Set();
+  let __brHubCreatorBypass = false;
+  let __brHubDirectOpenBypass = false;
+
+  const __BR_CART_APP_IDS = ['orbie_chomp', 'marble_madness', 'beast_kombat'];
+  const __BR_CART_NAMES = ['Cartridge 1: Orbie Chomp', 'Cartridge 2: Marble Madness', 'Cartridge 3: Beast Kombat II'];
+
+  function __brIsInLaunchCreatorRoom() {
+    const vis = window.__HUB_VISIBILITY__;
+    return Boolean(vis && vis.inLaunchFrame && __brHubCreatorBypass);
+  }
+
+  function __brIsIdHiddenFromPublic(id) {
+    return Boolean(id && __brHubHiddenSet.has(id));
+  }
+
+  function __brResolvePropIdentity(prop, isTrapdoor) {
+    if (isTrapdoor) {
+      return { id: 'rage_cellar', label: '3D Rage Cellar Trapdoor', openLabel: 'Open' };
+    }
+    if (!prop) return null;
+    const cfg = prop.userData && prop.userData.propCfg;
+    if (cfg && cfg.isSettingsSpider) return null;
+    if (typeof tvCartridges !== 'undefined' && Array.isArray(tvCartridges)) {
+      const cIdx = tvCartridges.indexOf(prop);
+      if (cIdx !== -1) {
+        return { id: __BR_CART_APP_IDS[cIdx], label: __BR_CART_NAMES[cIdx], openLabel: 'Open' };
+      }
+    }
+    if (typeof looseSprayCans !== 'undefined' && Array.isArray(looseSprayCans) && looseSprayCans.includes(prop)) {
+      return { id: 'toon_ink_studio', label: '90s Toon & 1930s Ink Spray Can', openLabel: 'Open' };
+    }
+    const spIt = SPIDER_SETTINGS_ITEMS.find(it => it.props && it.props.includes(prop));
+    if (spIt) {
+      if (spIt.locked) return null;
+      return {
+        id: spIt.app || spIt.key,
+        label: spIt.name,
+        openLabel: spIt.app ? 'Open' : 'Test'
+      };
+    }
+    return null;
+  }
+
+  const __brProjVec = new THREE.Vector3();
+  const __brBox3 = new THREE.Box3();
+  function __brProjectObjectToScreen(obj3d, fallbackPoint) {
+    const overlayOpen = (appOverlay && appOverlay.style.display === 'block') ||
+      (spyOverlay && spyOverlay.classList.contains('active')) ||
+      (document.getElementById('spider-settings-overlay') && document.getElementById('spider-settings-overlay').classList.contains('open'));
+    if (overlayOpen) return { x: 0, y: 0, visible: false };
+    if (obj3d) {
+      try {
+        __brBox3.setFromObject(obj3d);
+        if (!__brBox3.isEmpty()) {
+          __brBox3.getCenter(__brProjVec);
+          __brProjVec.y = Math.min(__brBox3.max.y, __brProjVec.y + (__brBox3.max.y - __brBox3.min.y) * 0.32);
+        } else {
+          obj3d.getWorldPosition(__brProjVec);
+        }
+      } catch (_e) {
+        obj3d.getWorldPosition(__brProjVec);
+      }
+    } else if (fallbackPoint) {
+      __brProjVec.copy(fallbackPoint);
+    } else {
+      return { x: 0, y: 0, visible: false };
+    }
+    __brProjVec.project(camera);
+    if (__brProjVec.z > 1.0) return { x: 0, y: 0, visible: false };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + (__brProjVec.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-__brProjVec.y * 0.5 + 0.5) * rect.height,
+      visible: true
+    };
+  }
+
+  function __brSyncGalleryTilesAndCount() {
+    const modal = document.getElementById('br-apps-modal');
+    if (!modal) return;
+    const allTiles = Array.from(modal.querySelectorAll('.br-app-tile'));
+    const searchIn = document.getElementById('br-apps-search');
+    const q = (searchIn && searchIn.value || '').trim();
+    const matchedIds = (q && window.BackroomSearch && window.BackroomSearch.searchRooms) ? window.BackroomSearch.searchRooms(q) : [];
+    const low = q.toLowerCase();
+    let visibleCount = 0;
+    allTiles.forEach(t => {
+      const id = t.dataset.openapp || '';
+      const hiddenForVisitor = !__brHubCreatorBypass && __brIsIdHiddenFromPublic(id);
+      if (hiddenForVisitor) {
+        t.style.display = 'none';
+        return;
+      }
+      t.style.opacity = (__brHubCreatorBypass && __brIsIdHiddenFromPublic(id)) ? '0.72' : '';
+      t.style.outline = (__brHubCreatorBypass && __brIsIdHiddenFromPublic(id)) ? '2px dashed #f59e0b' : '';
+      if (!q) {
+        t.style.display = '';
+        visibleCount++;
+      } else {
+        const lbl = t.textContent.toLowerCase();
+        const show = (matchedIds && matchedIds.includes(id)) || lbl.indexOf(low) !== -1;
+        t.style.display = show ? '' : 'none';
+        if (show) visibleCount++;
+      }
+    });
+    const hdr = modal.querySelector('#br-apps-sheet > div > div');
+    if (hdr && !q) {
+      hdr.textContent = 'backRoom (' + visibleCount + ')';
+    }
+  }
+
+  window.__brHubApplyVisibility = function (hiddenList, creatorBypass) {
+    __brHubHiddenSet = new Set(Array.isArray(hiddenList) ? hiddenList : []);
+    __brHubCreatorBypass = Boolean(creatorBypass);
+
+    SPIDER_SETTINGS_ITEMS.forEach(it => {
+      if (it.locked) return;
+      const localOn = roomVisState[it.key] !== false;
+      const matchApp = it.app && __brHubHiddenSet.has(it.app);
+      const matchKey = __brHubHiddenSet.has(it.key);
+      const publicBlocked = !__brHubCreatorBypass && (matchApp || matchKey);
+      const finalOn = localOn && !publicBlocked;
+
+      if (it.key === 'spyglass' && !finalOn && spyState.active) {
+        spyState.active = false;
+        spyOverlay.classList.remove('active');
+      }
+      it.props.forEach(p => {
+        p.visible = finalOn;
+        const cfg = p.userData && p.userData.propCfg;
+        if (cfg && cfg.shadowBlob) cfg.shadowBlob.visible = finalOn;
+        if (finalOn && cfg && cfg.canSupport) liftPropsOntoRestoredSupport(p);
+      });
+      it.extras.forEach(ex => { ex.visible = finalOn; });
+    });
+
+    if (typeof tvCartridges !== 'undefined' && Array.isArray(tvCartridges)) {
+      tvCartridges.forEach((cMesh, idx) => {
+        const cid = __BR_CART_APP_IDS[idx];
+        const parentTvHidden = !__brHubCreatorBypass && (__brHubHiddenSet.has('game_builder') || __brHubHiddenSet.has('crtSet'));
+        const selfHidden = !__brHubCreatorBypass && __brHubHiddenSet.has(cid);
+        const vis = !(parentTvHidden || selfHidden);
+        cMesh.visible = vis;
+        const cfg = cMesh.userData && cMesh.userData.propCfg;
+        if (cfg && cfg.shadowBlob) cfg.shadowBlob.visible = vis;
+      });
+    }
+
+    __brSyncGalleryTilesAndCount();
+  };
+
+  window.__brHubOpenItem = function (id) {
+    if (!id) return;
+    __brHubDirectOpenBypass = true;
+    try {
+      const found = SPIDER_SETTINGS_ITEMS.find(it => it.app === id || it.key === id);
+      if (found && found.app && window.openBackroomApp) {
+        window.openBackroomApp(found.app, '', found.propId || found.key);
+      } else if (!found && window.openBackroomApp) {
+        window.openBackroomApp(id, '', id);
+      }
+    } finally {
+      setTimeout(() => { __brHubDirectOpenBypass = false; }, 220);
+    }
+  };
+
+  function __brInterceptRoomObjectTap(prop, isTrapdoor, hitPoint, runOriginalFn) {
+    if (!__brIsInLaunchCreatorRoom() || moveMode || __brHubDirectOpenBypass) {
+      runOriginalFn();
+      return;
+    }
+    const ident = __brResolvePropIdentity(prop, isTrapdoor);
+    if (!ident || typeof window.__hubShowOnItemMenu !== 'function') {
+      runOriginalFn();
+      return;
+    }
+    if (prop) triggerInPlaceWiggle(prop);
+    const trapWorldPt = isTrapdoor ? (hitPoint ? hitPoint.clone() : new THREE.Vector3(0.12, 0.08, 1.35)) : null;
+    window.__hubShowOnItemMenu({
+      propId: ident.id,
+      label: ident.label,
+      openLabel: ident.openLabel,
+      getPointFn: () => __brProjectObjectToScreen(prop, trapWorldPt),
+      onOpenFn: () => {
+        __brHubDirectOpenBypass = true;
+        try {
+          runOriginalFn();
+        } finally {
+          setTimeout(() => { __brHubDirectOpenBypass = false; }, 260);
+        }
+      }
+    });
+  }
+
+  setTimeout(() => {
+    if (typeof window.__hubRegisterPinResolver === 'function') {
+      window.__hubRegisterPinResolver(function () {
+        if (!__brIsInLaunchCreatorRoom()) return [];
+        const modal = document.getElementById('br-apps-modal');
+        if (modal && modal.classList.contains('open')) return [];
+        const pins = [];
+        SPIDER_SETTINGS_ITEMS.forEach(it => {
+          if (it.locked) return;
+          const id = it.app || it.key;
+          if (!__brHubHiddenSet.has(id) && !__brHubHiddenSet.has(it.key)) return;
+          const mesh = it.props && it.props[0];
+          const pt = mesh ? __brProjectObjectToScreen(mesh, null) : { x: 0, y: 0, visible: false };
+          if (pt.visible) {
+            pins.push({
+              propId: id,
+              label: it.name,
+              openLabel: it.app ? 'Open' : 'Test',
+              x: pt.x,
+              y: pt.y,
+              visible: true,
+              onOpenFn: () => { if (it.app) window.__brHubOpenItem(it.app); else if (mesh) triggerInPlaceWiggle(mesh); }
+            });
+          }
+        });
+        if (typeof tvCartridges !== 'undefined' && Array.isArray(tvCartridges)) {
+          tvCartridges.forEach((cMesh, idx) => {
+            const cid = __BR_CART_APP_IDS[idx];
+            if (!__brHubHiddenSet.has(cid)) return;
+            const pt = __brProjectObjectToScreen(cMesh, null);
+            if (pt.visible) {
+              pins.push({
+                propId: cid,
+                label: __BR_CART_NAMES[idx],
+                openLabel: 'Open',
+                x: pt.x,
+                y: pt.y,
+                visible: true,
+                onOpenFn: () => window.__brHubOpenItem(cid)
+              });
+            }
+          });
+        }
+        return pins;
+      });
+    }
+  }, 80);
 
   const hsBackdrop = document.getElementById('spider-settings-backdrop');
   const hsListEl = document.getElementById('hs-list');
@@ -9708,8 +10293,10 @@ document.title = "backRoom";
         showPropComingSoon(cfg.areaLabel, cfg.featureTitle, cfg.statusLabel || 'Coming Soon');
       }
       if (input.movedDist < 10 && elapsed < 420) {
-        triggerInPlaceWiggle(prop);
-        if (cfg.onTap) cfg.onTap();
+        __brInterceptRoomObjectTap(prop, false, null, () => {
+          triggerInPlaceWiggle(prop);
+          if (cfg.onTap) cfg.onTap();
+        });
       } else if (cfg.onFlickRelease && input.flickSamples.length >= 2) {
         const first = input.flickSamples[0];
         const last = input.flickSamples[input.flickSamples.length - 1];
@@ -9746,25 +10333,28 @@ document.title = "backRoom";
     if (input.movedDist < 11 && elapsed < 440 && input.mode !== 'pinch') {
       const picked = pickScene(e.clientX, e.clientY);
       if (picked && picked.kind === 'trapdoor') {
-        trapOpenState = true;
-        SFX.woodThud(0.6);
-        if (!moveMode && window.openBackroomApp) {
-          window.openBackroomApp('rage_cellar', '', 'trapdoor');
-        }
+        __brInterceptRoomObjectTap(null, true, picked.point, () => {
+          trapOpenState = true;
+          SFX.woodThud(0.6);
+          if (!moveMode && window.openBackroomApp) {
+            window.openBackroomApp('rage_cellar', '', 'trapdoor');
+          }
+        });
       } else if (picked && picked.kind === 'prop') {
         const prop = picked.prop;
         const cfg = prop.userData.propCfg;
-
-        if (!cfg.isSettingsSpider && !cfg.isLiveRoom && cfg.featureTitle) {
-          if (window.showBackroomPropShortcut) window.showBackroomPropShortcut(cfg.id);
-          showPropComingSoon(cfg.areaLabel, cfg.featureTitle, cfg.statusLabel || 'Coming Soon');
-        }
-        if (!moveMode) {
-          triggerInPlaceWiggle(prop);
-        }
-        if (cfg.onTap) {
-          cfg.onTap(picked.point);
-        }
+        __brInterceptRoomObjectTap(prop, false, picked.point, () => {
+          if (!cfg.isSettingsSpider && !cfg.isLiveRoom && cfg.featureTitle) {
+            if (window.showBackroomPropShortcut) window.showBackroomPropShortcut(cfg.id);
+            showPropComingSoon(cfg.areaLabel, cfg.featureTitle, cfg.statusLabel || 'Coming Soon');
+          }
+          if (!moveMode) {
+            triggerInPlaceWiggle(prop);
+          }
+          if (cfg.onTap) {
+            cfg.onTap(picked.point);
+          }
+        });
       } else if (picked && picked.kind === 'floor') {
         // Optional 1-tap first-person walk to floor spot (canceled immediately if thumbstick or WASD is used)
         player.autoTarget = new THREE.Vector3(picked.point.x, 1.50, picked.point.z);
@@ -9825,7 +10415,7 @@ document.title = "backRoom";
 
 
 
-  const BR_OWN_BACK = {"the_boss": false, "resume_typewriter": true, "paycheck_tin": true, "graphing_calc": true, "car_garage": true, "future_globe": false, "college_corkboard": true, "telescope": true, "quiet_lantern": false, "vent_tin": false, "rage_cellar": false, "manga_maker": true, "toon_ink_studio": true, "infinite_brainstorm": false, "infinite_doodle": false, "qr_jukebox": false, "sounds_studio": false, "rain_mixer": false, "skate_bike_fixes": true, "skate_toolbox": true, "fast_meals": true, "scam_radar": true, "spinner_wheel": true, "novel_editor": true, "reading_rack": true, "arcade_booth": true, "game_builder": true, "beast_kombat": false, "marble_madness": false, "orbie_chomp": false, "flip_phone": true, "hidden_vault": true, "skill_judge": false, "camera_sync": true, "homework_quiz": true, "driving_sim": true, "flip_clock": true, "cert_hub": true, "art_studio": true, "uber_yeets": true, "karen_kombat": true, "skate_plaza_3d": true, "train_heist_3d": true, "swarm_360_3d": true};
+  const BR_OWN_BACK = { lab_microscope: 1, poster_studio: 1,"the_boss": false, "resume_typewriter": true, "paycheck_tin": true, "graphing_calc": true, "car_garage": true, "future_globe": false, "college_corkboard": true, "telescope": true, "quiet_lantern": false, "vent_tin": false, "rage_cellar": false, "manga_maker": true, "toon_ink_studio": true, "infinite_brainstorm": false, "infinite_doodle": false, "qr_jukebox": false, "sounds_studio": false, "rain_mixer": false, "skate_bike_fixes": true, "skate_toolbox": true, "fast_meals": true, "scam_radar": true, "spinner_wheel": true, "novel_editor": true, "reading_rack": true, "mission_book_studio": true, "curiosity_missions": true, "arcade_booth": true, "game_builder": true, "beast_kombat": false, "marble_madness": false, "orbie_chomp": false, "flip_phone": true, "hidden_vault": true, "skill_judge": false, "camera_sync": true, "homework_quiz": true, "driving_sim": true, "flip_clock": true, "cert_hub": true, "art_studio": true, "uber_yeets": true, "karen_kombat": true, "skate_plaza_3d": true, "train_heist_3d": true, "swarm_360_3d": true};
   const BR_SIBLINGS = {};
   const scPill = document.getElementById('br-prop-shortcut-pill');
   const appOverlay = document.getElementById('br-app-overlay');
@@ -9868,13 +10458,16 @@ document.title = "backRoom";
       }
     } catch (_e) {}
     try { if (SFX && SFX.ctx && SFX.ctx.state === 'running') SFX.ctx.suspend(); } catch (_e) {}
+    if (loaderRetryTimer) { clearTimeout(loaderRetryTimer); loaderRetryTimer = null; }
+    if (appLoader) appLoader.style.display = 'none';
+    setBeaconBannerSuppressed(false);
     appOverlay.style.display = 'none';
     if (siblingPill) siblingPill.style.display = 'none';
     if (overlayPropLink) overlayPropLink.style.display = 'none';
     appFrame.removeAttribute('srcdoc');
     appFrame.src = 'about:blank';
     window.__brTreehousePaused = false;
-    window.refreshBrainstormAndDoodleProps();
+    window.refreshBrainstormAndDoodleProps(); if (window.refreshRoomPosters) window.refreshRoomPosters();
     clock.getDelta();
   };
 
@@ -9897,13 +10490,40 @@ document.title = "backRoom";
   });
   window.addEventListener('storage', (ev) => {
     if (!ev || !ev.key || ev.key === 'infinite_brainstorm_v1' || ev.key === 'infinite_doodle_v1') {
-      window.refreshBrainstormAndDoodleProps();
+      window.refreshBrainstormAndDoodleProps(); if (window.refreshRoomPosters) window.refreshRoomPosters();
     }
   });
 
+  let activeAppId = '';
+  let activeLoadUrl = '';
+  let loaderRetryTimer = null;
+  const appLoader = document.getElementById('br-app-loader');
+  const appRetryBtn = document.getElementById('br-app-retry');
+  if (appRetryBtn) {
+    appRetryBtn.addEventListener('click', () => {
+      if (!activeLoadUrl) return;
+      appRetryBtn.style.display = 'none';
+      const bust = activeLoadUrl + (activeLoadUrl.indexOf('?') === -1 ? '?' : '&') + '_r=' + Date.now();
+      appFrame.src = bust;
+    });
+  }
+
+  function setBeaconBannerSuppressed(suppressed) {
+    try {
+      document.querySelectorAll('body > div').forEach(el => {
+        const st = el.getAttribute('style') || '';
+        if (st.indexOf('2147483640') !== -1) {
+          el.style.visibility = suppressed ? 'hidden' : 'visible';
+        }
+      });
+    } catch (_e) {}
+  }
+
   function configureOverlayChrome(appId, propId) {
+    activeAppId = appId || '';
     activePropId = propId || '';
-    hostBackBtn.style.display = BR_OWN_BACK[appId] ? 'none' : 'inline-flex';
+    // Keep host Back button visible while loading so a weak-signal stall NEVER traps the user!
+    hostBackBtn.style.display = 'inline-flex';
 
     const sib = BR_SIBLINGS[appId];
     if (sib) {
@@ -9927,6 +10547,22 @@ document.title = "backRoom";
   }
 
   appFrame.addEventListener('load', () => {
+    try {
+      const href = (appFrame.contentWindow && appFrame.contentWindow.location && appFrame.contentWindow.location.href) || '';
+      if (!href || href === 'about:blank') return;
+      const doc = appFrame.contentDocument;
+      const hasContent = Boolean(doc && doc.body && doc.body.children && doc.body.children.length > 0);
+      if (hasContent) {
+        if (loaderRetryTimer) { clearTimeout(loaderRetryTimer); loaderRetryTimer = null; }
+        if (appLoader) appLoader.style.display = 'none';
+        appFrame.style.background = '#050811';
+        if (BR_OWN_BACK[activeAppId]) {
+          hostBackBtn.style.display = 'none';
+        }
+      }
+    } catch (_e) {
+      if (appLoader) appLoader.style.display = 'none';
+    }
     [0, 65, 220].forEach((ms) => {
       setTimeout(() => {
         try {
@@ -9938,19 +10574,50 @@ document.title = "backRoom";
     });
   });
 
+  appFrame.addEventListener('load', () => {
+    try {
+      if (__brHubCreatorBypass || !__brHubHiddenSet.size) return;
+      const doc = appFrame.contentDocument;
+      if (!doc) return;
+      __brHubHiddenSet.forEach(hid => {
+        doc.querySelectorAll('a[href*="' + hid + '.html"], button[data-open*="' + hid + '"], [onclick*="' + hid + '.html"]').forEach(el => {
+          el.style.display = 'none';
+        });
+      });
+    } catch (_e) {}
+  });
+
   window.openBackroomApp = function (appId, subtab, propId, extraQuery) {
+    if (!__brHubCreatorBypass && __brIsIdHiddenFromPublic(appId)) {
+      return;
+    }
+    if (typeof window.__hubHideOnItemMenu === 'function') window.__hubHideOnItemMenu();
     const modal = document.getElementById('br-apps-modal');
     if (modal) modal.classList.remove('open');
     const file = (window.BackroomShared && window.BackroomShared.rooms[appId]) || (appId + '.html');
     configureOverlayChrome(appId, propId);
     window.__brTreehousePaused = true;
+    try { if (SFX && SFX.clearFoleyTimers) SFX.clearFoleyTimers(); } catch (_e) {}
     try { if (SFX && SFX.ctx && SFX.ctx.state === 'running') SFX.ctx.suspend(); } catch (_e) {}
     if (window.__brKillAllAudio) window.__brKillAllAudio(false);
+    setBeaconBannerSuppressed(true);
+    if (appLoader) {
+      appLoader.style.display = 'flex';
+      if (appRetryBtn) appRetryBtn.style.display = 'none';
+    }
+    appFrame.style.background = 'transparent';
     appOverlay.style.display = 'block';
     void appOverlay.offsetHeight;
     const qExtra = extraQuery ? ('&' + String(extraQuery).replace(/^[?&]+/, '')) : '';
-    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=22' : '&v=20') + qExtra + (subtab ? ('#' + subtab) : '');
-    try { appFrame.setAttribute('allow', 'camera *; microphone *; gyroscope *; accelerometer *; autoplay *; fullscreen *; clipboard-write *'); } catch (_e) {}
+    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=24' : '&v=24') + qExtra + (subtab ? ('#' + subtab) : '');
+    activeLoadUrl = urlWithVer;
+    if (loaderRetryTimer) clearTimeout(loaderRetryTimer);
+    loaderRetryTimer = setTimeout(() => {
+      if (appLoader && appLoader.style.display !== 'none' && appRetryBtn) {
+        appRetryBtn.style.display = 'inline-block';
+      }
+    }, 4500);
+    try { appFrame.setAttribute('allow', 'camera *; microphone *; geolocation *; gyroscope *; accelerometer *; magnetometer *; autoplay *; fullscreen *; clipboard-write *'); } catch (_e) {}
     requestAnimationFrame(() => {
       appFrame.src = urlWithVer;
     });
@@ -9996,23 +10663,35 @@ document.title = "backRoom";
     if (appSearchIn) {
       appSearchIn.addEventListener('input', () => {
         const q = appSearchIn.value.trim();
-        if (!q) {
-          allTiles.forEach(t => { t.style.display = ''; });
-          return;
-        }
-        const matchedIds = (window.BackroomSearch && window.BackroomSearch.searchRooms) ? window.BackroomSearch.searchRooms(q) : [];
-        const low = q.toLowerCase();
-        allTiles.forEach(t => {
-          const id = t.dataset.openapp;
-          const lbl = t.textContent.toLowerCase();
-          const show = (matchedIds && matchedIds.includes(id)) || lbl.indexOf(low) !== -1;
-          t.style.display = show ? '' : 'none';
-        });
+        __brSyncGalleryTilesAndCount();
+        return;
       });
     }
     allTiles.forEach(btn => {
-      btn.addEventListener('click', () => {
-        window.openBackroomApp(btn.dataset.openapp, btn.dataset.opentab || '');
+      btn.addEventListener('click', (ev) => {
+        const aid = btn.dataset.openapp;
+        const atab = btn.dataset.opentab || '';
+        if (__brIsInLaunchCreatorRoom() && typeof window.__hubShowOnItemMenu === 'function') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const lbl = (btn.textContent || aid).replace(/\s+/g, ' ').trim();
+          window.__hubShowOnItemMenu({
+            propId: aid,
+            label: lbl,
+            openLabel: 'Open',
+            getPointFn: () => {
+              if (!modal.classList.contains('open')) return { x: 0, y: 0, visible: false };
+              const r = btn.getBoundingClientRect();
+              return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.35, visible: true };
+            },
+            onOpenFn: () => {
+              __brHubDirectOpenBypass = true;
+              try { window.openBackroomApp(aid, atab); } finally { setTimeout(() => { __brHubDirectOpenBypass = false; }, 220); }
+            }
+          });
+          return;
+        }
+        window.openBackroomApp(aid, atab);
       });
     });
   })();
@@ -10449,6 +11128,352 @@ document.title = "backRoom";
     };
   }
 })();
+</script>
+
+<script>
+
+(function () {
+  if (window.__hubOnItemUiInstalled) return;
+  window.__hubOnItemUiInstalled = true;
+
+  var activePopup = null;
+  var pinResolver = null;
+  var popEl = null;
+  var arrowEl = null;
+  var titleEl = null;
+  var openBtnEl = null;
+  var toggleBtnEl = null;
+  var closeBtnEl = null;
+  var pinsWrapEl = null;
+  var pinDomMap = {};
+
+  function getVisState() {
+    return window.__HUB_VISIBILITY__ || {
+      hiddenProps: [],
+      hiddenSet: new Set(),
+      isCreatorVerified: false,
+      viewMode: 'creator',
+      creatorBypass: false
+    };
+  }
+
+  function isHiddenInHub(propId) {
+    var st = getVisState();
+    if (st.hiddenSet && typeof st.hiddenSet.has === 'function') {
+      return st.hiddenSet.has(propId);
+    }
+    return Array.isArray(st.hiddenProps) && st.hiddenProps.indexOf(propId) !== -1;
+  }
+
+  function ensureDom() {
+    if (popEl && document.body && document.body.contains(popEl)) return;
+    if (!document.body) return;
+
+    pinsWrapEl = document.createElement('div');
+    pinsWrapEl.id = 'hub-only-me-pins';
+    pinsWrapEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483642;overflow:hidden;';
+    document.body.appendChild(pinsWrapEl);
+
+    popEl = document.createElement('div');
+    popEl.id = 'hub-on-item-pop';
+    popEl.style.cssText = [
+      'position:fixed',
+      'left:0',
+      'top:0',
+      'z-index:2147483646',
+      'display:none',
+      'flex-direction:column',
+      'gap:6px',
+      'background:rgba(17,24,39,0.97)',
+      'color:#FFFFFF',
+      'border:1.5px solid rgba(251,191,36,0.75)',
+      'border-radius:16px',
+      'padding:8px 10px 9px',
+      'box-shadow:0 14px 32px rgba(0,0,0,0.45)',
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+      'min-width:196px',
+      'max-width:min(268px, 90vw)',
+      'user-select:none',
+      '-webkit-user-select:none',
+      'touch-action:manipulation'
+    ].join(';');
+
+    var topRow = document.createElement('div');
+    topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+    titleEl = document.createElement('div');
+    titleEl.style.cssText = 'font-size:13px;font-weight:800;color:#FDE68A;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    closeBtnEl = document.createElement('button');
+    closeBtnEl.type = 'button';
+    closeBtnEl.textContent = '✕';
+    closeBtnEl.setAttribute('aria-label', 'Close');
+    closeBtnEl.style.cssText = 'background:rgba(255,255,255,0.12);border:none;color:#E5E7EB;border-radius:999px;width:22px;height:22px;font-size:12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;';
+
+    topRow.appendChild(titleEl);
+    topRow.appendChild(closeBtnEl);
+
+    var btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
+
+    openBtnEl = document.createElement('button');
+    openBtnEl.type = 'button';
+    openBtnEl.style.cssText = 'flex:1;min-height:36px;padding:0 11px;border-radius:10px;border:none;background:#FFFFFF;color:#111827;font-size:13.5px;font-weight:800;cursor:pointer;white-space:nowrap;';
+
+    toggleBtnEl = document.createElement('button');
+    toggleBtnEl.type = 'button';
+    toggleBtnEl.style.cssText = 'flex:1;min-height:36px;padding:0 11px;border-radius:10px;border:none;font-size:13.5px;font-weight:800;cursor:pointer;white-space:nowrap;';
+
+    btnRow.appendChild(openBtnEl);
+    btnRow.appendChild(toggleBtnEl);
+
+    arrowEl = document.createElement('div');
+    arrowEl.style.cssText = 'position:absolute;width:12px;height:12px;background:rgba(17,24,39,0.97);transform:rotate(45deg);pointer-events:none;';
+
+    popEl.appendChild(topRow);
+    popEl.appendChild(btnRow);
+    popEl.appendChild(arrowEl);
+    document.body.appendChild(popEl);
+
+    ['pointerdown', 'pointerup', 'click', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(function (evtName) {
+      popEl.addEventListener(evtName, function (ev) {
+        ev.stopPropagation();
+      });
+    });
+
+    closeBtnEl.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.__hubHideOnItemMenu();
+    });
+
+    openBtnEl.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!activePopup) return;
+      var fn = activePopup.onOpenFn;
+      window.__hubHideOnItemMenu();
+      if (typeof fn === 'function') fn();
+    });
+
+    toggleBtnEl.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!activePopup) return;
+      var pid = activePopup.propId;
+      var nextHide = !isHiddenInHub(pid);
+      if (typeof window.__hubRequestToggleHidden === 'function') {
+        window.__hubRequestToggleHidden(pid, nextHide, activePopup.label);
+      }
+      syncPopupVisuals();
+    });
+
+    document.addEventListener('pointerdown', function (ev) {
+      if (!activePopup || !popEl || popEl.style.display === 'none') return;
+      if (popEl.contains(ev.target)) return;
+      if (pinsWrapEl && pinsWrapEl.contains(ev.target)) return;
+      window.__hubHideOnItemMenu();
+    }, true);
+  }
+
+  function syncPopupVisuals() {
+    if (!activePopup || !popEl) return;
+    var hid = isHiddenInHub(activePopup.propId);
+    titleEl.textContent = (hid ? '🔒 ' : '') + activePopup.label + (hid ? ' (Only Me)' : '');
+    openBtnEl.textContent = '▶ ' + (activePopup.openLabel || 'Open');
+    if (hid) {
+      toggleBtnEl.textContent = '＋ Put On';
+      toggleBtnEl.style.background = '#16A34A';
+      toggleBtnEl.style.color = '#FFFFFF';
+    } else {
+      toggleBtnEl.textContent = '✕ Remove';
+      toggleBtnEl.style.background = '#DC2626';
+      toggleBtnEl.style.color = '#FFFFFF';
+    }
+  }
+
+  function positionPopupAt(pt) {
+    if (!popEl || !pt || !pt.visible) {
+      if (popEl) popEl.style.display = 'none';
+      return;
+    }
+    if (popEl.style.display === 'none') {
+      popEl.style.display = 'flex';
+    }
+    var vw = window.innerWidth || document.documentElement.clientWidth || 390;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 700;
+    var rect = popEl.getBoundingClientRect();
+    var bw = rect.width || 220;
+    var bh = rect.height || 82;
+
+    var ix = Math.max(16, Math.min(vw - 16, pt.x));
+    var iy = Math.max(16, Math.min(vh - 16, pt.y));
+
+    var placeBelow = iy < (bh + 28);
+    var left = Math.max(10, Math.min(vw - bw - 10, ix - bw * 0.5));
+    var top = placeBelow
+      ? Math.min(vh - bh - 10, iy + 16)
+      : Math.max(10, iy - bh - 16);
+
+    popEl.style.left = Math.round(left) + 'px';
+    popEl.style.top = Math.round(top) + 'px';
+
+    var arrowLeft = Math.max(16, Math.min(bw - 26, ix - left - 6));
+    arrowEl.style.left = Math.round(arrowLeft) + 'px';
+    if (placeBelow) {
+      arrowEl.style.top = '-7px';
+      arrowEl.style.bottom = 'auto';
+      arrowEl.style.borderLeft = '1.5px solid rgba(251,191,36,0.75)';
+      arrowEl.style.borderTop = '1.5px solid rgba(251,191,36,0.75)';
+      arrowEl.style.borderRight = 'none';
+      arrowEl.style.borderBottom = 'none';
+    } else {
+      arrowEl.style.bottom = '-7px';
+      arrowEl.style.top = 'auto';
+      arrowEl.style.borderRight = '1.5px solid rgba(251,191,36,0.75)';
+      arrowEl.style.borderBottom = '1.5px solid rgba(251,191,36,0.75)';
+      arrowEl.style.borderLeft = 'none';
+      arrowEl.style.borderTop = 'none';
+    }
+  }
+
+  function updatePins() {
+    if (!pinsWrapEl) return;
+    var st = getVisState();
+    if (!st.creatorBypass || typeof pinResolver !== 'function') {
+      pinsWrapEl.style.display = 'none';
+      return;
+    }
+    var items = pinResolver() || [];
+    if (!items.length) {
+      pinsWrapEl.style.display = 'none';
+      return;
+    }
+    pinsWrapEl.style.display = 'block';
+    var seen = {};
+    var vw = window.innerWidth || 390;
+    var vh = window.innerHeight || 700;
+
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it || !it.propId || !it.visible) continue;
+      if (it.x < -20 || it.x > vw + 20 || it.y < -20 || it.y > vh + 20) continue;
+      seen[it.propId] = true;
+      var badge = pinDomMap[it.propId];
+      if (!badge) {
+        badge = document.createElement('button');
+        badge.type = 'button';
+        badge.style.cssText = [
+          'position:absolute',
+          'transform:translate(-50%,-50%)',
+          'pointer-events:auto',
+          'background:rgba(17,24,39,0.92)',
+          'color:#FDE68A',
+          'border:1.5px solid #F59E0B',
+          'border-radius:999px',
+          'padding:2px 8px',
+          'font-family:-apple-system,sans-serif',
+          'font-size:11px',
+          'font-weight:800',
+          'box-shadow:0 4px 10px rgba(0,0,0,0.3)',
+          'cursor:pointer',
+          'white-space:nowrap'
+        ].join(';');
+        badge.textContent = '🔒 Only Me';
+        (function (captured) {
+          ['pointerdown', 'pointerup'].forEach(function (en) {
+            badge.addEventListener(en, function (e) { e.stopPropagation(); });
+          });
+          badge.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var cur = captured.latest;
+            if (!cur) return;
+            window.__hubShowOnItemMenu({
+              propId: cur.propId,
+              label: cur.label || cur.propId,
+              openLabel: cur.openLabel || 'Open',
+              getPointFn: function () { return { x: cur.x, y: cur.y, visible: true }; },
+              onOpenFn: cur.onOpenFn
+            });
+          });
+          badge.__holder = captured;
+        })({ latest: it });
+        pinDomMap[it.propId] = badge;
+        pinsWrapEl.appendChild(badge);
+      }
+      badge.__holder.latest = it;
+      badge.style.display = 'inline-flex';
+      badge.style.left = Math.round(it.x) + 'px';
+      badge.style.top = Math.round(it.y) + 'px';
+    }
+
+    Object.keys(pinDomMap).forEach(function (k) {
+      if (!seen[k]) pinDomMap[k].style.display = 'none';
+    });
+  }
+
+  function tickLoop() {
+    if (activePopup) {
+      var st = getVisState();
+      if (!st.creatorBypass) {
+        window.__hubHideOnItemMenu();
+      } else {
+        var pt = typeof activePopup.getPointFn === 'function'
+          ? activePopup.getPointFn()
+          : { x: activePopup.fallbackX || 180, y: activePopup.fallbackY || 220, visible: true };
+        positionPopupAt(pt);
+      }
+    }
+    updatePins();
+    requestAnimationFrame(tickLoop);
+  }
+
+  window.__hubShowOnItemMenu = function (opts) {
+    if (!opts || !opts.propId) return;
+    ensureDom();
+    activePopup = {
+      propId: String(opts.propId),
+      label: String(opts.label || opts.propId),
+      openLabel: String(opts.openLabel || 'Open'),
+      getPointFn: opts.getPointFn,
+      fallbackX: opts.x || 180,
+      fallbackY: opts.y || 220,
+      onOpenFn: opts.onOpenFn
+    };
+    syncPopupVisuals();
+    var pt = typeof activePopup.getPointFn === 'function'
+      ? activePopup.getPointFn()
+      : { x: activePopup.fallbackX, y: activePopup.fallbackY, visible: true };
+    positionPopupAt(pt);
+  };
+
+  window.__hubHideOnItemMenu = function () {
+    activePopup = null;
+    if (popEl) popEl.style.display = 'none';
+  };
+
+  window.__hubRegisterPinResolver = function (fn) {
+    ensureDom();
+    pinResolver = fn;
+  };
+
+  window.addEventListener('hub:visibility_changed', function () {
+    if (activePopup) syncPopupVisuals();
+    updatePins();
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      ensureDom();
+      requestAnimationFrame(tickLoop);
+    });
+  } else {
+    ensureDom();
+    requestAnimationFrame(tickLoop);
+  }
+})();
+
 </script>
 </body>
 </html>

@@ -343,7 +343,7 @@ function runDeterministicBookScreen(title, chapters, wordCount, pageCount, weekl
     reasons.push(`This submission is ${pageCount} pages (${wordCount} words), above the ${MAX_PAGES_SINGLE_BOOK}-page single-submission limit.`);
   }
   if (weeklyUsedBefore + pageCount > MAX_PAGES_PER_WEEK) {
-    reasons.push(`Exceeds the ${MAX_PAGES_PER_WEEK}-page rolling 7-day limit (${weeklyUsedBefore} pages already used this week + ${pageCount} pages here). A few kids books or weekly chapters fit easily, while full-novel dumps are held for Josh's review.`);
+    reasons.push(`Exceeds the ${MAX_PAGES_PER_WEEK}-page rolling 7-day limit (${weeklyUsedBefore} pages already used this week + ${pageCount} pages here). A few kids books or weekly chapters fit easily, while full-novel dumps are held for Uncle Josh's review.`);
   }
 
   if (/(.)\1{8,}/.test(lower) || /[bcdfghjklmnpqrstvwxz]{10,}/i.test(lower)) {
@@ -408,6 +408,771 @@ async function runGeminiSafetyScreen(apiKey, title, author, ageShelf, fullText) 
 
 
 // =============================================================================
+
+// =============================================================================
+// YOUTH PII & COPPA ZERO-DOB SCRUBBER + DAILY RATE CAP HELPER
+// =============================================================================
+function scrubYouthPiiAndDob(raw) {
+  return String(raw || "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email-removed-for-privacy]")
+    .replace(/\b\d{3}[-.\s]?\d{2}[-.\s]?\d{4}\b/g, "[id-removed]")
+    .replace(/(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, "[phone-removed-for-privacy]")
+    // Scrub full birthdates like MM/DD/YYYY or YYYY-MM-DD so zero minor DOB is ever stored
+    .replace(/\b(?:0?[1-9]|1[0-2])[\/\-.](?:0?[1-9]|[12]\d|3[01])[\/\-.](?:19|20)\d{2}\b/g, "[birthdate-not-collected]")
+    .replace(/\b(?:19|20)\d{2}[\/\-.](?:0?[1-9]|1[0-2])[\/\-.](?:0?[1-9]|[12]\d|3[01])\b/g, "[birthdate-not-collected]")
+    .replace(/\b(?:born\s+in|born\s+on|i\s+am|i'm)\s+(?:[a-z]+\s+\d{1,2},?\s*(?:19|20)\d{2}|(?:1[0-2]|[89])\s+years?\s+old)\b/gi, "[age-not-collected]");
+}
+
+async function checkBackroomDailyFeatureCap(env, featureName, deviceKey, maxPerDay) {
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const storeKey = "rateCap_" + featureName;
+  const map = await kvRead(env, storeKey, {});
+  const bucketKey = dayKey + ":" + String(deviceKey || "anon").slice(0, 56);
+  const used = Number(map[bucketKey]) || 0;
+  if (used >= maxPerDay) {
+    return { allowed: false, used, maxPerDay };
+  }
+  // Prune stale days so KV stays tiny
+  const fresh = {};
+  for (const k of Object.keys(map)) {
+    if (k.startsWith(dayKey + ":")) fresh[k] = map[k];
+  }
+  fresh[bucketKey] = used + 1;
+  await kvWrite(env, storeKey, fresh);
+  return { allowed: true, used: used + 1, maxPerDay };
+}
+
+// =============================================================================
+// 1. GEMINI HOMEWORK & COLLEGE SPEED-TEST + PROMPT BUILDER (/api/homework-quiz)
+// =============================================================================
+async function extractTextViaGeminiVisionIfAvailable(apiKey, imageDataUrl, env) {
+  if (!imageDataUrl || !imageDataUrl.startsWith("data:image/")) return "";
+  if (!apiKey) {
+    const bridgedOcr = await callKidsDeskFamilyGeminiBridge(env, { kind: "vision_ocr", imageDataUrl });
+    if (bridgedOcr && bridgedOcr.ok && typeof bridgedOcr.text === "string" && bridgedOcr.text.trim().length >= 8) {
+      return bridgedOcr.text.trim();
+    }
+    return "";
+  }
+  const commaIdx = imageDataUrl.indexOf(",");
+  if (commaIdx === -1) return "";
+  const header = imageDataUrl.slice(0, commaIdx);
+  const b64 = imageDataUrl.slice(commaIdx + 1);
+  if (b64.length > 1800000) return "";
+  const mimeMatch = header.match(/data:(image\/[a-zA-Z0-9.+-]+);base64/);
+  const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+
+  for (const modelId of ["gemini-2.5-flash", "gemini-2.5-flash-lite"]) {
+    const url = buildWriterGenerateUrl(String(apiKey).startsWith("AQ.") ? "vertex" : "aistudio", modelId, apiKey);
+    const resp = await fetchWithWriterTimeout(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          role: "user",
+          parts: [
+            { inlineData: { mimeType, data: b64 } },
+            { text: "Transcribe all study notes, textbook paragraphs, formulas, labels, and bullet points from this image cleanly and faithfully in plain text. Preserve equations and key terms accurately." }
+          ]
+        }],
+        generationConfig: { maxOutputTokens: 2048, temperature: 0.1 }
+      })
+    }, 18000);
+    if (!resp || !resp.ok) continue;
+    const dj = await resp.json().catch(() => null);
+    const txt = dj?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n").trim() || "";
+    if (txt.length >= 16) return txt;
+  }
+  const bridgedFallback = await callKidsDeskFamilyGeminiBridge(env, { kind: "vision_ocr", imageDataUrl });
+  if (bridgedFallback && bridgedFallback.ok && typeof bridgedFallback.text === "string" && bridgedFallback.text.trim().length >= 8) {
+    return bridgedFallback.text.trim();
+  }
+  return "";
+}
+
+async function handleBackroomHomeworkQuiz(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const deviceKey = String(body.deviceId || ip).slice(0, 64);
+
+  let notesText = String(body.notesText || "").trim().slice(0, 12000);
+  const topicInput = String(body.topicInput || "").trim().slice(0, 300);
+  const customPrompt = String(body.customPrompt || "").trim().slice(0, 800);
+  const level = String(body.level || "high_school").trim(); // middle_high | ap_honors | college
+  const qMode = String(body.qMode || "mix").trim(); // mix | tf | mc
+  const focusTags = Array.isArray(body.focusTags) ? body.focusTags.map(t => String(t).slice(0, 48)).slice(0, 6) : [];
+  const missedTopics = Array.isArray(body.missedTopics) ? body.missedTopics.map(t => String(t).slice(0, 140)).slice(0, 8) : [];
+  const imageDataUrl = typeof body.imageDataUrl === "string" ? body.imageDataUrl : "";
+
+  const safety = runChildSafePromptFilter(topicInput, customPrompt + " " + notesText.slice(0, 1500));
+  if (!safety.safe) {
+    return jsonResp({ ok: false, blocked: true, error: safety.reason }, 400);
+  }
+
+  const rate = await checkBackroomDailyFeatureCap(env, "homework_quiz", deviceKey, 45);
+  if (!rate.allowed) {
+    return jsonResp({ ok: false, error: "You've generated 45 AI Speed Tests today — practice your saved decks or try again tomorrow!" }, 429);
+  }
+
+  // Optional direct Gemini Vision transcription when a snapped photo is included
+  const apiKey = getBackroomGeminiKey(env);
+  let visionExtracted = "";
+  if (imageDataUrl && notesText.length < 40) {
+    visionExtracted = await extractTextViaGeminiVisionIfAvailable(apiKey, imageDataUrl, env);
+    if (visionExtracted) notesText = (notesText ? (notesText + "\n" + visionExtracted) : visionExtracted).trim();
+  }
+
+  if (notesText.length < 8 && topicInput.length < 3) {
+    return jsonResp({ ok: false, error: "Snap a readable page, paste your notes, or enter a class topic first!" }, 400);
+  }
+
+  const levelRubric =
+    level === "college"
+      ? "COLLEGE / UNIVERSITY EXAM LEVEL (Pre-Med, Upper-Division STEM, Nursing, Law/Econ, Humanities): Write rigorous professor-grade active-recall questions requiring mechanism/pathway reasoning, clinical or real-world vignettes, quantitative/formula edge cases, and subtle differential distractors that test true mastery rather than surface word-matching."
+      : (level === "ap_honors"
+          ? "AP / IB / HONORS EXAM LEVEL: Write synthesis and application questions modeled on AP/IB/SAT subject exams—test cause-and-effect, experimental/data reasoning, primary distinctions, and common exam misconception traps."
+          : "MIDDLE & HIGH SCHOOL MASTERY LEVEL (Ages 11–17): Use clear, direct, encouraging everyday language (zero pretentious jargon unless defining a class term), testing core concepts, real-world examples, and 'why it works' understanding.");
+
+  const focusDirective = focusTags.length
+    ? ("Selected Study Focuses: " + focusTags.join(", ") + ".")
+    : "Selected Study Focuses: Core concepts, common exam traps, and real-world application.";
+
+  const formatDirective =
+    qMode === "tf"
+      ? "Generate 12 high-yield True/False speed-test questions (\"kind\": \"tf\", \"options\": [\"True\", \"False\"], roughly half True and half smart misconception False statements)."
+      : (qMode === "mc"
+          ? "Generate 12 high-yield 4-option Multiple Choice questions (\"kind\": \"mc\", \"options\": [A, B, C, D] with concise parallel options and 3 plausible misconception distractors)."
+          : "Generate 14 interleaved speed-test questions mixing 9 4-option Multiple Choice (\"kind\": \"mc\") and 5 True/False (\"kind\": \"tf\") cards.");
+
+  const assembledPrompt =
+    `[${level.toUpperCase().replace("_", " / ")}] ${focusDirective}` +
+    (customPrompt ? ` Student Custom Prompt: "${scrubYouthPiiAndDob(customPrompt)}".` : "") +
+    (missedTopics.length ? ` Target & reinforce these previously missed concepts with fresh angles: ${missedTopics.join(" | ")}.` : "") +
+    ` ${formatDirective}`;
+
+  const systemInstruction =
+    "You are an elite, deeply helpful tutor and exam designer inside backRoom Speed Quiz, helping students from middle school up through college ace real classes and retain knowledge fast. " +
+    "Never copy-paste clunky half-sentences. Every question must be self-contained, sharp, accurate, and genuinely educational. " +
+    "For every question, include:\n" +
+    "- kind: 'mc' (4 options) or 'tf' (['True','False'])\n" +
+    "- cognitiveTag: short 1-2 word badge like 'CONCEPT', 'EXAM TRAP', 'CASE VIGNETTE', 'FORMULA', 'CAUSE & EFFECT', or 'APPLICATION'\n" +
+    "- stem: clear question or 1-2 sentence scenario\n" +
+    "- options: array of 4 concise strings (for 'mc') or ['True','False'] (for 'tf')\n" +
+    "- answerIdx: 0-based integer index of the correct option\n" +
+    "- whyRight: 1-2 crisp sentences teaching WHY the right answer works and why the main trap option fails\n" +
+    "- memoryHook: a short memorable 1-line mental anchor, contrast rule, or mnemonic.\n" +
+    "Keep 100% appropriate and safe for youth and students. Return strict JSON ONLY: " +
+    "{ \"deckTitle\": \"short 2-5 word title\", \"studyTakeaway\": \"1-sentence big-picture summary\", \"questions\": [ { \"kind\": \"mc\", \"cognitiveTag\": \"...\", \"stem\": \"...\", \"options\": [\"...\",\"...\",\"...\",\"...\"], \"answerIdx\": 0, \"whyRight\": \"...\", \"memoryHook\": \"...\" } ] }";
+
+  const userPrompt =
+    `${levelRubric}\n${assembledPrompt}\n\n` +
+    (topicInput ? `CLASS / TOPIC: ${scrubYouthPiiAndDob(topicInput)}\n` : "") +
+    (notesText ? `SOURCE NOTES / TEXTBOOK EXTRACT:\n${scrubYouthPiiAndDob(notesText)}` : "Generate the study blitz directly from authoritative curriculum knowledge on the stated topic.");
+
+  const res = await callBackroomWriterJson(env, systemInstruction, userPrompt, 0.45);
+  if (!res || !res.ok || !res.data || !Array.isArray(res.data.questions) || res.data.questions.length < 3) {
+    return jsonResp({
+      ok: false,
+      fallbackOffline: true,
+      assembledPrompt,
+      visionExtracted,
+      error: (res && res.error) || "Live Gemini tutor busy — using instant on-device speed quiz builder."
+    }, 503);
+  }
+
+  const cleanQuestions = res.data.questions
+    .map((q) => {
+      if (!q || typeof q !== "object") return null;
+      const kind = q.kind === "tf" ? "tf" : "mc";
+      const opts = kind === "tf"
+        ? ["True", "False"]
+        : (Array.isArray(q.options) ? q.options.map(o => String(o || "").trim()).filter(Boolean).slice(0, 4) : []);
+      if (kind === "mc" && opts.length < 4) return null;
+      const ans = Math.max(0, Math.min(opts.length - 1, Number(q.answerIdx) || 0));
+      const stem = String(q.stem || "").trim();
+      if (stem.length < 8) return null;
+      return {
+        kind,
+        cognitiveTag: String(q.cognitiveTag || (kind === "tf" ? "TRUE / FALSE" : "CONCEPT")).trim().slice(0, 24),
+        stem,
+        options: opts,
+        answerIdx: ans,
+        whyRight: String(q.whyRight || "").trim().slice(0, 360),
+        memoryHook: String(q.memoryHook || "").trim().slice(0, 180),
+        sourceNote: String(q.whyRight || "").trim() + (q.memoryHook ? (" 💡 " + String(q.memoryHook).trim()) : "")
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 16);
+
+  if (cleanQuestions.length < 3) {
+    return jsonResp({ ok: false, fallbackOffline: true, assembledPrompt, error: "Could not parse enough valid quiz cards." }, 502);
+  }
+
+  return jsonResp({
+    ok: true,
+    model: res.model || "gemini-flash",
+    deckTitle: String(res.data.deckTitle || topicInput || "Gemini Study Blitz").trim().slice(0, 44),
+    studyTakeaway: String(res.data.studyTakeaway || "").trim().slice(0, 240),
+    assembledPrompt,
+    visionExtracted,
+    questions: cleanQuestions
+  });
+}
+
+// =============================================================================
+// 2. FILTERED AI ROOM POSTER MAKER (/api/poster-maker)
+//    Uses Uncle Josh's Server-Side Gemini Key + 3-Layer Child/Teen Safety Filter
+// =============================================================================
+const POSTER_STYLE_GUIDES = {
+  national_park: "Vintage WPA National Park silkscreen poster illustration, bold layered flat gouache colors, dramatic mountain/forest wilderness depth, warm cream & pine palette",
+  neon_arcade: "1980s retro synthwave arcade marquee illustration, crisp cel-shaded vector airbrush, glowing cyan, magenta, and electric gold rim lighting on deep midnight indigo",
+  skate_zine: "90s DIY punk & skateboard risograph screenprint art, bold sumi ink halftone dots, gritty textured paper grain, punchy red, mustard gold, and charcoal ink",
+  cosmic_chart: "Antique brass & deep-navy astronomical observatory star-chart engraving, glowing golden nebula geometry, celestial compass rings, fine botanical/scientific linework",
+  manga_cover: "Dynamic Japanese manga tankobon cover illustration, crisp sumi-ink crosshatching with dramatic single-spot amber/crimson accent lighting, expressive cinematic composition",
+  microbe_plate: "Ernst Haeckel & Dr. Dirt darkfield microscopy scientific art plate, bioluminescent emerald & gold soil microorganisms, crystalline geometry on deep forest obsidian",
+  scifi_concept: "Classic 1970s retro-futuristic sci-fi concept painting, warm tungsten cockpit/observatory glow looking out onto vast planetary rings and distant moons",
+  rainy_treehouse: "Cozy lo-fi rainy Pacific Northwest treehouse window illustration at night, warm amber lantern light, koa wood beams, misty evergreens and rain streaks"
+};
+
+async function generateGeminiPosterArtwork(apiKey, env, styleKey, cleanSubject, paletteNote) {
+  const styleDesc = POSTER_STYLE_GUIDES[styleKey] || POSTER_STYLE_GUIDES.national_park;
+  const fullPrompt =
+    `Create a vertical 3:4 framed wall poster artwork in this style: ${styleDesc}. ` +
+    `Subject: ${cleanSubject}. ` +
+    (paletteNote ? `Color mood: ${paletteNote}. ` : "") +
+    `Strictly G/PG teen-friendly artistic wall poster illustration. Clean full-bleed artwork composition, text-free (no words, no letters, no signatures, no watermarks).`;
+
+  if (apiKey) {
+    const preferred = (env && env.NANO_BANANA_MODEL) ? String(env.NANO_BANANA_MODEL).trim() : "gemini-3-pro-image-preview";
+    for (const model of [preferred, "gemini-2.5-flash-image"]) {
+      try {
+        const resp = await fetchWithWriterTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: fullPrompt }] }],
+              generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+            })
+          },
+          26000
+        );
+        if (!resp || !resp.ok) continue;
+        const data = await resp.json().catch(() => null);
+        const parts = (((data && data.candidates) || [])[0]?.content?.parts) || [];
+        for (const pt of parts) {
+          const inl = pt.inlineData || pt.inline_data;
+          if (inl && inl.data) {
+            const mime = inl.mimeType || inl.mime_type || "image/png";
+            return { dataUrl: `data:${mime};base64,${inl.data}`, model, mode: "gemini-image" };
+          }
+        }
+      } catch (_e) {}
+    }
+  }
+
+  // Fallback 1: kidsDesk Family Gemini Bridge (if updated with kind === "poster_art")
+  const bridgeImg = await callKidsDeskFamilyGeminiBridge(env, {
+    kind: "poster_art",
+    stylePrompt: styleDesc,
+    subjectPrompt: cleanSubject,
+    paletteNote
+  });
+  if (bridgeImg && bridgeImg.ok && bridgeImg.dataUrl) {
+    return { dataUrl: bridgeImg.dataUrl, model: bridgeImg.model || "kidsdesk-bridge-image", mode: "family-bridge-image" };
+  }
+
+  // Fallback 2: Use live Gemini JSON Writer (works across ALL existing bridges!) to compose a custom multi-layer SVG screenprint poster
+  const svgRes = await callBackroomWriterJson(
+    env,
+    "You are a master screenprint poster illustrator creating rich layered SVG artwork (viewBox='0 0 600 800') with gradients, atmospheric skies, silhouettes, geometric suns/moons, stars, trees, waves, or iconic shapes matching the user's subject. Never include <script>, external links, or <text> tags inside the SVG. Use 14 to 28 rich layered <defs>/<linearGradient>/<radialGradient>/<path>/<circle>/<polygon> elements so it looks like a gallery screenprint. Return JSON ONLY: { \"svgInner\": \"<defs>...</defs><rect .../>...\" }",
+    `Style: ${styleDesc}\nSubject: ${cleanSubject}\nPalette: ${paletteNote || "rich harmonious contrast"}\nCompose viewBox 0 0 600 800 SVG inner markup.`,
+    0.55
+  );
+  if (svgRes && svgRes.ok && svgRes.data && typeof svgRes.data.svgInner === "string" && svgRes.data.svgInner.length > 80) {
+    const safeInner = svgRes.data.svgInner
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/on[a-z]+\s*=/gi, "data-noop=");
+    const fullSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800">${safeInner}</svg>`;
+    const b64 = btoa(unescape(encodeURIComponent(fullSvg)));
+    return { dataUrl: `data:image/svg+xml;base64,${b64}`, model: svgRes.model || "gemini-svg-screenprint", mode: "gemini-svg" };
+  }
+
+  return null;
+}
+
+async function handleBackroomPosterMaker(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const deviceKey = String(body.deviceId || ip).slice(0, 64);
+
+  const headline = String(body.headline || "").trim().slice(0, 36);
+  const subtitle = String(body.subtitle || "").trim().slice(0, 48);
+  const subjectPrompt = String(body.subjectPrompt || "").trim().slice(0, 280);
+  const styleKey = String(body.styleKey || "national_park").trim().slice(0, 32);
+  const paletteNote = String(body.paletteNote || "").trim().slice(0, 80);
+
+  if (subjectPrompt.length < 4) {
+    return jsonResp({ ok: false, noCharge: true, error: "Describe what you want on your poster first (no points used)." }, 400);
+  }
+
+  // Layer 1: Instant Deterministic Child-Safe & PII Filter (Zero API cost, Zero points deducted!)
+  const detSafety = runChildSafePromptFilter(headline + " " + subtitle, subjectPrompt + " " + paletteNote);
+  if (!detSafety.safe) {
+    return jsonResp({
+      ok: false,
+      blocked: true,
+      noCharge: true,
+      maskedPrompt: detSafety.maskedPrompt,
+      error: detSafety.reason
+    }, 400);
+  }
+
+  // Layer 2: AI Nuance, Bullying, Real-Person Likeness & Youth-Safety Filter (Before Image Gen!)
+  const modCheck = await callBackroomWriterJson(
+    env,
+    "You are the safety filter for a teen & student Treehouse Poster Maker (ages 12-18+). " +
+    "Block prompts that ask for: sexual/suggestive imagery, nudity, graphic violence/gore/weapons aimed at people, self-harm, drugs/vaping/alcohol glorification, hate symbols/slurs, bullying/mocking real named classmates or real public individuals, or personal contact info. " +
+    "Approve creative nature, space, skateboarding, cars, music, robotics, microscopy, animals, fantasy, sci-fi, sports, and cozy room art. " +
+    "Return JSON ONLY: { \"safe\": boolean, \"reason\": \"friendly 1-sentence reason if unsafe, else empty\", \"refinedVisualPrompt\": \"vivid clean visual description if safe\" }",
+    `Poster Headline: ${headline}\nSubtitle: ${subtitle}\nRequested Art: ${subjectPrompt}\nPalette: ${paletteNote}`,
+    0.1
+  );
+
+  if (modCheck && modCheck.ok && modCheck.data && modCheck.data.safe === false) {
+    return jsonResp({
+      ok: false,
+      blocked: true,
+      noCharge: true,
+      error: String(modCheck.data.reason || "That poster idea didn't pass the backRoom safety filter — try a creative nature, arcade, space, skate, or sci-fi scene! (No points used.)")
+    }, 400);
+  }
+
+  // Layer 3: Daily Per-Device API Wallet Protection Cap
+  const cap = await checkBackroomDailyFeatureCap(env, "poster_maker", deviceKey, 6);
+  if (!cap.allowed) {
+    return jsonResp({
+      ok: false,
+      noCharge: true,
+      error: "You've printed 6 AI posters today — hang your favorites on your Treehouse walls and print more tomorrow! (No points used.)"
+    }, 429);
+  }
+
+  const cleanVisual = (modCheck && modCheck.ok && modCheck.data && modCheck.data.refinedVisualPrompt)
+    ? String(modCheck.data.refinedVisualPrompt).slice(0, 340)
+    : scrubYouthPiiAndDob(subjectPrompt);
+
+  const apiKey = getBackroomGeminiKey(env);
+  const art = await generateGeminiPosterArtwork(apiKey, env, styleKey, cleanVisual, paletteNote);
+  if (!art || !art.dataUrl) {
+    return jsonResp({
+      ok: false,
+      noCharge: true,
+      error: "Poster press is warming up — no points were deducted. Try again in a moment!"
+    }, 503);
+  }
+
+  return jsonResp({
+    ok: true,
+    mode: art.mode,
+    model: art.model,
+    artworkDataUrl: art.dataUrl,
+    cleanHeadline: scrubYouthPiiAndDob(headline),
+    cleanSubtitle: scrubYouthPiiAndDob(subtitle),
+    remainingToday: Math.max(0, cap.maxPerDay - cap.used)
+  });
+}
+
+// =============================================================================
+
+// =============================================================================
+// 2B. AI SELFIE-TO-DUAL-ANGLE COMIC CHARACTER SHEET (/api/comic-sheet)
+//     Powers manga_maker.html & toon_ink_studio.html via Server Key + kidsDesk Bridge
+// =============================================================================
+async function handleBackroomComicSheet(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const deviceKey = String(body.deviceId || ip).slice(0, 64);
+
+  const angle = String(body.angle || "front").toLowerCase() === "side" ? "side" : "front";
+  const rawStyle = String(body.styleMode || "manga").toLowerCase().trim();
+  const styleMode = (rawStyle === "ink30s" || rawStyle === "rubberhose")
+    ? "rubberhose"
+    : (rawStyle === "toon90s" ? "toon90s" : "manga");
+  const characterNotes = String(body.characterNotes || "").trim().slice(0, 260);
+  const customPromptText = String(body.promptText || "").trim().slice(0, 1400);
+  const referenceImage = typeof body.referenceImage === "string" ? body.referenceImage.trim() : "";
+
+  const safety = runChildSafePromptFilter(characterNotes, styleMode);
+  if (!safety.safe) {
+    return jsonResp({ ok: false, blocked: true, error: "#@!★?! Let's keep character traits clean and teen-safe!" }, 400);
+  }
+  if (customPromptText) {
+    const pSafety = runChildSafePromptFilter(customPromptText.slice(0, 400), "");
+    if (!pSafety.safe) {
+      return jsonResp({ ok: false, blocked: true, error: "#@!★?! Let's keep character sheets clean and teen-safe!" }, 400);
+    }
+  }
+  if (!referenceImage || !referenceImage.startsWith("data:image/")) {
+    return jsonResp({ ok: false, error: "Pick or snap a selfie photo first!" }, 400);
+  }
+
+  const rate = await checkBackroomDailyFeatureCap(env, "comic_sheet", deviceKey, 16);
+  if (!rate.allowed) {
+    return jsonResp({ ok: false, error: "You've generated 8 full Front+Side AI character rigs today — use the $0 Custom Body & Halftone/Cel Builder or try again tomorrow!" }, 429);
+  }
+
+  const mRef = referenceImage.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!mRef || mRef[2].length > 2600000) {
+    return jsonResp({ ok: false, error: "Reference image could not be read — try cropping a smaller photo." }, 400);
+  }
+
+  const viewAngleDesc = angle === "side" ? "90-degree side profile" : "straight-on front full-body";
+  const styleDesc = styleMode === "rubberhose"
+    ? "1930s vintage rubber-hose pie-eye black-and-white ink animation sheet on clean solid #FFFFFF white paper"
+    : (styleMode === "toon90s"
+      ? "1990s bold Saturday-morning cel-shaded full-color cartoon turnaround character on clean solid #FFFFFF white background"
+      : "crisp black-and-white Japanese sumi-ink and halftone screentone manga character sheet on pure solid #FFFFFF white background");
+
+  const finalPrompt = customPromptText
+    ? `${customPromptText} Strictly teen-appropriate PG-13 clean character sheet on solid #FFFFFF white background, ONE standing full-body character only, zero text, zero labels.`
+    : `Draw ONE single full-body standing character (${viewAngleDesc} marionette rigging pose, arms slightly clear of torso, full head to shoes visible, strictly ONE figure only, zero text, zero labels, zero borders) in ${styleDesc}. ${characterNotes ? ("Character details: " + characterNotes + ". ") : ""}Keep proportions clean and teen-appropriate.`;
+
+  const apiKey = getBackroomGeminiKey(env);
+  if (apiKey) {
+    const preferred = (env && env.NANO_BANANA_MODEL) ? String(env.NANO_BANANA_MODEL).trim() : "gemini-2.5-flash-image";
+    const modelsToTry = Array.from(new Set([preferred, "gemini-2.5-flash-image", "gemini-3-pro-image-preview"]));
+    for (const model of modelsToTry) {
+      try {
+        const resp = await fetchWithWriterTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                role: "user",
+                parts: [
+                  { inlineData: { mimeType: mRef[1], data: mRef[2] } },
+                  { text: finalPrompt }
+                ]
+              }],
+              generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+            })
+          },
+          28000
+        );
+        if (!resp || !resp.ok) continue;
+        const data = await resp.json().catch(() => null);
+        const parts = (((data && data.candidates) || [])[0]?.content?.parts) || [];
+        for (const pt of parts) {
+          const inl = pt.inlineData || pt.inline_data;
+          if (inl && inl.data) {
+            const mime = inl.mimeType || inl.mime_type || "image/png";
+            return jsonResp({
+              ok: true,
+              mimeType: mime,
+              b64: inl.data,
+              dataUrl: `data:${mime};base64,${inl.data}`,
+              model,
+              mode: "gemini-image"
+            });
+          }
+        }
+      } catch (_e) {}
+    }
+  }
+
+  // Fallback to Shared kidsDesk Family Gemini Bridge (kind: "comic_sheet")
+  const bridgeImg = await callKidsDeskFamilyGeminiBridge(env, {
+    kind: "comic_sheet",
+    angle,
+    styleMode,
+    characterNotes,
+    referenceImage
+  });
+  if (bridgeImg && bridgeImg._safetyBlocked) {
+    return jsonResp({ ok: false, blocked: true, error: bridgeImg.reason || "#@!★?! Keep character traits clean and teen-safe!" }, 400);
+  }
+  if (bridgeImg && bridgeImg.ok && typeof bridgeImg.dataUrl === "string") {
+    const bm = bridgeImg.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (bm) {
+      return jsonResp({
+        ok: true,
+        mimeType: bm[1],
+        b64: bm[2],
+        dataUrl: bridgeImg.dataUrl,
+        model: bridgeImg.model || "kidsdesk-bridge-comic",
+        mode: "family-bridge-image"
+      });
+    }
+  }
+
+  return jsonResp({ ok: false, error: "AI Comic Sheet press is busy right now — try again in a moment or build free in + Create!" }, 502);
+}
+
+// 3. EARNED "HANDMADE BY UNCLE JOSH" POSTER REQUESTS & CREATOR INBOX (/api/poster-requests)
+//    - Earned via 500 Saved Points, 25+ Book Reads, 10+ Comments, 25+ Game Plays,
+//      or COPPA-Safe Zero-DOB Annual Birthday Honor Pass (1x per 365 days, toggleable).
+//    - Students can submit Poster Prompts OR a Personal Letter to Uncle Josh ("I'll do my best").
+// =============================================================================
+const YEAR_MS = 365 * 24 * 3600 * 1000;
+
+async function handleBackroomCreatorMilestones(request, url, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const deviceId = String(url.searchParams.get("deviceId") || ip).trim().slice(0, 64);
+  const codesRaw = String(url.searchParams.get("codes") || "").trim();
+  const extraCodes = new Set(codesRaw ? codesRaw.split(",").map(c => cleanSixDigitCode(c)).filter(Boolean) : []);
+
+  const books = await kvRead(env, "rackBooks", []);
+  const myBooks = (Array.isArray(books) ? books : []).filter(b => b && b.deviceId && b.deviceId === deviceId);
+  let totalBookReads = 0;
+  let totalBookComments = 0;
+  const bookSummaries = myBooks.map(b => {
+    const r = Number(b.reads) || 0;
+    const c = Array.isArray(b.comments) ? b.comments.length : 0;
+    totalBookReads += r;
+    totalBookComments += c;
+    return { id: b.id, title: b.title, reads: r, comments: c };
+  });
+
+  const modStats = await kvRead(env, "modPlayStats", {});
+  let totalGamePlays = 0;
+  const gameSummaries = [];
+  for (const code of Object.keys(modStats || {})) {
+    const st = modStats[code];
+    if (!st) continue;
+    if ((st.creatorDeviceId && st.creatorDeviceId === deviceId) || extraCodes.has(code)) {
+      const p = Number(st.plays) || 0;
+      totalGamePlays += p;
+      gameSummaries.push({ code, title: st.title || st.gameId || code, plays: p });
+    }
+  }
+
+  const settings = await kvRead(env, "posterStudioSettings", { birthdayEnabled: true });
+  const bdayClaims = await kvRead(env, "posterBirthdayClaims", {});
+  const lastBdayAt = Number(bdayClaims[deviceId] || bdayClaims["ip:" + ip]) || 0;
+  const birthdayCooldownUntil = (lastBdayAt && (Date.now() - lastBdayAt) < YEAR_MS) ? (lastBdayAt + YEAR_MS) : 0;
+
+  return jsonResp({
+    ok: true,
+    totalBookReads,
+    totalBookComments,
+    totalGamePlays,
+    books: bookSummaries,
+    games: gameSummaries,
+    birthdayEnabled: settings.birthdayEnabled !== false,
+    birthdayCooldownUntil
+  });
+}
+
+async function handleBackroomPosterRequests(request, url, env) {
+  const pin = request.headers.get("X-Creator-Pin") || url.searchParams.get("pin") || "";
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+
+  if (request.method === "GET") {
+    const requests = await kvRead(env, "handmadePosterRequests", []);
+    const settings = await kvRead(env, "posterStudioSettings", { birthdayEnabled: true });
+    const list = Array.isArray(requests) ? requests : [];
+
+    if (pin && isCreatorPinValid(pin, env)) {
+      return jsonResp({
+        ok: true,
+        mode: "creator",
+        birthdayEnabled: settings.birthdayEnabled !== false,
+        requests: list
+      });
+    }
+
+    // Student polling their own earned ticket(s) via ticketId:readToken
+    const pairsRaw = String(url.searchParams.get("tickets") || "").trim();
+    if (!pairsRaw) {
+      return jsonResp({ ok: true, birthdayEnabled: settings.birthdayEnabled !== false, requests: [] });
+    }
+    const allowed = {};
+    pairsRaw.split(",").slice(0, 20).forEach(part => {
+      const [tid, tok] = part.split(":");
+      if (tid && tok) allowed[tid.trim()] = tok.trim();
+    });
+    const mine = list
+      .filter(r => r && r.ticketId && allowed[r.ticketId] && allowed[r.ticketId] === r.readToken)
+      .map(r => ({
+        ticketId: r.ticketId,
+        createdAt: r.createdAt,
+        status: r.status,
+        earnedVia: r.earnedVia,
+        earnedBadge: r.earnedBadge,
+        submissionMode: r.submissionMode,
+        nickname: r.nickname,
+        posterTitle: r.posterTitle,
+        styleMood: r.styleMood,
+        promptOrLetter: r.promptOrLetter,
+        joshReplyNote: r.joshReplyNote || "",
+        repliedAt: r.repliedAt || null,
+        deliveredPosterDataUrl: r.deliveredPosterDataUrl || ""
+      }));
+    return jsonResp({ ok: true, birthdayEnabled: settings.birthdayEnabled !== false, requests: mine });
+  }
+
+  if (request.method === "POST") {
+    const rawText = await request.text().catch(() => "");
+    if (!rawText || rawText.length > 2400000) {
+      return jsonResp({ ok: false, error: "Payload empty or image exceeds 2.2 MB cap." }, 400);
+    }
+    let body = {};
+    try { body = JSON.parse(rawText); } catch (_e) {
+      return jsonResp({ ok: false, error: "Invalid JSON" }, 400);
+    }
+
+    const action = String(body.action || "submit");
+    let list = await kvRead(env, "handmadePosterRequests", []);
+    if (!Array.isArray(list)) list = [];
+
+    // Creator PIN actions: toggle birthday pass, reply with note, deliver finished handmade poster, or refuse/delete
+    if (action === "toggle_birthday" || action === "creator_update" || action === "creator_delete") {
+      if (!isCreatorPinValid(pin || String(body.pin || ""), env)) {
+        return jsonResp({ ok: false, error: "Invalid Creator PIN" }, 403);
+      }
+      if (action === "toggle_birthday") {
+        const settings = await kvRead(env, "posterStudioSettings", { birthdayEnabled: true });
+        settings.birthdayEnabled = Boolean(body.birthdayEnabled);
+        await kvWrite(env, "posterStudioSettings", settings);
+        return jsonResp({ ok: true, birthdayEnabled: settings.birthdayEnabled });
+      }
+      const tid = String(body.ticketId || "").trim();
+      if (action === "creator_delete") {
+        list = list.filter(r => r && r.ticketId !== tid);
+        await kvWrite(env, "handmadePosterRequests", list);
+        return jsonResp({ ok: true, deleted: true });
+      }
+      const target = list.find(r => r && r.ticketId === tid);
+      if (!target) return jsonResp({ ok: false, error: "Ticket not found" }, 404);
+      if (typeof body.status === "string") target.status = body.status;
+      if (typeof body.joshReplyNote === "string") target.joshReplyNote = body.joshReplyNote.trim().slice(0, 1500);
+      if (typeof body.deliveredPosterDataUrl === "string" && body.deliveredPosterDataUrl.startsWith("data:image/")) {
+        target.deliveredPosterDataUrl = body.deliveredPosterDataUrl;
+        target.status = "delivered";
+      }
+      target.repliedAt = Date.now();
+      await kvWrite(env, "handmadePosterRequests", list);
+      return jsonResp({ ok: true, ticket: target });
+    }
+
+    // Student submitting an Earned Handmade Poster prompt or personal letter to Uncle Josh
+    if (action === "submit") {
+      const deviceId = String(body.deviceId || ip).trim().slice(0, 64);
+      const earnedVia = String(body.earnedVia || "points_500").trim();
+      const promptOrLetter = String(body.promptOrLetter || "").trim().slice(0, 2400);
+      const posterTitle = String(body.posterTitle || "Custom Room Poster").trim().slice(0, 48);
+      const nickname = String(body.nickname || "Treehouse Member").trim().slice(0, 28) || "Treehouse Member";
+      const styleMood = String(body.styleMood || "Uncle Josh's Choice").trim().slice(0, 64);
+      const submissionMode = body.submissionMode === "letter" ? "letter" : "prompt";
+
+      if (promptOrLetter.length < 10) {
+        return jsonResp({ ok: false, error: "Share a poster prompt or a short letter so Uncle Josh knows what to make for you!" }, 400);
+      }
+
+      const safety = runChildSafePromptFilter(posterTitle + " " + nickname, promptOrLetter);
+      if (!safety.safe) {
+        return jsonResp({ ok: false, blocked: true, error: safety.reason }, 400);
+      }
+
+      // Verify earned pathway on server
+      const milestonesRes = await handleBackroomCreatorMilestones(request, new URL(request.url.split("?")[0] + "?deviceId=" + encodeURIComponent(deviceId) + "&codes=" + encodeURIComponent(String(body.modCodes || ""))), env);
+      const ms = await milestonesRes.json().catch(() => ({}));
+      const clientEarnedPts = Math.max(0, Math.min(5000, Number(body.clientEarnedPts) || 0));
+      const clientActivities = Math.max(0, Number(body.clientActivityCount) || 0);
+
+      let earnedBadge = "";
+      if (earnedVia === "book_reads_25" && (Number(ms.totalBookReads) || 0) >= 25) {
+        earnedBadge = `Verified ${ms.totalBookReads} Community Book Reads`;
+      } else if (earnedVia === "book_comments_10" && (Number(ms.totalBookComments) || 0) >= 10) {
+        earnedBadge = `Verified ${ms.totalBookComments} Reader Comments`;
+      } else if (earnedVia === "game_plays_25" && (Number(ms.totalGamePlays) || 0) >= 25) {
+        earnedBadge = `Verified ${ms.totalGamePlays} Unique Game Players`;
+      } else if (earnedVia === "points_500" && clientEarnedPts >= 500) {
+        earnedBadge = `Earned ${clientEarnedPts} Room Accomplishment Points`;
+      } else if (earnedVia === "annual_birthday_pass") {
+        const settings = await kvRead(env, "posterStudioSettings", { birthdayEnabled: true });
+        if (settings.birthdayEnabled === false) {
+          return jsonResp({ ok: false, error: "Birthday poster claims are currently paused while Uncle Josh catches up on handmade posters — you can still unlock one via Points, Reads, Comments, or Game Plays!" }, 403);
+        }
+        if (clientEarnedPts < 75 || clientActivities < 3) {
+          return jsonResp({ ok: false, error: "Complete at least 3 real room activities (75+ pts) first so Uncle Josh knows you're an active Treehouse builder before claiming your annual Birthday Poster!" }, 403);
+        }
+        const bdayClaims = await kvRead(env, "posterBirthdayClaims", {});
+        const lastAt = Number(bdayClaims[deviceId] || bdayClaims["ip:" + ip]) || 0;
+        if (lastAt && (Date.now() - lastAt) < YEAR_MS) {
+          return jsonResp({ ok: false, error: "Annual Birthday Poster already claimed within the past 365 days on this device!" }, 429);
+        }
+        bdayClaims[deviceId] = Date.now();
+        bdayClaims["ip:" + ip] = Date.now();
+        await kvWrite(env, "posterBirthdayClaims", bdayClaims);
+        earnedBadge = `Annual Birthday Honor Pass (${clientEarnedPts} Active Room Pts · Zero DOB Stored)`;
+      } else {
+        return jsonResp({
+          ok: false,
+          error: "Keep building! Earn 500 Room Points, 25 Book Reads, 10 Book Comments, or 25 Game Plays (or unlock the Annual Birthday Pass after 3 room activities) to request a Handmade Poster from Uncle Josh."
+        }, 403);
+      }
+
+      const now = Date.now();
+      const ticketId = "BR-POSTER-" + Math.floor(100000 + Math.random() * 900000);
+      const readToken = "prt_" + now.toString(36) + Math.random().toString(36).slice(2, 10);
+
+      const cleanEntry = {
+        ticketId,
+        readToken,
+        deviceId,
+        createdAt: now,
+        status: "queued_for_joshua", // queued_for_joshua | sketching | delivered | refused
+        earnedVia,
+        earnedBadge,
+        submissionMode,
+        nickname: scrubYouthPiiAndDob(nickname),
+        posterTitle: scrubYouthPiiAndDob(posterTitle),
+        styleMood: scrubYouthPiiAndDob(styleMood),
+        promptOrLetter: scrubYouthPiiAndDob(promptOrLetter),
+        clientBreakdownSummary: scrubYouthPiiAndDob(String(body.breakdownSummary || "").slice(0, 320)),
+        privacyNote: "COPPA-Safe Zero-DOB / Zero-Contact-PII Anonymous Ticket",
+        joshReplyNote: "",
+        repliedAt: null,
+        deliveredPosterDataUrl: ""
+      };
+
+      list = [cleanEntry, ...list].slice(0, 200);
+      await kvWrite(env, "handmadePosterRequests", list);
+
+      await forwardNoteToLaunchAndEmail(env, {
+        id: cleanEntry.ticketId,
+        kind: "earned_handmade_poster",
+        nickname: cleanEntry.nickname,
+        roomContext: `Earned Handmade Poster · ${cleanEntry.earnedBadge}`,
+        message:
+          `Title: ${cleanEntry.posterTitle}\n` +
+          `Style/Mood: ${cleanEntry.styleMood}\n` +
+          `Type: ${cleanEntry.submissionMode === "letter" ? "Personal Letter + Idea" : "Poster Prompt"}\n` +
+          `Earned Via: ${cleanEntry.earnedBadge} (${cleanEntry.clientBreakdownSummary})\n\n` +
+          cleanEntry.promptOrLetter
+      }).catch(() => {});
+
+      return jsonResp({
+        ok: true,
+        ticketId: cleanEntry.ticketId,
+        readToken: cleanEntry.readToken,
+        earnedBadge: cleanEntry.earnedBadge,
+        status: cleanEntry.status
+      });
+    }
+
+    return jsonResp({ ok: false, error: "Unknown poster-requests action." }, 400);
+  }
+
+  return jsonResp({ ok: false, error: "Method not allowed" }, 405);
+}
+
 // BOOKMAKER-GRADE NOVEL WRITER & STORY BIBLE ENGINE (/api/novel-writer)
 // =============================================================================
 const WRITER_DAILY_TURN_CAP = 60;
@@ -777,6 +1542,231 @@ function normalizeChapterProse(raw) {
   const doubleSplit = txt.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
   if (doubleSplit.length >= 4) return doubleSplit.join("\n\n");
   return txt.split(/\n+/).map(p => p.trim()).filter(Boolean).join("\n\n");
+}
+
+
+async function handleBackroomResumeWriter(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const mode = String(body.mode || "role_summary").trim();
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const authorKey = String(body.deviceId || ip).slice(0, 64);
+  const pin = request.headers.get("X-Creator-Pin") || "";
+  const isCreator = isCreatorPinValid(pin, env);
+
+  const checkStr = [
+    body.roleRaw, body.dutyRaw, body.jobTitle, body.instruction, body.jobAd,
+    body.resume && body.resume.roleTarget, body.resume && body.resume.summary
+  ].filter(Boolean).join(" ");
+  const safety = runChildSafePromptFilter("", checkStr);
+  if (!safety.safe) {
+    return jsonResp({ ok: false, error: "Keep resume entries clean and workplace-friendly." }, 400);
+  }
+
+  if (!isCreator) {
+    const wQuotas = await kvRead(env, "writerQuotas", {});
+    const now = Date.now();
+    const recent = (Array.isArray(wQuotas[authorKey]) ? wQuotas[authorKey] : []).filter(ts => (now - Number(ts || 0)) < DAY_MS);
+    if (recent.length >= 90) {
+      return jsonResp({ ok: false, error: "Daily AI resume polish limit reached—direct edits and exports still work offline!" }, 429);
+    }
+    recent.push(now);
+    wQuotas[authorKey] = recent;
+    await kvWrite(env, "writerQuotas", wQuotas);
+  }
+
+  const RESUME_LAWS =
+    "You are an expert hiring-manager resume writer and career coach for teens & young adults (ages 14-24).\n" +
+    "STRICT TRUTHFULNESS & ANTI-FLUFF LAWS:\n" +
+    "1. NEVER invent fake degrees, fake company names, fake certifications, fake years of experience, or made-up percentage metrics the user did not state.\n" +
+    "2. Translate casual everyday teen phrasing (babysitting siblings, mowing lawns, helping parents' shop, sports teams, fast food, retail, farm/boat work, coding/art projects) into crisp, concrete, believable employer English.\n" +
+    "3. Zero corporate buzzword soup ('synergized', 'spearheaded paradigm shifts'). Write punchy, active-verb lines a real local shop owner, trade foreman, or hiring manager respects immediately.\n" +
+    "4. Return STRICT JSON ONLY matching the requested schema.";
+
+  const resObj = (body.resume && typeof body.resume === "object") ? body.resume : {};
+  const resumeSnapshot = JSON.stringify({
+    name: String(resObj.name || "").slice(0, 80),
+    city: String(resObj.city || "").slice(0, 80),
+    roleTarget: String(resObj.roleTarget || "").slice(0, 100),
+    summary: String(resObj.summary || "").slice(0, 450),
+    jobs: Array.isArray(resObj.jobs) ? resObj.jobs.slice(0, 6) : [],
+    skills: Array.isArray(resObj.skills) ? resObj.skills.slice(0, 16) : [],
+    certs: Array.isArray(resObj.certs) ? resObj.certs.slice(0, 10) : [],
+    education: resObj.education || {},
+    availability: String(resObj.availability || "").slice(0, 120)
+  });
+
+  if (mode === "role_summary") {
+    const roleRaw = String(body.roleRaw || resObj.roleTarget || "").trim().slice(0, 160);
+    const city = String(resObj.city || "").trim().slice(0, 80);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Target job typed by user: "${roleRaw}"\nLocation (optional): "${city}"\n` +
+      `Return JSON ONLY:\n` +
+      `{\n` +
+      `  "cleanRole": "Clean professional job title (2-5 words, e.g. 'Charter Boat Deckhand' or 'Barista & Cafe Associate')",\n` +
+      `  "summary": "Crisp 2-sentence entry-level professional summary (26-42 words) tailored to this exact role—grounded in dependability, fast learning, safety/accuracy, and relevant hands-on habits without claiming fake past titles.",\n` +
+      `  "suggestedSkills": ["Skill 1", "Skill 2", "Skill 3", "Skill 4", "Skill 5", "Skill 6"]\n` +
+      `}`,
+      0.45
+    );
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Offline fallback active" }, 200);
+    }
+    return jsonResp({
+      ok: true,
+      cleanRole: String(out.cleanRole || roleRaw).trim().slice(0, 80),
+      summary: String(out.summary || "").trim().slice(0, 420),
+      suggestedSkills: Array.isArray(out.suggestedSkills) ? out.suggestedSkills.map(s => String(s || "").trim()).filter(Boolean).slice(0, 8) : [],
+      model: out._model || "gemini"
+    });
+  }
+
+  if (mode === "job_bullets") {
+    const jobTitle = String(body.jobTitle || "").trim().slice(0, 100);
+    const jobOrg = String(body.jobOrg || "").trim().slice(0, 100);
+    const dutyRaw = String(body.dutyRaw || "").trim().slice(0, 500);
+    const roleTarget = String(resObj.roleTarget || "").trim().slice(0, 100);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Target job applying for: "${roleTarget}"\n` +
+      `Past job / activity title: "${jobTitle}" (${jobOrg || "Local / Independent"})\n` +
+      `What the user actually did in their own words: "${dutyRaw}"\n` +
+      `Return JSON ONLY:\n` +
+      `{\n` +
+      `  "upgradedTitle": "Clean, honest employer-ready title for this experience (keep original if already sharp)",\n` +
+      `  "bullets": [\n` +
+      `    "Strong past-tense/active resume bullet 1 (11-20 words) directly elevating what they described",\n` +
+      `    "Strong resume bullet 2 (11-20 words) highlighting reliability, safety, accuracy, or teamwork implied by their duties",\n` +
+      `    "Strong resume bullet 3 (11-20 words) connecting transferable habits to '${roleTarget || "workplace standards"}'"\n` +
+      `  ]\n` +
+      `}`,
+      0.45
+    );
+    if (!out || out._failed || out._safetyBlocked || !Array.isArray(out.bullets) || !out.bullets.length) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Offline fallback active" }, 200);
+    }
+    return jsonResp({
+      ok: true,
+      upgradedTitle: String(out.upgradedTitle || jobTitle).trim().slice(0, 90),
+      bullets: out.bullets.map(b => String(b || "").trim().replace(/^[-•*]\s*/, "")).filter(Boolean).slice(0, 4),
+      model: out._model || "gemini"
+    });
+  }
+
+  if (mode === "edit_section") {
+    const section = String(body.section || "summary").trim();
+    const instruction = String(body.instruction || "").trim().slice(0, 350);
+    const jobIdx = Number(body.jobIdx);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Current resume JSON:\n${resumeSnapshot}\n\n` +
+      `Selected section: "${section}" (jobIdx=${isNaN(jobIdx) ? -1 : jobIdx})\n` +
+      `User's edit request: "${instruction}"\n` +
+      `Apply the user's exact request cleanly and truthfully. Return JSON ONLY:\n` +
+      `{\n` +
+      `  "summary": "Updated summary string if editing summary (otherwise empty string)",\n` +
+      `  "jobTitle": "Updated job title if editing a job (otherwise empty string)",\n` +
+      `  "bullets": ["Updated bullet 1", "Updated bullet 2", "Updated bullet 3"],\n` +
+      `  "skills": ["Updated full skills list ONLY if editing skills, otherwise []"],\n` +
+      `  "coachNote": "Short 6-12 word confirmation of what changed"\n` +
+      `}`,
+      0.45
+    );
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Offline fallback active" }, 200);
+    }
+    return jsonResp({
+      ok: true,
+      summary: String(out.summary || "").trim(),
+      jobTitle: String(out.jobTitle || "").trim(),
+      bullets: Array.isArray(out.bullets) ? out.bullets.map(b => String(b || "").trim().replace(/^[-•*]\s*/, "")).filter(Boolean).slice(0, 5) : [],
+      skills: Array.isArray(out.skills) ? out.skills.map(s => String(s || "").trim()).filter(Boolean).slice(0, 16) : [],
+      coachNote: String(out.coachNote || "Polished with AI.").trim().slice(0, 120),
+      model: out._model || "gemini"
+    });
+  }
+
+  if (mode === "cover_note") {
+    const jobAd = String(body.jobAd || "").trim().slice(0, 1200);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Candidate resume:\n${resumeSnapshot}\n` +
+      (jobAd ? `Target job posting:\n"${jobAd}"\n` : "") +
+      `Write a short, warm, non-robotic 2-paragraph application email / message (85-130 words total) ready to send to a hiring manager. Mention 1-2 real experiences/skills from their resume, any licenses/availability if listed, and how to reach them. No fake experience, no brackets like [Company Name] unless they pasted a company name.\n` +
+      `Return JSON ONLY: { "coverNote": "Full ready-to-send cover message with greeting and sign-off" }`,
+      0.55
+    );
+    if (!out || out._failed || out._safetyBlocked || !out.coverNote) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Offline fallback active" }, 200);
+    }
+    return jsonResp({ ok: true, coverNote: String(out.coverNote).trim(), model: out._model || "gemini" });
+  }
+
+  if (mode === "tailor_job_ad") {
+    const jobAd = String(body.jobAd || "").trim().slice(0, 1600);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Candidate resume:\n${resumeSnapshot}\n\n` +
+      `Pasted Job Ad:\n"${jobAd}"\n\n` +
+      `Tailor this candidate's existing resume honestly to match the keywords and priorities in the pasted job ad WITHOUT inventing fake past employers, degrees, or licenses:\n` +
+      `- Update roleTarget to match the job ad's title.\n` +
+      `- Rewrite summary (2 crisp sentences) directly addressing what the ad asks for.\n` +
+      `- Rewrite each existing job's bullets (keep exact same number of jobs in exact same order!) to highlight transferable duties matching the ad.\n` +
+      `- Pick 6-8 honest, transferable Core Skills matching the ad.\n` +
+      `Return JSON ONLY:\n` +
+      `{\n` +
+      `  "roleTarget": "Matched role title",\n` +
+      `  "summary": "Tailored 2-sentence summary",\n` +
+      `  "jobBullets": [ ["Job 0 bullet 1", "Job 0 bullet 2", "Job 0 bullet 3"] ],\n` +
+      `  "skills": ["Skill 1", "Skill 2", "Skill 3", "Skill 4", "Skill 5", "Skill 6"],\n` +
+      `  "matchNote": "1 crisp sentence explaining which keywords from the job ad were highlighted"\n` +
+      `}`,
+      0.45
+    );
+    if (!out || out._failed || out._safetyBlocked) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Could not tailor right now." }, 200);
+    }
+    return jsonResp({
+      ok: true,
+      roleTarget: String(out.roleTarget || "").trim(),
+      summary: String(out.summary || "").trim(),
+      jobBullets: Array.isArray(out.jobBullets) ? out.jobBullets : [],
+      skills: Array.isArray(out.skills) ? out.skills.map(s => String(s || "").trim()).filter(Boolean).slice(0, 12) : [],
+      matchNote: String(out.matchNote || "Tailored your summary, bullets, and skills to match the job post!").trim(),
+      model: out._model || "gemini"
+    });
+  }
+
+  if (mode === "interview_prep") {
+    const jobAd = String(body.jobAd || "").trim().slice(0, 1200);
+    const out = await callBackroomWriterJson(
+      env,
+      RESUME_LAWS,
+      `Candidate resume:\n${resumeSnapshot}\n` +
+      (jobAd ? `Job posting:\n"${jobAd}"\n` : "") +
+      `Give the 3 most likely real-world interview questions a manager will ask for "${resObj.roleTarget || "this job"}", and underneath each question give a short 1-2 sentence talking-point coach answer using THIS candidate's actual experience and skills.\n` +
+      `Return JSON ONLY:\n` +
+      `{\n` +
+      `  "items": [\n` +
+      `    { "q": "Question 1", "tip": "How to answer using your real resume" },\n` +
+      `    { "q": "Question 2", "tip": "How to answer using your real resume" },\n` +
+      `    { "q": "Question 3", "tip": "How to answer using your real resume" }\n` +
+      `  ]\n` +
+      `}`,
+      0.5
+    );
+    if (!out || out._failed || out._safetyBlocked || !Array.isArray(out.items)) {
+      return jsonResp({ ok: false, error: (out && out.reason) || "Offline fallback active" }, 200);
+    }
+    return jsonResp({ ok: true, items: out.items.slice(0, 3), model: out._model || "gemini" });
+  }
+
+  return jsonResp({ ok: false, error: "Unknown resume-writer mode" }, 400);
 }
 
 async function handleBackroomNovelWriter(request, env) {
@@ -1347,7 +2337,18 @@ export default {
         if (!rec) {
           return jsonResp({ ok: false, notFound: true, code });
         }
-        return jsonResp({ ok: true, code, gameId: rec.gameId, payload: rec.payload, savedAt: rec.savedAt });
+        const ip = request.headers.get("CF-Connecting-IP") || "local";
+        const playerKey = String(url.searchParams.get("deviceId") || ip).slice(0, 64);
+        const statsMap = await kvRead(env, "modPlayStats", {});
+        const st = statsMap[code] || { code, creatorDeviceId: rec.creatorDeviceId || "", gameId: rec.gameId, plays: 0, playedBy: [] };
+        if (!Array.isArray(st.playedBy)) st.playedBy = [];
+        if (playerKey && st.creatorDeviceId !== playerKey && !st.playedBy.includes(playerKey)) {
+          st.playedBy = [playerKey, ...st.playedBy].slice(0, 500);
+          st.plays = (Number(st.plays) || 0) + 1;
+          statsMap[code] = st;
+          await kvWrite(env, "modPlayStats", statsMap);
+        }
+        return jsonResp({ ok: true, code, gameId: rec.gameId, payload: rec.payload, savedAt: rec.savedAt, plays: Number(st.plays) || 0 });
       }
 
       if (request.method === "POST") {
@@ -1359,7 +2360,23 @@ export default {
         try { body = JSON.parse(rawText); } catch (_e) {
           return jsonResp({ ok: false, error: "Invalid JSON" }, 400);
         }
+        const ip = request.headers.get("CF-Connecting-IP") || "local";
+        const callerKey = String(body.deviceId || (body.payload && body.payload.creatorDeviceId) || ip).slice(0, 64);
         const code = cleanSixDigitCode(body.code || (body.payload && body.payload.twoPlayerCode));
+
+        if (body.action === "record_play") {
+          const statsMap = await kvRead(env, "modPlayStats", {});
+          const entry = statsMap[code] || { code, creatorDeviceId: "", gameId: String(body.gameId || ""), plays: 0, playedBy: [] };
+          if (!Array.isArray(entry.playedBy)) entry.playedBy = [];
+          if (entry.creatorDeviceId !== callerKey && !entry.playedBy.includes(callerKey)) {
+            entry.playedBy = [callerKey, ...entry.playedBy].slice(0, 500);
+            entry.plays = (Number(entry.plays) || 0) + 1;
+            statsMap[code] = entry;
+            await kvWrite(env, "modPlayStats", statsMap);
+          }
+          return jsonResp({ ok: true, code, plays: Number(entry.plays) || 0 });
+        }
+
         const gameId = String(body.gameId || (body.payload && body.payload.gameId) || "orbie_invaders").slice(0, 36);
         if (!body.payload || typeof body.payload !== "object") {
           return jsonResp({ ok: false, error: "Missing mod payload" }, 400);
@@ -1367,11 +2384,26 @@ export default {
         const record = {
           code,
           gameId,
+          creatorDeviceId: callerKey,
           savedAt: Date.now(),
           payload: body.payload
         };
         const persistedKv = await writeStoredMod(env, code, record);
-        return jsonResp({ ok: true, code, gameId, persistedKv, savedAt: record.savedAt });
+
+        const statsMap = await kvRead(env, "modPlayStats", {});
+        const prevStat = statsMap[code] || { plays: 0, playedBy: [] };
+        statsMap[code] = {
+          code,
+          creatorDeviceId: callerKey,
+          gameId,
+          title: String((body.payload && (body.payload.customTitle || body.payload.title)) || gameId).slice(0, 48),
+          plays: Number(prevStat.plays) || 0,
+          playedBy: Array.isArray(prevStat.playedBy) ? prevStat.playedBy : [],
+          updatedAt: Date.now()
+        };
+        await kvWrite(env, "modPlayStats", statsMap);
+
+        return jsonResp({ ok: true, code, gameId, persistedKv, savedAt: record.savedAt, plays: statsMap[code].plays });
       }
     }
 
@@ -1489,7 +2521,7 @@ export default {
     }
 
     // -------------------------------------------------------------------------
-    // E. TIER 3 HANDMADE BY JOSHUA — "WE TALK FIRST" TICKETS & CREATOR INBOX
+    // E. TIER 3 HANDMADE BY UNCLE JOSH — "WE TALK FIRST" TICKETS & CREATOR INBOX
     //    Supports $0 upfront tickets, up to 3 "My Eyes Only" reference photos,
     //    1-tap permanent photo wipe (by user token OR Creator PIN), and Right to Refuse.
     // -------------------------------------------------------------------------
@@ -1675,7 +2707,7 @@ export default {
         if (action === "create") {
           const notes = String(body.requestedChanges || "").trim().slice(0, 2000);
           if (notes.length < 4) {
-            return jsonResp({ ok: false, error: "Tell Joshua what custom change(s) you want built!" }, 400);
+            return jsonResp({ ok: false, error: "Tell Uncle Josh what custom change(s) you want built!" }, 400);
           }
           const rawPhotos = Array.isArray(body.referencePhotos) ? body.referencePhotos.slice(0, 3) : [];
           const cleanPhotos = rawPhotos
@@ -1804,6 +2836,36 @@ export default {
       }
     }
 
+    // 00A. POST /api/homework-quiz — Gemini Speed-Test & Study Prompt Builder (Kids through College!)
+    if (url.pathname === "/api/homework-quiz" && request.method === "POST") {
+      return handleBackroomHomeworkQuiz(request, env);
+    }
+
+    // 00B. POST /api/poster-maker — Filtered AI Room Poster Maker (Uncle Josh's Server-Side Key + 3-Layer Safety Guard)
+    if (url.pathname === "/api/poster-maker" && request.method === "POST") {
+      return handleBackroomPosterMaker(request, env);
+    }
+
+    // 00B2. POST /api/comic-sheet — AI Selfie-to-Dual-Angle Manga/Toon/Rubber-Hose Sheet
+    if (url.pathname === "/api/comic-sheet" && request.method === "POST") {
+      return handleBackroomComicSheet(request, env);
+    }
+
+    // 00C. GET / POST /api/poster-requests — Earned "Handmade by Uncle Josh" Custom Poster Prompts/Letters & Creator Inbox
+    if (url.pathname === "/api/poster-requests") {
+      return handleBackroomPosterRequests(request, url, env);
+    }
+
+    // 00D. GET /api/creator-milestones — Live Book Reads, Filtered Comments & Game Plays Counter for Earned Posters
+    if (url.pathname === "/api/creator-milestones" && request.method === "GET") {
+      return handleBackroomCreatorMilestones(request, url, env);
+    }
+
+    // 0R. POST /api/resume-writer — Gemini + kidsDesk Shared-Key Resume, Job-Ad Tailor & Interview Coach
+    if (url.pathname === "/api/resume-writer" && request.method === "POST") {
+      return handleBackroomResumeWriter(request, env);
+    }
+
     // 0. POST /api/novel-writer — Bookmaker-Grade Story Bible & Chapter Co-Writer
     if (url.pathname === "/api/novel-writer" && request.method === "POST") {
       return handleBackroomNovelWriter(request, env);
@@ -1821,11 +2883,82 @@ export default {
     }
     if (url.pathname === "/api/rack-books" && (request.method === "POST" || request.method === "DELETE")) {
       const body = await request.json().catch(() => ({}));
+      const ip = request.headers.get("CF-Connecting-IP") || "local";
+      const callerKey = String(body.deviceId || ip).slice(0, 64);
+      const targetId = String(body.bookId || "").trim();
+      const pubId = targetId.startsWith("pub_") ? targetId : ("pub_" + targetId);
+
+      if (body.action === "record_read" && targetId) {
+        const books = await kvRead(env, "rackBooks", []);
+        const list = Array.isArray(books) ? books : [];
+        let targetBook = null;
+        for (const b of list) {
+          if (b && (b.id === targetId || b.id === pubId || b.sourceBookId === targetId)) {
+            targetBook = b;
+            break;
+          }
+        }
+        if (!targetBook) return jsonResp({ ok: true, recorded: false, reads: 0 });
+        if (!Array.isArray(targetBook.readBy)) targetBook.readBy = [];
+        // Don't let author inflate their own read count, and deduplicate per reader device
+        if (targetBook.deviceId !== callerKey && !targetBook.readBy.includes(callerKey)) {
+          targetBook.readBy = [callerKey, ...targetBook.readBy].slice(0, 500);
+          targetBook.reads = (Number(targetBook.reads) || 0) + 1;
+          await kvWrite(env, "rackBooks", list);
+        }
+        return jsonResp({
+          ok: true,
+          reads: Number(targetBook.reads) || 0,
+          commentCount: Array.isArray(targetBook.comments) ? targetBook.comments.length : 0
+        });
+      }
+
+      if (body.action === "add_comment" && targetId) {
+        const rawComment = String(body.comment || "").trim().slice(0, 180);
+        const readerName = String(body.readerName || "Treehouse Reader").trim().slice(0, 28) || "Treehouse Reader";
+        if (rawComment.length < 3) {
+          return jsonResp({ ok: false, error: "Write a short comment first (at least 3 characters)." }, 400);
+        }
+        const safety = runChildSafePromptFilter(readerName, rawComment);
+        if (!safety.safe) {
+          return jsonResp({ ok: false, blocked: true, error: safety.reason }, 400);
+        }
+        const books = await kvRead(env, "rackBooks", []);
+        const list = Array.isArray(books) ? books : [];
+        let targetBook = null;
+        for (const b of list) {
+          if (b && (b.id === targetId || b.id === pubId || b.sourceBookId === targetId)) {
+            targetBook = b;
+            break;
+          }
+        }
+        if (!targetBook) return jsonResp({ ok: false, error: "Book not found on live Community Rack." }, 404);
+        if (targetBook.deviceId && targetBook.deviceId === callerKey) {
+          return jsonResp({ ok: false, error: "Authors can't comment on their own book to farm rewards!" }, 400);
+        }
+        if (!Array.isArray(targetBook.comments)) targetBook.comments = [];
+        const existingIdx = targetBook.comments.findIndex(c => c && c.readerKey === callerKey);
+        const cleanEntry = {
+          id: "cmt_" + Date.now().toString(36),
+          readerKey: callerKey,
+          readerName: scrubYouthPiiAndDob(readerName),
+          text: scrubYouthPiiAndDob(rawComment),
+          at: Date.now()
+        };
+        if (existingIdx !== -1) {
+          targetBook.comments[existingIdx] = cleanEntry;
+        } else {
+          targetBook.comments = [cleanEntry, ...targetBook.comments].slice(0, 120);
+        }
+        await kvWrite(env, "rackBooks", list);
+        return jsonResp({
+          ok: true,
+          reads: Number(targetBook.reads) || 0,
+          comments: targetBook.comments.map(c => ({ id: c.id, readerName: c.readerName, text: c.text, at: c.at }))
+        });
+      }
+
       if (body.action === "delete" && body.bookId) {
-        const targetId = String(body.bookId);
-        const pubId = targetId.startsWith("pub_") ? targetId : ("pub_" + targetId);
-        const ip = request.headers.get("CF-Connecting-IP") || "local";
-        const callerKey = String(body.deviceId || ip).slice(0, 64);
         const pin = request.headers.get("X-Creator-Pin") || "";
         const isCreator = isCreatorPinValid(pin, env);
         const books = await kvRead(env, "rackBooks", []);
@@ -1908,7 +3041,11 @@ export default {
           chapters
         };
         const books = await kvRead(env, "rackBooks", []);
-        const updatedBooks = [pubBook, ...(Array.isArray(books) ? books : []).filter(b => b.id !== pubBook.id)].slice(0, 150);
+        const prevBook = (Array.isArray(books) ? books : []).find(b => b && b.id === pubBook.id);
+        pubBook.reads = prevBook ? (Number(prevBook.reads) || 0) : 0;
+        pubBook.readBy = (prevBook && Array.isArray(prevBook.readBy)) ? prevBook.readBy : [];
+        pubBook.comments = (prevBook && Array.isArray(prevBook.comments)) ? prevBook.comments : [];
+        const updatedBooks = [pubBook, ...(Array.isArray(books) ? books : []).filter(b => b && b.id !== pubBook.id)].slice(0, 150);
         await kvWrite(env, "rackBooks", updatedBooks);
 
         return jsonResp({
@@ -1967,7 +3104,7 @@ export default {
       });
     }
 
-    // 3. GET / POST /api/review-queue — Josh's Creator Moderation Inbox
+    // 3. GET / POST /api/review-queue — Uncle Josh's Creator Moderation Inbox
     if (url.pathname === "/api/review-queue") {
       const pin = request.headers.get("X-Creator-Pin") || url.searchParams.get("pin") || "";
       if (!isCreatorPinValid(pin, env)) {

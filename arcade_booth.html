@@ -2471,7 +2471,7 @@ const pacChompCache = new WeakMap();
       await fetch(window.location.origin + "/api/mod", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, gameId: gid, payload: compact })
+        body: JSON.stringify({ code, gameId: gid, deviceId: (localStorage.getItem("backroom_author_device_id") || ""), payload: compact })
       });
     } catch (e) {}
   }
@@ -2479,7 +2479,7 @@ const pacChompCache = new WeakMap();
   async function fetchCloudModByCode(code) {
     if (!isLiveCloudHost()) return null;
     try {
-      const resp = await fetch(window.location.origin + "/api/mod?code=" + encodeURIComponent(code));
+      const resp = await fetch(window.location.origin + "/api/mod?code=" + encodeURIComponent(code) + "&deviceId=" + encodeURIComponent(localStorage.getItem("backroom_author_device_id") || ""));
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.payload && data.gameId && GAME_CATALOG[data.gameId]) {
         applyIncomingModPayload(data.gameId, data.payload, "☁️ Loaded Friend's Custom Mod Pack!");

@@ -268,12 +268,7 @@
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js').then(function (reg) {
-      setTimeout(function () {
-        try {
-          var sw = reg.active || reg.waiting || reg.installing;
-          if (sw) sw.postMessage({ type: 'PREWARM_ROOMS' });
-        } catch (_e) {}
-      }, 2800);
+      /* v19.5: deferred prewarm handled cleanly by sw.js idle timer */
     }).catch(function () {});
   });
 }
@@ -851,6 +846,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         </div>
 
         <div class="br-q-box" id="cf-dialogue-card">
+          <div id="cf-ai-status" style="display:none;font-size:11.5px;font-weight:750;color:#38bdf8;margin-bottom:5px;letter-spacing:0.02em;"></div>
           <div id="cf-writer-ask" class="br-q-ask"></div>
           <div id="cf-quick-chips" class="br-q-chips"></div>
           <div id="cf-role-suggest" aria-label="Role Suggestions"></div>
@@ -863,7 +859,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         <div class="br-action-row" style="justify-content:space-between;">
           <div style="display:flex;gap:7px;flex-wrap:wrap;">
             <button id="cf-dump-toggle" class="br-pill" type="button">✎ Direct Edit</button>
-            <button id="cf-cover-btn" class="br-pill" type="button" style="display:none;">✉ Cover Note</button>
+            <button id="cf-cover-btn" class="br-pill" type="button" style="display:none;">✉ Cover &amp; Prep</button>
             <button id="cf-reset-resume" class="br-pill" type="button" style="display:none;">↺ Start Over</button>
           </div>
           <div style="display:flex;gap:7px;flex-wrap:wrap;">
@@ -873,13 +869,36 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         </div>
 
         <div id="cf-cover-modal">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <div style="font-size:13.5px;font-weight:800;color:#fef3c7;">Matching Application / Email Intro</div>
-            <button id="cf-cover-close" class="br-icon-x" type="button">✕</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <div class="br-seg" id="cf-prep-tabs" style="margin-bottom:0;flex:1;">
+              <button type="button" class="br-seg-btn active" data-preptab="cover">✉ Cover Note</button>
+              <button type="button" class="br-seg-btn" data-preptab="tailor">🎯 Match Job Ad</button>
+              <button type="button" class="br-seg-btn" data-preptab="interview">🎤 Interview Qs</button>
+            </div>
+            <button id="cf-cover-close" class="br-icon-x" type="button" aria-label="Close">✕</button>
           </div>
-          <textarea id="cf-cover-text" class="br-textarea" rows="5" style="margin-bottom:8px;font-size:15px;"></textarea>
-          <div class="br-action-row">
-            <button id="cf-cover-copy" class="br-pill gold" type="button">📋 Copy Intro</button>
+
+          <div id="cf-prep-pane-cover">
+            <textarea id="cf-cover-text" class="br-textarea" rows="5" style="margin-bottom:8px;font-size:15px;"></textarea>
+            <div class="br-action-row">
+              <button id="cf-cover-copy" class="br-pill gold" type="button">📋 Copy Intro</button>
+              <button id="cf-cover-ai-btn" class="br-pill" type="button">✨ Rewrite with AI</button>
+            </div>
+          </div>
+
+          <div id="cf-prep-pane-tailor" style="display:none;">
+            <textarea id="cf-jobad-in" class="br-textarea" rows="4" style="margin-bottom:8px;font-size:14.5px;" placeholder="Paste any 'Now Hiring' job post (Indeed, Craigslist, Instagram, shop flyer) and AI will tune your summary, bullets, and skills honestly to match it..."></textarea>
+            <div class="br-action-row">
+              <button id="cf-tailor-run-btn" class="br-pill gold" type="button">✨ Tailor My Resume to This Ad</button>
+              <span id="cf-tailor-status" style="font-size:12px;color:#fde68a;"></span>
+            </div>
+          </div>
+
+          <div id="cf-prep-pane-interview" style="display:none;">
+            <div id="cf-interview-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px;font-size:13.5px;line-height:1.45;color:#e2e8f0;"></div>
+            <div class="br-action-row">
+              <button id="cf-interview-ai-btn" class="br-pill gold" type="button">✨ Refresh 3 Likely Questions</button>
+            </div>
           </div>
         </div>
       </div>
@@ -933,7 +952,149 @@ document.title = "backRoom · Smart Pro Resume Studio";
   );
   let writerMsg = '';
 
-  function saveRes() { window.BackroomShared.writeJSON('br_pro_resume_v4', rDoc); }
+  function saveRes() {
+    window.BackroomShared.writeJSON('br_pro_resume_v4', rDoc);
+    if (rDoc.name && rDoc.step >= 12.5) {
+      try { localStorage.setItem('br_earned_resume_ready_v1', '1'); } catch (_e) {}
+    }
+  }
+
+  // --------------------- LIVE GEMINI WORKER BRIDGE (/api/resume-writer) ---------------------
+  const RESUME_DEVICE_ID = (function () {
+    try {
+      let id = localStorage.getItem('br_resume_device_v1');
+      if (!id) {
+        id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem('br_resume_device_v1', id);
+      }
+      return id;
+    } catch (_e) { return 'dev_anon'; }
+  })();
+
+  function setAiStatus(msg, autoClearMs) {
+    const el = document.getElementById('cf-ai-status');
+    if (!el) return;
+    if (!msg) {
+      el.style.display = 'none';
+      el.textContent = '';
+      return;
+    }
+    el.textContent = msg;
+    el.style.display = 'block';
+    if (autoClearMs) {
+      setTimeout(() => {
+        if (el.textContent === msg) {
+          el.style.display = 'none';
+        }
+      }, autoClearMs);
+    }
+  }
+
+  function getResumeApiEndpoints() {
+    const list = [];
+    if (location.protocol.indexOf('http') === 0) {
+      list.push('/api/resume-writer');
+    }
+    return list;
+  }
+
+  async function callResumeGemini(mode, extraPayload) {
+    const endpoints = getResumeApiEndpoints();
+    if (!endpoints.length) return null;
+    const payload = Object.assign({
+      mode: mode,
+      deviceId: RESUME_DEVICE_ID,
+      resume: {
+        name: rDoc.name,
+        city: rDoc.city,
+        phone: rDoc.phone,
+        email: rDoc.email,
+        roleTarget: rDoc.roleTarget,
+        summary: rDoc.summary,
+        jobs: rDoc.jobs,
+        skills: rDoc.skills,
+        certs: rDoc.certs,
+        education: rDoc.education,
+        availability: rDoc.availability
+      }
+    }, extraPayload || {});
+
+    for (let i = 0; i < endpoints.length; i++) {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 18000);
+      try {
+        const resp = await fetch(endpoints[i], {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal
+        });
+        clearTimeout(tid);
+        if (!resp || !resp.ok) continue;
+        const data = await resp.json().catch(() => null);
+        if (data && data.ok) return data;
+      } catch (_e) {
+        clearTimeout(tid);
+      }
+    }
+    return null;
+  }
+
+  let _roleReqSeq = 0;
+  function requestAiRoleSummary(roleRaw) {
+    const seq = ++_roleReqSeq;
+    setAiStatus('✨ Polishing summary for ' + (rDoc.roleTarget || roleRaw) + '...');
+    callResumeGemini('role_summary', { roleRaw: roleRaw }).then((res) => {
+      if (seq !== _roleReqSeq) return;
+      if (!res || !res.summary) { setAiStatus(''); return; }
+      if (res.cleanRole) rDoc.roleTarget = res.cleanRole;
+      rDoc.summary = res.summary;
+      if (Array.isArray(res.suggestedSkills) && res.suggestedSkills.length) {
+        rDoc._aiSkills = res.suggestedSkills;
+      }
+      saveRes();
+      renderProResume();
+      setAiStatus('✓ AI tailored summary for ' + rDoc.roleTarget, 3400);
+    });
+  }
+
+  function requestAiJobBullets(jobIndex, jobTitle, jobOrg, dutyRaw) {
+    setAiStatus('✨ Writing strong employer bullets...');
+    callResumeGemini('job_bullets', {
+      jobTitle: jobTitle,
+      jobOrg: jobOrg,
+      dutyRaw: dutyRaw
+    }).then((res) => {
+      if (!res || !Array.isArray(res.bullets) || !res.bullets.length) { setAiStatus(''); return; }
+      if (!rDoc.jobs[jobIndex]) { setAiStatus(''); return; }
+      if (res.upgradedTitle) rDoc.jobs[jobIndex].title = res.upgradedTitle;
+      rDoc.jobs[jobIndex].bullets = res.bullets;
+      saveRes();
+      renderProResume();
+      setAiStatus('✓ AI polished "' + rDoc.jobs[jobIndex].title + '" bullets', 3400);
+    });
+  }
+
+  function buildLocalInterviewItems() {
+    const role = rDoc.roleTarget || 'this position';
+    const topJob = rDoc.jobs[0] ? rDoc.jobs[0].title : 'past projects and responsibilities';
+    const topSk = (rDoc.skills && rDoc.skills.length) ? rDoc.skills.slice(0, 2).join(' and ') : 'showing up on time and learning fast';
+    return [
+      {
+        q: '1. "Tell me a little about yourself and why you want to work here as ' + normalizeRoleNoun(role) + '."',
+        tip: 'Mention your experience in ' + topJob + ', highlight your strengths in ' + topSk + ', and share your shift availability (' + (rDoc.availability || 'flexible hours') + ').'
+      },
+      {
+        q: '2. "Tell me about a busy rush or tough problem you handled well."',
+        tip: 'Walk through one real moment from ' + topJob + '—what got hectic, how you stayed calm and followed steps safely, and how it turned out.'
+      },
+      {
+        q: '3. "Can we count on you to show up on time, off your phone, and ready to learn?"',
+        tip: 'Give a direct yes with proof—mention your transportation plan, any certs (' + ((rDoc.certs && rDoc.certs[0]) || 'willingness to train right away') + '), and ask what a great first week looks like.'
+      }
+    ];
+  }
+
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   // --------------------- SMART CONTACT & TYPO NORMALIZERS ---------------------
@@ -1729,7 +1890,8 @@ document.title = "backRoom · Smart Pro Resume Studio";
       askEl.textContent = "Tap the skills that fit you (or type your own):";
       inputEl.placeholder = "Add any custom skill...";
       const mSk = matchOccupationCluster(rDoc.roleTarget);
-      const activeSkillPool = (mSk && ROLE_CLUSTERS[mSk.c]) ? ROLE_CLUSTERS[mSk.c].skills.concat(SKILL_POOL.filter(s => !ROLE_CLUSTERS[mSk.c].skills.includes(s))) : SKILL_POOL;
+      const baseAiSk = (Array.isArray(rDoc._aiSkills) && rDoc._aiSkills.length) ? rDoc._aiSkills : ((mSk && ROLE_CLUSTERS[mSk.c]) ? ROLE_CLUSTERS[mSk.c].skills : []);
+      const activeSkillPool = baseAiSk.length ? baseAiSk.concat(SKILL_POOL.filter(s => !baseAiSk.includes(s))) : SKILL_POOL;
       activeSkillPool.forEach(sk => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1819,10 +1981,11 @@ document.title = "backRoom · Smart Pro Resume Studio";
       phChip.addEventListener('click', () => document.getElementById('cf-photo-input').click());
       chipsEl.appendChild(phChip);
       chips = [
+        '🎯 Tailor to a Job Ad',
+        '✉ Write Cover Note',
+        '🎤 3 Interview Questions',
         '+ Add another experience',
-        rDoc.showRefs ? '✕ Hide References line' : '+ Add "References upon request"',
-        '✉ Write Matching Cover Note',
-        'Make summary shorter'
+        rDoc.showRefs ? '✕ Hide References line' : '+ Add "References upon request"'
       ];
     }
 
@@ -1878,8 +2041,32 @@ document.title = "backRoom · Smart Pro Resume Studio";
         } else if (txt === '+ Add another experience') {
           rDoc.selectedSec = ''; rDoc.draftJob = { title: '', org: '', dates: '' }; rDoc.step = 5;
         } else if (rDoc.jobs[jIdx]) {
-          rDoc.jobs[jIdx].bullets.push(polishSingleClause(txt) + '.');
-          writerMsg = 'Added bullet to ' + rDoc.jobs[jIdx].title + '.';
+          const prevJob = rDoc.jobs[jIdx];
+          if (/^(rewrite|make|polish|tailor|focus|emphasize|turn|change|improve|stronger|more)/i.test(txt)) {
+            writerMsg = 'Polishing "' + prevJob.title + '" with AI...';
+            setAiStatus('✨ Rewriting experience bullets...');
+            callResumeGemini('edit_section', { section: 'job', jobIdx: jIdx, instruction: txt }).then((res) => {
+              if (res && Array.isArray(res.bullets) && res.bullets.length && rDoc.jobs[jIdx]) {
+                if (res.jobTitle) rDoc.jobs[jIdx].title = res.jobTitle;
+                rDoc.jobs[jIdx].bullets = res.bullets;
+                writerMsg = res.coachNote || ('AI updated ' + rDoc.jobs[jIdx].title + '.');
+                saveRes(); renderProResume();
+                setAiStatus('✓ ' + writerMsg, 3200);
+              } else {
+                setAiStatus('');
+              }
+            });
+          } else {
+            prevJob.bullets.push(polishSingleClause(txt) + '.');
+            writerMsg = 'Added bullet to ' + prevJob.title + ' (polishing...)';
+            callResumeGemini('edit_section', { section: 'job', jobIdx: jIdx, instruction: 'Keep existing bullets and polish this added duty into a strong matching bullet: ' + txt }).then((res) => {
+              if (res && Array.isArray(res.bullets) && res.bullets.length && rDoc.jobs[jIdx]) {
+                rDoc.jobs[jIdx].bullets = res.bullets;
+                saveRes(); renderProResume();
+                setAiStatus('✓ AI polished new bullet', 2800);
+              }
+            });
+          }
         }
         saveRes(); renderProResume(); return;
       }
@@ -1904,7 +2091,26 @@ document.title = "backRoom · Smart Pro Resume Studio";
         if (sec === 'contact') {
           if (/\.[a-z]{2,}/i.test(txt) && !/@/.test(txt)) rDoc.link = txt.replace(/^https?:\/\//i, '');
           else rDoc.name = smartTitleWords(txt);
-        } else if (sec === 'summary') craftRoleSummary(txt);
+        } else if (sec === 'summary') {
+          if (txt.split(/\s+/).length <= 4 && !/^(make|rewrite|focus|add|mention|more|less)/i.test(txt)) {
+            craftRoleSummary(txt);
+            requestAiRoleSummary(txt);
+          } else {
+            setAiStatus('✨ Rewriting summary...');
+            callResumeGemini('edit_section', { section: 'summary', instruction: txt }).then((res) => {
+              if (res && res.summary) {
+                rDoc.summary = res.summary;
+                writerMsg = res.coachNote || 'Updated summary!';
+                saveRes(); renderProResume();
+                setAiStatus('✓ ' + writerMsg, 3200);
+              } else {
+                rDoc.summary = fixCommonTypos(txt);
+                saveRes(); renderProResume();
+                setAiStatus('');
+              }
+            });
+          }
+        }
         else if (sec === 'skills') { if (!rDoc.skills.includes(txt)) rDoc.skills.push(txt); }
         else if (sec === 'certs') { rDoc.certs = rDoc.certs || []; if (!rDoc.certs.includes(txt)) rDoc.certs.push(txt); }
         else if (sec === 'education') rDoc.education.school = smartTitleWords(txt);
@@ -1954,6 +2160,7 @@ document.title = "backRoom · Smart Pro Resume Studio";
       if (txt === '← Pick a different vibe') { rDoc._finderVibe = ''; rDoc.step = 4.1; return; }
       rDoc._finderVibe = '';
       craftRoleSummary(txt);
+      requestAiRoleSummary(txt);
       rDoc.step = 5;
     } else if (step === 5) {
       rDoc.draftJob = { title: allowRaw ? txt : upgradeJobTitle(txt), org: '', dates: '' };
@@ -1965,15 +2172,19 @@ document.title = "backRoom · Smart Pro Resume Studio";
       rDoc.draftJob.dates = isSkip ? '' : txt;
       rDoc.step = 8;
     } else if (step === 8) {
+      const jTitle = rDoc.draftJob.title;
+      const jOrg = rDoc.draftJob.org;
+      const newIdx = rDoc.jobs.length;
       rDoc.jobs.push({
-        title: rDoc.draftJob.title,
-        org: rDoc.draftJob.org,
+        title: jTitle,
+        org: jOrg,
         dates: rDoc.draftJob.dates,
-        bullets: craftBulletsFromDuty(rDoc.draftJob.title, txt)
+        bullets: craftBulletsFromDuty(jTitle, txt)
       });
       rDoc.draftJob = { title: '', org: '', dates: '' };
       window.BackroomShared.sfxBell();
       rDoc.step = 9;
+      requestAiJobBullets(newIdx, jTitle, jOrg, txt);
     } else if (step === 9) {
       if (/^yes/i.test(txt)) { rDoc.draftJob = { title: '', org: '', dates: '' }; rDoc.step = 5; }
       else rDoc.step = 10;
@@ -2004,8 +2215,12 @@ document.title = "backRoom · Smart Pro Resume Studio";
       } else if (txt.indexOf('References') !== -1) {
         rDoc.showRefs = !rDoc.showRefs;
         writerMsg = rDoc.showRefs ? 'Added References line.' : 'Removed References line.';
-      } else if (txt === '✉ Write Matching Cover Note') {
-        openCoverModal();
+      } else if (txt === '✉ Write Matching Cover Note' || txt === '✉ Write Cover Note') {
+        openCoverModal('cover');
+      } else if (txt === '🎯 Tailor to a Job Ad') {
+        openCoverModal('tailor');
+      } else if (txt === '🎤 3 Interview Questions') {
+        openCoverModal('interview');
       } else if (/shorter/i.test(txt)) {
         if (rDoc.summary) rDoc.summary = rDoc.summary.split('. ')[0] + '.';
         writerMsg = 'Shortened your opening summary.';
@@ -2056,13 +2271,86 @@ document.title = "backRoom · Smart Pro Resume Studio";
     }
   });
 
-  function openCoverModal() {
+  function renderInterviewCards(items) {
+    const box = document.getElementById('cf-interview-list');
+    if (!box) return;
+    box.innerHTML = (items || []).map((it) => (
+      '<div style="padding:10px 12px;border-radius:12px;background:rgba(6,10,20,0.78);border:1px solid rgba(255,255,255,0.1);">' +
+        '<div style="font-weight:800;color:#fef3c7;margin-bottom:4px;">' + esc(it.q) + '</div>' +
+        '<div style="color:#cbd5e1;font-size:13px;">💡 ' + esc(it.tip) + '</div>' +
+      '</div>'
+    )).join('');
+  }
+
+  function switchPrepTab(tabName) {
+    const active = tabName || 'cover';
+    document.querySelectorAll('#cf-prep-tabs [data-preptab]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-preptab') === active);
+    });
+    document.getElementById('cf-prep-pane-cover').style.display = active === 'cover' ? 'block' : 'none';
+    document.getElementById('cf-prep-pane-tailor').style.display = active === 'tailor' ? 'block' : 'none';
+    document.getElementById('cf-prep-pane-interview').style.display = active === 'interview' ? 'block' : 'none';
+
+    if (active === 'cover') {
+      const ta = document.getElementById('cf-cover-text');
+      if (!ta.value.trim()) {
+        ta.value = buildCoverNoteText();
+        refreshCoverWithAi(false);
+      }
+    } else if (active === 'interview') {
+      const box = document.getElementById('cf-interview-list');
+      if (!box.children.length) {
+        renderInterviewCards(buildLocalInterviewItems());
+        refreshInterviewWithAi();
+      }
+    }
+  }
+
+  function refreshCoverWithAi(showToast) {
+    const btn = document.getElementById('cf-cover-ai-btn');
+    const jobAd = (document.getElementById('cf-jobad-in') && document.getElementById('cf-jobad-in').value) || '';
+    if (btn) btn.textContent = '✨ Writing...';
+    callResumeGemini('cover_note', { jobAd: jobAd }).then((res) => {
+      if (btn) btn.textContent = '✨ Rewrite with AI';
+      if (res && res.coverNote) {
+        document.getElementById('cf-cover-text').value = res.coverNote;
+        if (showToast) window.BackroomShared.toast('AI wrote a fresh cover note!');
+      } else if (showToast) {
+        document.getElementById('cf-cover-text').value = buildCoverNoteText();
+        window.BackroomShared.toast('Refreshed cover note template');
+      }
+    });
+  }
+
+  function refreshInterviewWithAi() {
+    const btn = document.getElementById('cf-interview-ai-btn');
+    const jobAd = (document.getElementById('cf-jobad-in') && document.getElementById('cf-jobad-in').value) || '';
+    if (btn) btn.textContent = '✨ Coaching...';
+    callResumeGemini('interview_prep', { jobAd: jobAd }).then((res) => {
+      if (btn) btn.textContent = '✨ Refresh 3 Likely Questions';
+      if (res && Array.isArray(res.items) && res.items.length) {
+        renderInterviewCards(res.items);
+      } else {
+        renderInterviewCards(buildLocalInterviewItems());
+      }
+    });
+  }
+
+  function openCoverModal(tab) {
     const modal = document.getElementById('cf-cover-modal');
-    document.getElementById('cf-cover-text').value = buildCoverNoteText();
     modal.classList.add('open');
+    switchPrepTab(tab || 'cover');
     modal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  document.getElementById('cf-cover-btn').addEventListener('click', openCoverModal);
+
+  document.querySelectorAll('#cf-prep-tabs [data-preptab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      window.BackroomShared.sfxClick(800);
+      switchPrepTab(btn.getAttribute('data-preptab'));
+    });
+  });
+
+  document.getElementById('cf-cover-btn').addEventListener('click', () => openCoverModal('cover'));
   document.getElementById('cf-cover-close').addEventListener('click', () => {
     document.getElementById('cf-cover-modal').classList.remove('open');
   });
@@ -2070,6 +2358,59 @@ document.title = "backRoom · Smart Pro Resume Studio";
     window.BackroomShared.copyText(document.getElementById('cf-cover-text').value);
     window.BackroomShared.sfxBell();
     window.BackroomShared.toast('Copied application cover note!');
+  });
+  document.getElementById('cf-cover-ai-btn').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(840);
+    refreshCoverWithAi(true);
+  });
+  document.getElementById('cf-interview-ai-btn').addEventListener('click', () => {
+    window.BackroomShared.sfxClick(840);
+    refreshInterviewWithAi();
+  });
+  document.getElementById('cf-tailor-run-btn').addEventListener('click', () => {
+    const adTxt = (document.getElementById('cf-jobad-in').value || '').trim();
+    const st = document.getElementById('cf-tailor-status');
+    if (!adTxt) {
+      window.BackroomShared.toast('Paste a short job post first!');
+      return;
+    }
+    const btn = document.getElementById('cf-tailor-run-btn');
+    btn.textContent = '✨ Tailoring...';
+    st.textContent = 'Matching your skills & bullets...';
+    callResumeGemini('tailor_job_ad', { jobAd: adTxt }).then((res) => {
+      btn.textContent = '✨ Tailor My Resume to This Ad';
+      if (res && res.summary) {
+        if (res.roleTarget) rDoc.roleTarget = res.roleTarget;
+        rDoc.summary = res.summary;
+        if (Array.isArray(res.jobBullets)) {
+          res.jobBullets.forEach((bArr, idx) => {
+            if (rDoc.jobs[idx] && Array.isArray(bArr) && bArr.length) {
+              rDoc.jobs[idx].bullets = bArr.map(x => String(x || '').trim()).filter(Boolean).slice(0, 4);
+            }
+          });
+        }
+        if (Array.isArray(res.skills) && res.skills.length) {
+          res.skills.forEach(sk => {
+            if (sk && !rDoc.skills.includes(sk)) rDoc.skills.unshift(sk);
+          });
+          rDoc.skills = rDoc.skills.slice(0, 10);
+        }
+        rDoc.customDump = '';
+        saveRes();
+        renderProResume();
+        st.textContent = '✓ ' + (res.matchNote || 'Resume tailored to job post!');
+        window.BackroomShared.sfxBell();
+        // Refresh cover note & interview Qs to match the pasted job ad too
+        document.getElementById('cf-cover-text').value = '';
+        document.getElementById('cf-interview-list').innerHTML = '';
+      } else {
+        // Smart offline keyword fallback when running inside isolated preview without live Worker
+        craftRoleSummary(adTxt.split(/[\n,.]/)[0].slice(0, 55));
+        saveRes();
+        renderProResume();
+        st.textContent = '✓ Matched summary locally (live AI runs on backroom.alongwithyou.app).';
+      }
+    });
   });
 
   document.getElementById('cf-dump-toggle').addEventListener('click', () => {

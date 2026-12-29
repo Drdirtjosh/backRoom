@@ -17,6 +17,129 @@
 <meta name="theme-color" content="#090b14">
 <!-- /backRoom Home Screen & PWA Icons -->
 <!-- backRoom Audio Lifecycle Guard -->
+<script id="br-global-mute-guard">
+(function () {
+  var muteCtxs = window.__brMuteContexts = window.__brMuteContexts || [];
+  var muteAuds = window.__brMuteAudios = window.__brMuteAudios || [];
+
+  window.__brIsMuted = function () {
+    try { return localStorage.getItem('backroom_global_mute_v1') === '1'; } catch (_e) { return false; }
+  };
+
+  window.__brApplyGlobalMuteState = function (muted) {
+    var isM = (muted !== undefined) ? !!muted : window.__brIsMuted();
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.muted = isM; if (isM) el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+    for (var i = 0; i < muteAuds.length; i++) {
+      try { muteAuds[i].muted = isM; if (isM) muteAuds[i].pause(); } catch (_e) {}
+    }
+    var allCtxs = muteCtxs.concat(window.__brAudioContexts || []);
+    for (var c = 0; c < allCtxs.length; c++) {
+      try {
+        if (isM && allCtxs[c] && allCtxs[c].state === 'running') {
+          allCtxs[c].suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+    if (isM) {
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_e) {}
+    }
+  };
+
+  window.__brSetGlobalMute = function (muted) {
+    var isM = !!muted;
+    try { localStorage.setItem('backroom_global_mute_v1', isM ? '1' : '0'); } catch (_e) {}
+    window.__brApplyGlobalMuteState(isM);
+    try {
+      var fr = document.getElementById('br-app-frame');
+      if (fr && fr.contentWindow) {
+        fr.contentWindow.postMessage({ type: 'BACKROOM_MUTE_CHANGED', muted: isM }, '*');
+      }
+    } catch (_e) {}
+  };
+
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brMuteWrapped) return;
+    function MuteWrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      muteCtxs.push(inst);
+      if (inst && inst.resume && !inst.__brMuteResumeWrapped) {
+        var origResume = inst.resume.bind(inst);
+        inst.resume = function () {
+          if (window.__brIsMuted()) {
+            try { if (inst.state === 'running') inst.suspend().catch(function () {}); } catch (_e) {}
+            return Promise.resolve();
+          }
+          return origResume();
+        };
+        inst.__brMuteResumeWrapped = true;
+      }
+      if (window.__brIsMuted()) {
+        try { inst.suspend().catch(function () {}); } catch (_e) {}
+      }
+      return inst;
+    }
+    MuteWrappedAC.prototype = Orig.prototype;
+    MuteWrappedAC.__brMuteWrapped = true;
+    try { Object.setPrototypeOf(MuteWrappedAC, Orig); } catch (_e) {}
+    window[k] = MuteWrappedAC;
+  });
+
+  var OrigAud = window.Audio;
+  if (OrigAud && !OrigAud.__brMuteWrapped) {
+    function MuteWrappedAudio(src) {
+      var a = src !== undefined ? new OrigAud(src) : new OrigAud();
+      if (window.__brIsMuted()) {
+        try { a.muted = true; } catch (_e) {}
+      }
+      muteAuds.push(a);
+      return a;
+    }
+    MuteWrappedAudio.prototype = OrigAud.prototype;
+    MuteWrappedAudio.__brMuteWrapped = true;
+    window.Audio = MuteWrappedAudio;
+  }
+
+  try {
+    if (window.HTMLMediaElement && window.HTMLMediaElement.prototype && !window.HTMLMediaElement.prototype.__brMutePlayWrapped) {
+      var origPlay = window.HTMLMediaElement.prototype.play;
+      window.HTMLMediaElement.prototype.play = function () {
+        if (window.__brIsMuted()) {
+          try { this.muted = true; } catch (_e) {}
+        }
+        return origPlay.apply(this, arguments);
+      };
+      window.HTMLMediaElement.prototype.__brMutePlayWrapped = true;
+    }
+  } catch (_e) {}
+
+  try {
+    if (window.speechSynthesis && window.speechSynthesis.speak && !window.speechSynthesis.__brMuteSpeakWrapped) {
+      var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function (utt) {
+        if (window.__brIsMuted()) return;
+        return origSpeak(utt);
+      };
+      window.speechSynthesis.__brMuteSpeakWrapped = true;
+    }
+  } catch (_e) {}
+
+  window.addEventListener('storage', function (ev) {
+    if (ev && ev.key === 'backroom_global_mute_v1') {
+      window.__brApplyGlobalMuteState(ev.newValue === '1');
+    }
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'BACKROOM_MUTE_CHANGED') {
+      window.__brApplyGlobalMuteState(!!ev.data.muted);
+    }
+  });
+})();
+</script>
 <script id="br-audio-lifecycle-guard">
 (function () {
   try {
@@ -585,6 +708,24 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         <div id="hv-plank-lbl" style="font-size:15px;font-weight:800;color:#fef3c7;">Tap Floorboard to Pry Open</div>
       </div>
 
+      <div id="hv-proplinks-direct" class="br-q-box" style="display:none;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <div style="font-size:15px;font-weight:850;color:#fef3c7;">🛸 3D Prop Private Links</div>
+            <div style="font-size:12px;color:#94a3b8;">Attach a private link pill to any 3D prop on this device</div>
+          </div>
+          <button id="hv-show-aes-btn" class="br-pill" type="button" style="padding:5px 11px;font-size:11.5px;">🔐 AES Password Vault</button>
+        </div>
+        <div id="hv-direct-step-label" class="br-q-ask" style="margin-bottom:8px;">Tap a 3D prop to attach or replace its private link:</div>
+        <div id="hv-direct-url-bar" class="br-q-bar" style="display:none;margin-bottom:10px;">
+          <input id="hv-direct-url-in" class="br-input" type="url" placeholder="https://..." style="margin:0;flex:1;">
+          <button id="hv-direct-url-save" class="br-q-send" type="button">Save</button>
+          <button id="hv-direct-url-cancel" class="br-pill" type="button" style="padding:6px 10px;">Cancel</button>
+        </div>
+        <div id="hv-direct-prop-chips" class="br-q-chips" style="max-height:190px;overflow-y:auto;"></div>
+        <div id="hv-direct-active-list" style="margin-top:10px;"></div>
+      </div>
+
       <div id="hv-lockbox" style="display:none;">
         <div id="hv-auth-gate" class="br-q-box" style="text-align:center;">
           <div class="br-q-ask">Enter your master passcode (AES-256-GCM encrypted locally):</div>
@@ -683,7 +824,7 @@ if (!window.BackroomShared) {
   }
 
   function encodeQRMatrix(text) {
-    const utf8 = Array.from(new TextEncoder().encode(String(text || 'https://backroom.app')));
+    const utf8 = Array.from(new TextEncoder().encode(String(text || 'https://backroom.alongwithyou.app')));
     let ver = 1;
     while (ver <= 6) {
       const cap = QR_VERSIONS[ver].dataBytes - 2;
@@ -913,7 +1054,7 @@ if (!window.BackroomShared) {
     toast: showToast,
     drawQR(canvas, text) {
       if (!canvas) return;
-      const mat = encodeQRMatrix(text || 'https://backroom.app');
+      const mat = encodeQRMatrix(text || 'https://backroom.alongwithyou.app');
       const N = mat.length;
       const quiet = 4;
       const total = N + quiet * 2;
@@ -1368,8 +1509,113 @@ if (!window.BackroomShared) {
         });
       }
       renderVaultLists();
-    
-  
+
+      // Direct 1-tap Prop Private Links manager (opened from hidden Spider Web Settings without blocking on AES passcode)
+      let directSelectedProp = null;
+      const directBox = document.getElementById('hv-proplinks-direct');
+      const directStepLbl = document.getElementById('hv-direct-step-label');
+      const directUrlBar = document.getElementById('hv-direct-url-bar');
+      const directUrlIn = document.getElementById('hv-direct-url-in');
+      const directChips = document.getElementById('hv-direct-prop-chips');
+      const directActiveList = document.getElementById('hv-direct-active-list');
+
+      function renderDirectPropLinks() {
+        if (!directBox) return;
+        const map = window.BackroomShared.readJSON('backroom_prop_links_v1', {});
+        directChips.innerHTML = '';
+        PROPS.forEach(([pid, pname]) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          const hasLink = !!(map && map[pid]);
+          const isSel = directSelectedProp && directSelectedProp[0] === pid;
+          b.className = 'br-q-chip' + (isSel ? ' active' : '');
+          b.textContent = pname + (hasLink ? ' ✓' : '');
+          b.addEventListener('click', () => {
+            window.BackroomShared.sfxClick(780);
+            directSelectedProp = [pid, pname];
+            directStepLbl.textContent = 'Paste private link for ' + pname + ':';
+            directUrlBar.style.display = 'flex';
+            directUrlIn.value = (map && map[pid] && map[pid].url) ? map[pid].url : '';
+            renderDirectPropLinks();
+            directUrlIn.focus();
+          });
+          directChips.appendChild(b);
+        });
+
+        directActiveList.innerHTML = '';
+        const keys = Object.keys(map || {});
+        if (keys.length) {
+          keys.forEach(pid => {
+            const item = map[pid];
+            const row = document.createElement('div');
+            row.className = 'hv-row';
+            const safeName = String(item.propName || pid).replace(/</g, '&lt;');
+            const safeUrl = String(item.url || '').replace(/"/g, '&quot;');
+            const safeUrlText = String(item.url || '').replace(/</g, '&lt;');
+            row.innerHTML = '<span style="font-size:13px;word-break:break-all;"><strong>' + safeName + '</strong> → <a href="' + safeUrl + '" target="_blank" rel="noopener" style="color:#38bdf8;">' + safeUrlText + '</a></span><button class="br-icon-x" type="button" aria-label="Remove">✕</button>';
+            row.querySelector('button').addEventListener('click', () => {
+              const m2 = window.BackroomShared.readJSON('backroom_prop_links_v1', {});
+              delete m2[pid];
+              window.BackroomShared.writeJSON('backroom_prop_links_v1', m2);
+              window.BackroomShared.sfxClick(480);
+              renderDirectPropLinks();
+              renderVaultLists();
+            });
+            directActiveList.appendChild(row);
+          });
+        }
+      }
+
+      function saveDirectPropUrl() {
+        if (!directSelectedProp) return;
+        const raw = (directUrlIn.value || '').trim();
+        if (!raw) return;
+        const url = /^https?:\/\//i.test(raw) ? raw : ('https://' + raw);
+        const map = window.BackroomShared.readJSON('backroom_prop_links_v1', {});
+        map[directSelectedProp[0]] = { propName: directSelectedProp[1], label: 'Private Link', url: url };
+        window.BackroomShared.writeJSON('backroom_prop_links_v1', map);
+        window.BackroomShared.sfxBell();
+        window.BackroomShared.toast('Saved private link on ' + directSelectedProp[1]);
+        directSelectedProp = null;
+        directUrlIn.value = '';
+        directUrlBar.style.display = 'none';
+        directStepLbl.textContent = 'Tap a 3D prop to attach or replace its private link:';
+        renderDirectPropLinks();
+        renderVaultLists();
+      }
+
+      document.getElementById('hv-direct-url-save').addEventListener('click', saveDirectPropUrl);
+      directUrlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveDirectPropUrl(); });
+      document.getElementById('hv-direct-url-cancel').addEventListener('click', () => {
+        directSelectedProp = null;
+        directUrlIn.value = '';
+        directUrlBar.style.display = 'none';
+        directStepLbl.textContent = 'Tap a 3D prop to attach or replace its private link:';
+        renderDirectPropLinks();
+      });
+      document.getElementById('hv-show-aes-btn').addEventListener('click', () => {
+        const lb = document.getElementById('hv-lockbox');
+        if (lb) lb.style.display = (lb.style.display === 'none') ? 'block' : 'none';
+      });
+
+      window.__brOpenPropLinksMode = function () {
+        if (!pried) {
+          pried = true;
+          document.getElementById('hv-plank').classList.add('pried');
+          document.getElementById('hv-plank-lbl').textContent = 'Floorboard Open · Tap to Hide';
+        }
+        if (directBox) directBox.style.display = 'block';
+        renderDirectPropLinks();
+      };
+
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        const hash = (window.location.hash || '').replace(/^#/, '');
+        if (sp.get('mode') === 'proplinks' || hash === 'proplinks') {
+          window.__brOpenPropLinksMode();
+        }
+      } catch (_e) {}
+
 })();
 </script>
 
@@ -1407,6 +1653,8 @@ if (!window.BackroomShared) {
       } else if (ev.data.subtab === 'rack') {
         var rb = document.querySelector('[data-tab="rack"]');
         if (rb) rb.click();
+      } else if (ev.data.subtab === 'proplinks') {
+        if (window.__brOpenPropLinksMode) window.__brOpenPropLinksMode();
       }
     }
   });

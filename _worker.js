@@ -35,65 +35,27 @@ function getKv(env) {
   return (env && (env.BACKROOM_KV || env.STORE_KV || env.KV)) || null;
 }
 
-async function edgeCacheRead(cacheKey) {
-  try {
-    if (typeof caches !== "undefined" && caches.default) {
-      const req = new Request("https://backroom-edge-store.internal/" + encodeURIComponent(cacheKey));
-      const hit = await caches.default.match(req);
-      if (hit) return await hit.json();
-    }
-  } catch (_e) {}
-  return undefined;
-}
-
-async function edgeCacheWrite(cacheKey, val, ttlSec = 90 * 24 * 3600) {
-  try {
-    if (typeof caches !== "undefined" && caches.default) {
-      const req = new Request("https://backroom-edge-store.internal/" + encodeURIComponent(cacheKey));
-      const res = new Response(JSON.stringify(val), {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=" + ttlSec
-        }
-      });
-      await caches.default.put(req, res);
-      return true;
-    }
-  } catch (_e) {}
-  return false;
-}
-
 async function kvRead(env, key, fallback) {
   const kv = getKv(env);
   if (kv) {
     try {
       const val = await kv.get("br:" + key, "json");
-      if (val !== null && val !== undefined) {
-        MEM_STORE[key] = val;
-        return val;
-      }
+      if (val !== null && val !== undefined) return val;
     } catch (_e) {}
-  }
-  const cached = await edgeCacheRead("br:" + key);
-  if (cached !== undefined && cached !== null) {
-    MEM_STORE[key] = cached;
-    return cached;
   }
   return MEM_STORE[key] !== undefined ? MEM_STORE[key] : fallback;
 }
 
 async function kvWrite(env, key, val) {
   MEM_STORE[key] = val;
-  let saved = false;
   const kv = getKv(env);
   if (kv) {
     try {
       await kv.put("br:" + key, JSON.stringify(val));
-      saved = true;
+      return true;
     } catch (_e) {}
   }
-  const edgeSaved = await edgeCacheWrite("br:" + key, val);
-  return saved || edgeSaved;
+  return false;
 }
 
 function cleanSixDigitCode(raw) {
@@ -124,27 +86,20 @@ async function readStoredMod(env, code) {
       }
     } catch (_e) {}
   }
-  const cached = await edgeCacheRead("br:mod:" + code);
-  if (cached && typeof cached === "object") {
-    saveModInMemLru(code, cached);
-    return cached;
-  }
   return null;
 }
 
 async function writeStoredMod(env, code, record) {
   saveModInMemLru(code, record);
-  let saved = false;
   const kv = getKv(env);
   if (kv) {
     try {
       // Expire QR mod packs after 90 days so KV never fills with abandoned test sprites
       await kv.put("br:mod:" + code, JSON.stringify(record), { expirationTtl: 90 * 24 * 3600 });
-      saved = true;
+      return true;
     } catch (_e) {}
   }
-  const edgeSaved = await edgeCacheWrite("br:mod:" + code, record, 90 * 24 * 3600);
-  return saved || edgeSaved;
+  return false;
 }
 
 

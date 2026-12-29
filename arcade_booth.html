@@ -15,7 +15,130 @@
   <meta name="apple-mobile-web-app-title" content="backRoom">
   <meta name="application-name" content="backRoom">
   <meta name="theme-color" content="#070a13">
-  <script id="br-audio-lifecycle-guard">
+  <script id="br-global-mute-guard">
+(function () {
+  var muteCtxs = window.__brMuteContexts = window.__brMuteContexts || [];
+  var muteAuds = window.__brMuteAudios = window.__brMuteAudios || [];
+
+  window.__brIsMuted = function () {
+    try { return localStorage.getItem('backroom_global_mute_v1') === '1'; } catch (_e) { return false; }
+  };
+
+  window.__brApplyGlobalMuteState = function (muted) {
+    var isM = (muted !== undefined) ? !!muted : window.__brIsMuted();
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.muted = isM; if (isM) el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+    for (var i = 0; i < muteAuds.length; i++) {
+      try { muteAuds[i].muted = isM; if (isM) muteAuds[i].pause(); } catch (_e) {}
+    }
+    var allCtxs = muteCtxs.concat(window.__brAudioContexts || []);
+    for (var c = 0; c < allCtxs.length; c++) {
+      try {
+        if (isM && allCtxs[c] && allCtxs[c].state === 'running') {
+          allCtxs[c].suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+    if (isM) {
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_e) {}
+    }
+  };
+
+  window.__brSetGlobalMute = function (muted) {
+    var isM = !!muted;
+    try { localStorage.setItem('backroom_global_mute_v1', isM ? '1' : '0'); } catch (_e) {}
+    window.__brApplyGlobalMuteState(isM);
+    try {
+      var fr = document.getElementById('br-app-frame');
+      if (fr && fr.contentWindow) {
+        fr.contentWindow.postMessage({ type: 'BACKROOM_MUTE_CHANGED', muted: isM }, '*');
+      }
+    } catch (_e) {}
+  };
+
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brMuteWrapped) return;
+    function MuteWrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      muteCtxs.push(inst);
+      if (inst && inst.resume && !inst.__brMuteResumeWrapped) {
+        var origResume = inst.resume.bind(inst);
+        inst.resume = function () {
+          if (window.__brIsMuted()) {
+            try { if (inst.state === 'running') inst.suspend().catch(function () {}); } catch (_e) {}
+            return Promise.resolve();
+          }
+          return origResume();
+        };
+        inst.__brMuteResumeWrapped = true;
+      }
+      if (window.__brIsMuted()) {
+        try { inst.suspend().catch(function () {}); } catch (_e) {}
+      }
+      return inst;
+    }
+    MuteWrappedAC.prototype = Orig.prototype;
+    MuteWrappedAC.__brMuteWrapped = true;
+    try { Object.setPrototypeOf(MuteWrappedAC, Orig); } catch (_e) {}
+    window[k] = MuteWrappedAC;
+  });
+
+  var OrigAud = window.Audio;
+  if (OrigAud && !OrigAud.__brMuteWrapped) {
+    function MuteWrappedAudio(src) {
+      var a = src !== undefined ? new OrigAud(src) : new OrigAud();
+      if (window.__brIsMuted()) {
+        try { a.muted = true; } catch (_e) {}
+      }
+      muteAuds.push(a);
+      return a;
+    }
+    MuteWrappedAudio.prototype = OrigAud.prototype;
+    MuteWrappedAudio.__brMuteWrapped = true;
+    window.Audio = MuteWrappedAudio;
+  }
+
+  try {
+    if (window.HTMLMediaElement && window.HTMLMediaElement.prototype && !window.HTMLMediaElement.prototype.__brMutePlayWrapped) {
+      var origPlay = window.HTMLMediaElement.prototype.play;
+      window.HTMLMediaElement.prototype.play = function () {
+        if (window.__brIsMuted()) {
+          try { this.muted = true; } catch (_e) {}
+        }
+        return origPlay.apply(this, arguments);
+      };
+      window.HTMLMediaElement.prototype.__brMutePlayWrapped = true;
+    }
+  } catch (_e) {}
+
+  try {
+    if (window.speechSynthesis && window.speechSynthesis.speak && !window.speechSynthesis.__brMuteSpeakWrapped) {
+      var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function (utt) {
+        if (window.__brIsMuted()) return;
+        return origSpeak(utt);
+      };
+      window.speechSynthesis.__brMuteSpeakWrapped = true;
+    }
+  } catch (_e) {}
+
+  window.addEventListener('storage', function (ev) {
+    if (ev && ev.key === 'backroom_global_mute_v1') {
+      window.__brApplyGlobalMuteState(ev.newValue === '1');
+    }
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'BACKROOM_MUTE_CHANGED') {
+      window.__brApplyGlobalMuteState(!!ev.data.muted);
+    }
+  });
+})();
+</script>
+<script id="br-audio-lifecycle-guard">
   (function () {
     try {
       if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {

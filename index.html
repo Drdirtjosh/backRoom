@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>index</title>
 <!-- backRoom Home Screen & PWA Icons -->
+<link rel="canonical" href="https://backroom.alongwithyou.app/">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -17,6 +18,129 @@
 <meta name="theme-color" content="#090b14">
 <!-- /backRoom Home Screen & PWA Icons -->
 <!-- backRoom Audio Lifecycle Guard -->
+<script id="br-global-mute-guard">
+(function () {
+  var muteCtxs = window.__brMuteContexts = window.__brMuteContexts || [];
+  var muteAuds = window.__brMuteAudios = window.__brMuteAudios || [];
+
+  window.__brIsMuted = function () {
+    try { return localStorage.getItem('backroom_global_mute_v1') === '1'; } catch (_e) { return false; }
+  };
+
+  window.__brApplyGlobalMuteState = function (muted) {
+    var isM = (muted !== undefined) ? !!muted : window.__brIsMuted();
+    try {
+      document.querySelectorAll('audio, video').forEach(function (el) {
+        try { el.muted = isM; if (isM) el.pause(); } catch (_e) {}
+      });
+    } catch (_e) {}
+    for (var i = 0; i < muteAuds.length; i++) {
+      try { muteAuds[i].muted = isM; if (isM) muteAuds[i].pause(); } catch (_e) {}
+    }
+    var allCtxs = muteCtxs.concat(window.__brAudioContexts || []);
+    for (var c = 0; c < allCtxs.length; c++) {
+      try {
+        if (isM && allCtxs[c] && allCtxs[c].state === 'running') {
+          allCtxs[c].suspend().catch(function () {});
+        }
+      } catch (_e) {}
+    }
+    if (isM) {
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_e) {}
+    }
+  };
+
+  window.__brSetGlobalMute = function (muted) {
+    var isM = !!muted;
+    try { localStorage.setItem('backroom_global_mute_v1', isM ? '1' : '0'); } catch (_e) {}
+    window.__brApplyGlobalMuteState(isM);
+    try {
+      var fr = document.getElementById('br-app-frame');
+      if (fr && fr.contentWindow) {
+        fr.contentWindow.postMessage({ type: 'BACKROOM_MUTE_CHANGED', muted: isM }, '*');
+      }
+    } catch (_e) {}
+  };
+
+  ['AudioContext', 'webkitAudioContext'].forEach(function (k) {
+    var Orig = window[k];
+    if (!Orig || Orig.__brMuteWrapped) return;
+    function MuteWrappedAC(opts) {
+      var inst = opts !== undefined ? new Orig(opts) : new Orig();
+      muteCtxs.push(inst);
+      if (inst && inst.resume && !inst.__brMuteResumeWrapped) {
+        var origResume = inst.resume.bind(inst);
+        inst.resume = function () {
+          if (window.__brIsMuted()) {
+            try { if (inst.state === 'running') inst.suspend().catch(function () {}); } catch (_e) {}
+            return Promise.resolve();
+          }
+          return origResume();
+        };
+        inst.__brMuteResumeWrapped = true;
+      }
+      if (window.__brIsMuted()) {
+        try { inst.suspend().catch(function () {}); } catch (_e) {}
+      }
+      return inst;
+    }
+    MuteWrappedAC.prototype = Orig.prototype;
+    MuteWrappedAC.__brMuteWrapped = true;
+    try { Object.setPrototypeOf(MuteWrappedAC, Orig); } catch (_e) {}
+    window[k] = MuteWrappedAC;
+  });
+
+  var OrigAud = window.Audio;
+  if (OrigAud && !OrigAud.__brMuteWrapped) {
+    function MuteWrappedAudio(src) {
+      var a = src !== undefined ? new OrigAud(src) : new OrigAud();
+      if (window.__brIsMuted()) {
+        try { a.muted = true; } catch (_e) {}
+      }
+      muteAuds.push(a);
+      return a;
+    }
+    MuteWrappedAudio.prototype = OrigAud.prototype;
+    MuteWrappedAudio.__brMuteWrapped = true;
+    window.Audio = MuteWrappedAudio;
+  }
+
+  try {
+    if (window.HTMLMediaElement && window.HTMLMediaElement.prototype && !window.HTMLMediaElement.prototype.__brMutePlayWrapped) {
+      var origPlay = window.HTMLMediaElement.prototype.play;
+      window.HTMLMediaElement.prototype.play = function () {
+        if (window.__brIsMuted()) {
+          try { this.muted = true; } catch (_e) {}
+        }
+        return origPlay.apply(this, arguments);
+      };
+      window.HTMLMediaElement.prototype.__brMutePlayWrapped = true;
+    }
+  } catch (_e) {}
+
+  try {
+    if (window.speechSynthesis && window.speechSynthesis.speak && !window.speechSynthesis.__brMuteSpeakWrapped) {
+      var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function (utt) {
+        if (window.__brIsMuted()) return;
+        return origSpeak(utt);
+      };
+      window.speechSynthesis.__brMuteSpeakWrapped = true;
+    }
+  } catch (_e) {}
+
+  window.addEventListener('storage', function (ev) {
+    if (ev && ev.key === 'backroom_global_mute_v1') {
+      window.__brApplyGlobalMuteState(ev.newValue === '1');
+    }
+  });
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'BACKROOM_MUTE_CHANGED') {
+      window.__brApplyGlobalMuteState(!!ev.data.muted);
+    }
+  });
+})();
+</script>
 <script id="br-audio-lifecycle-guard">
 (function () {
   try {
@@ -761,6 +885,81 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   .hs-action-btn:active {
     transform: scale(0.96);
   }
+  .hs-global-strip {
+    padding: 9px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(10, 16, 28, 0.55);
+  }
+  .hs-global-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .hs-mini-btn {
+    flex: 1;
+    min-width: 112px;
+    height: 33px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-decoration: none;
+    transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+  .hs-mini-btn:active {
+    transform: scale(0.96);
+  }
+  .hs-mini-btn.muted-on {
+    border-color: rgba(248, 113, 113, 0.55);
+    background: rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+  }
+  .hs-sens-group {
+    flex: 1.35;
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 9px;
+    padding: 2px;
+    height: 33px;
+    gap: 2px;
+  }
+  .hs-sens-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+  .hs-sens-opt {
+    flex: 1;
+    height: 27px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #cbd5e1;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .hs-sens-opt.active {
+    background: rgba(56, 189, 248, 0.24);
+    color: #e0f2fe;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+  }
   #hs-list {
     padding: 10px 14px 16px;
     overflow-y: auto;
@@ -1283,7 +1482,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       <button id="br-apps-close" class="br-circle-btn" type="button" aria-label="Close" style="width:34px;height:34px;font-size:14px;">✕</button>
     </div>
         <div style="margin-top:10px;">
-      <input id="br-apps-search" type="text" placeholder="Type what you need: 'shorted check', 'cpr', 'resume', 'mechanic', 'calm'..." style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(251,191,36,0.34);background:rgba(6,10,20,0.86);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
+      <input id="br-apps-search" type="text" placeholder="Type what you need: 'free classes', 'cpr', 'shorted check', 'resume', 'calm'..." style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(251,191,36,0.34);background:rgba(6,10,20,0.86);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
     </div>
     <div class="br-apps-grid">
             <button class="br-app-tile" data-openapp="flip_clock" data-opentab="" type="button">
@@ -1296,7 +1495,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       </button>
             <button class="br-app-tile" data-openapp="cert_hub" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="30" y="18" width="100" height="64" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="3"/><rect x="44" y="34" width="22" height="8" rx="2" fill="#dc2626"/><rect x="51" y="27" width="8" height="22" rx="2" fill="#dc2626"/><line x1="76" y1="34" x2="116" y2="34" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/><line x1="76" y1="47" x2="112" y2="47" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/><circle cx="110" cy="64" r="9" fill="#fbbf24" stroke="#b45309" stroke-width="2"/></svg>
-        <div class="br-app-tile-name">CPR &amp; Certs</div>
+        <div class="br-app-tile-name">Free Classes &amp; CPR</div>
       </button>
       <button class="br-app-tile" data-openapp="resume_typewriter" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="46" y="16" width="68" height="42" rx="4" fill="#fcf7eb"/><line x1="55" y1="27" x2="94" y2="27" stroke="#1e293b" stroke-width="2.5"/><line x1="55" y1="36" x2="103" y2="36" stroke="#64748b" stroke-width="2"/><path d="M34 54 L126 54 L134 84 L26 84 Z" fill="#1e293b" stroke="#fbbf24" stroke-width="1.6"/></svg>
@@ -1506,18 +1705,34 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       </div>
       <button id="hs-close-btn" type="button" aria-label="Close">✕</button>
     </div>
+    <div class="hs-global-strip">
+      <div class="hs-global-row">
+        <button id="hs-mute-btn" class="hs-mini-btn" type="button">🔊 Sound: On</button>
+        <div class="hs-sens-group" role="group" aria-label="3D Look Speed">
+          <span class="hs-sens-lbl">Look</span>
+          <button class="hs-sens-opt" data-sens="0.65" type="button">Chill</button>
+          <button class="hs-sens-opt active" data-sens="1" type="button">Normal</button>
+          <button class="hs-sens-opt" data-sens="1.45" type="button">Fast</button>
+        </div>
+      </div>
+      <div class="hs-global-row">
+        <button id="hs-reset-pos-btn" class="hs-mini-btn" type="button">↺ Reset Room Positions</button>
+        <button id="hs-proplinks-btn" class="hs-mini-btn" type="button">🛸 Prop Private Links ↗</button>
+        <a href="https://alongwithyou.app" target="_blank" rel="noopener" class="hs-mini-btn" style="flex:0.75;min-width:96px;color:#fde68a;border-color:rgba(251,191,36,0.32);">alongwithyou ↗</a>
+      </div>
+    </div>
     <div class="hs-actions">
       <button id="hs-show-all" class="hs-action-btn" type="button">Show Everything</button>
       <button id="hs-only-locked" class="hs-action-btn alt" type="button">Only Spiders + Orbie</button>
     </div>
         <div style="padding:8px 16px 4px 16px;background:rgba(255,255,255,0.02);">
-      <input id="hs-search" type="text" placeholder="Find anything: 'cpr', 'taxes', 'drive test', 'timer', 'comics'..." style="width:100%;padding:9px 12px;border-radius:11px;border:1px solid rgba(182,212,255,0.28);background:rgba(6,10,20,0.82);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
+      <input id="hs-search" type="text" placeholder="Find anything: 'free classes', 'cpr', 'taxes', 'drive test', 'comics'..." style="width:100%;padding:9px 12px;border-radius:11px;border:1px solid rgba(182,212,255,0.28);background:rgba(6,10,20,0.82);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
     </div>
     <div id="hs-list"></div>
   </div>
 </div>
 
-<script src="backroom-shared.js?v=13"></script>
+<script src="backroom-shared.js?v=18"></script>
 <script>
   // Instant Weak-Signal / Zero-Wait QR Mod & 2P Room Auto-Launcher (runs before 3D scene load)
   (function earlyQrArcadeBoot() {
@@ -1533,7 +1748,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         var cl = document.getElementById('br-app-close');
         if (!ov || !fr) return;
         var fwd = new URLSearchParams();
-        fwd.set('v', '15');
+        fwd.set('v', '18');
         fwd.set('play', '1');
         if (modP) fwd.set('mod', modP);
         if (roomP) fwd.set('room', roomP);
@@ -1581,7 +1796,7 @@ document.title = "backRoom";
     unlocked: false,
     ambientStarted: false,
     noiseBuffer: null,
-    muted: false,
+    muted: (function () { try { return localStorage.getItem('backroom_global_mute_v1') === '1'; } catch (_e) { return false; } })(),
     idleTimer: null,
     scheduleIdleSuspend(delayMs) {
       if (this.idleTimer) clearTimeout(this.idleTimer);
@@ -8348,7 +8563,7 @@ document.title = "backRoom";
     id: 'certPlaque',
     isLiveRoom: true,
     areaLabel: 'Study, Work & Future Area',
-    featureTitle: 'Online CPR & Certifications Hub',
+    featureTitle: 'Free Class Finder, CPR & Certs',
     baseY: -0.20,
     radius: 0.28,
     height: 0.40,
@@ -8435,11 +8650,55 @@ document.title = "backRoom";
   const looseSprayCans = movableProps.filter(p => p.userData.propCfg.id.indexOf('looseSprayCan_') === 0);
   const tvCartridges = movableProps.filter(p => p.userData.propCfg.id.indexOf('cartridge_') === 0);
 
+  // Snapshot every movable prop's initial coordinates & perch state for 1-tap Reset Room Positions
+  const INITIAL_PROP_SNAPSHOTS = movableProps.map(mp => {
+    const cfg = mp.userData.propCfg;
+    return {
+      prop: mp,
+      pos: mp.position.clone(),
+      rotX: mp.rotation.x,
+      rotY: mp.rotation.y,
+      rotZ: mp.rotation.z,
+      wallMounted: !!cfg.wallMounted,
+      inSpecialPerch: !!cfg.inSpecialPerch,
+      parentProp: cfg.parentProp || null,
+      shadowOpacity: (cfg.shadowBlob && cfg.shadowBlob.material) ? cfg.shadowBlob.material.opacity : 0.24
+    };
+  });
+
+  function resetAllRoomPositions() {
+    INITIAL_PROP_SNAPSHOTS.forEach(snap => {
+      const mp = snap.prop;
+      const cfg = mp.userData.propCfg;
+      mp.position.copy(snap.pos);
+      mp.rotation.set(snap.rotX, snap.rotY, snap.rotZ);
+      cfg.wallMounted = snap.wallMounted;
+      cfg.inSpecialPerch = snap.inSpecialPerch;
+      cfg.parentProp = snap.parentProp;
+      if (cfg.vel) cfg.vel.set(0, 0, 0);
+      cfg.wiggleEnergy = 0;
+      if (cfg.wigglePivot) {
+        cfg.wigglePivot.position.set(0, 0, 0);
+        cfg.wigglePivot.rotation.set(0, 0, 0);
+      }
+      if (cfg.shadowBlob) {
+        cfg.shadowBlob.position.set(mp.position.x, 0.014, mp.position.z);
+        if (cfg.shadowBlob.material) cfg.shadowBlob.material.opacity = snap.shadowOpacity;
+      }
+    });
+    movableProps.forEach(mp => {
+      const cfg = mp.userData.propCfg;
+      if (mp.visible && cfg && cfg.canSupport) {
+        liftPropsOntoRestoredSupport(mp);
+      }
+    });
+  }
+
   const SPIDER_SETTINGS_ITEMS = [
     { key: 'cornerSpiders', group: 'Always Locked On', name: 'Two Corner Spiders & Webs', role: 'Settings & Master Links (NE & SW)', locked: true, props: [cornerSpiderNE, cornerSpiderSW], extras: [] },
     { key: 'hiddenOrbie', group: 'Always Locked On', name: 'Shy Orbie', role: 'Tree Pole Peek & Spin', locked: true, props: [hiddenOrbie], extras: [] },
 
-    { key: 'certPlaque', app: 'cert_hub', propId: 'certPlaque', group: 'Study, Work & Future Area', name: 'Online CPR & Certifications Hub', role: 'Framed Wall Plaque · 32 Real Online Certs', locked: false, props: [certPlaque], extras: [] },
+    { key: 'certPlaque', app: 'cert_hub', propId: 'certPlaque', group: 'Study, Work & Future Area', name: 'Free Class Finder, CPR & Certs', role: 'Framed Wall Plaque · 32 Real Online Certs', locked: false, props: [certPlaque], extras: [] },
     { key: 'typewriter', app: 'resume_typewriter', propId: 'typewriter', group: 'Study, Work & Future Area', name: 'Resume Builder', role: 'Vintage Typewriter · 8.5×11 ATS Resume', locked: false, props: [typewriter], extras: [] },
     { key: 'cashTin', app: 'paycheck_tin', propId: 'cashTin', group: 'Study, Work & Future Area', name: 'Paycheck & W-2 Scanner', role: 'Cash Tin · Full Paystub & W-2 OCR', locked: false, props: [cashTin], extras: [] },
     { key: 'bossClipboard', app: 'the_boss', propId: 'bossClipboard', group: 'Study, Work & Future Area', name: 'The Boss Checklist', role: 'Wooden Clipboard · Daily Plan', locked: false, props: [bossClipboard], extras: [] },
@@ -8655,6 +8914,7 @@ document.title = "backRoom";
   if (hsSearchEl) hsSearchEl.addEventListener('input', renderSpiderSettingsList);
   function openSpiderSettings() {
     propToastEl.classList.remove('show');
+    syncSpiderGlobalControlsUI();
     renderSpiderSettingsList();
     hsBackdrop.classList.add('open');
   }
@@ -8687,6 +8947,85 @@ document.title = "backRoom";
     renderSpiderSettingsList();
     SFX.webPluck();
   });
+
+  // Spider Web Global Controls: Sound Mute, 3D Look Sensitivity, Reset Room Positions, Prop Private Links
+  let lookSensMult = (function () {
+    try {
+      const v = parseFloat(localStorage.getItem('backroom_look_sens_v1') || '1');
+      return (Number.isFinite(v) && v >= 0.4 && v <= 2.2) ? v : 1.0;
+    } catch (_e) { return 1.0; }
+  })();
+
+  const hsMuteBtn = document.getElementById('hs-mute-btn');
+  const hsSensBtns = Array.from(document.querySelectorAll('.hs-sens-opt'));
+  const hsResetPosBtn = document.getElementById('hs-reset-pos-btn');
+  const hsPropLinksBtn = document.getElementById('hs-proplinks-btn');
+
+  function syncSpiderGlobalControlsUI() {
+    const isMuted = !!(SFX.muted || (window.__brIsMuted && window.__brIsMuted()));
+    SFX.muted = isMuted;
+    if (hsMuteBtn) {
+      hsMuteBtn.textContent = isMuted ? '🔇 Sound: Muted' : '🔊 Sound: On';
+      hsMuteBtn.classList.toggle('muted-on', isMuted);
+    }
+    hsSensBtns.forEach(btn => {
+      const val = parseFloat(btn.getAttribute('data-sens') || '1');
+      btn.classList.toggle('active', Math.abs(val - lookSensMult) < 0.08);
+    });
+  }
+  syncSpiderGlobalControlsUI();
+
+  if (hsMuteBtn) {
+    hsMuteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextMuted = !SFX.muted;
+      SFX.muted = nextMuted;
+      if (window.__brSetGlobalMute) window.__brSetGlobalMute(nextMuted);
+      else {
+        try { localStorage.setItem('backroom_global_mute_v1', nextMuted ? '1' : '0'); } catch (_e) {}
+      }
+      if (nextMuted) {
+        try { if (SFX.ctx && SFX.ctx.state === 'running') SFX.ctx.suspend(); } catch (_e) {}
+      } else {
+        SFX.init();
+        SFX.click(880, 0.035);
+      }
+      syncSpiderGlobalControlsUI();
+    });
+  }
+
+  hsSensBtns.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const val = parseFloat(btn.getAttribute('data-sens') || '1');
+      lookSensMult = Number.isFinite(val) ? val : 1.0;
+      try { localStorage.setItem('backroom_look_sens_v1', String(lookSensMult)); } catch (_e) {}
+      syncSpiderGlobalControlsUI();
+      SFX.init();
+      SFX.click(780, 0.03);
+    });
+  });
+
+  if (hsResetPosBtn) {
+    hsResetPosBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetAllRoomPositions();
+      SFX.init();
+      SFX.arcadeCoinChime();
+      hsResetPosBtn.textContent = '✓ Positions Reset!';
+      setTimeout(() => { hsResetPosBtn.textContent = '↺ Reset Room Positions'; }, 1400);
+    });
+  }
+
+  if (hsPropLinksBtn) {
+    hsPropLinksBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSpiderSettings();
+      if (window.openBackroomApp) {
+        window.openBackroomApp('hidden_vault', 'proplinks', 'hiddenVaultBox', 'mode=proplinks');
+      }
+    });
+  }
 
   /* =========================================================================
      WORDLESS GOLDEN FLOOR WALK-RIPPLE INDICATOR
@@ -8985,7 +9324,7 @@ document.title = "backRoom";
     }
 
     if (input.mode === 'look') {
-      const lookSens = 0.0038 * THREE.MathUtils.clamp(player.fov / 64, 0.35, 1.25);
+      const lookSens = 0.0038 * lookSensMult * THREE.MathUtils.clamp(player.fov / 64, 0.35, 1.25);
       player.targetYaw = input.startYaw - dx * lookSens;
       player.targetPitch = THREE.MathUtils.clamp(input.startPitch - dy * lookSens, -1.22, 1.15);
       return;
@@ -9369,7 +9708,7 @@ document.title = "backRoom";
     appOverlay.style.display = 'block';
     void appOverlay.offsetHeight;
     const qExtra = extraQuery ? ('&' + String(extraQuery).replace(/^[?&]+/, '')) : '';
-    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=15' : '&v=15') + qExtra + (subtab ? ('#' + subtab) : '');
+    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=18' : '&v=18') + qExtra + (subtab ? ('#' + subtab) : '');
     requestAnimationFrame(() => {
       appFrame.src = urlWithVer;
     });

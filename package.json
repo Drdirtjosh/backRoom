@@ -1,9 +1,10 @@
 {
   "name": "backroom",
-  "version": "16.0.0",
+  "version": "18.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "printf 'worker.js\\n_worker.js\\nwrangler.jsonc\\npackage.json\\n.assetsignore\\n' > .assetsignore"
+    "postinstall": "node -e \"require('fs').writeFileSync('.assetsignore','_worker.js\\nwrangler.jsonc\\npackage.json\\n.assetsignore\\n')\"",
+    "build": "node -e \"require('fs').writeFileSync('.assetsignore','_worker.js\\nwrangler.jsonc\\npackage.json\\n.assetsignore\\n')\""
   }
 }

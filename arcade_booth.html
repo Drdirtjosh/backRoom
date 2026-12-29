@@ -137,9 +137,21 @@
     }
   });
 
-  // iOS Safari Microphone & Camera Bridge: switch audioSession out of playback-only 'ambient'
-  // into 'play-and-record' when audio input is requested, and bridge same-origin iframe getUserMedia
+  // iOS Safari Microphone & Camera Bridge v2:
+  // 1) Switches audioSession out of playback-only 'ambient' into 'play-and-record' BEFORE mic capture
+  //    and sets __brMicActive lock so game SFX never resets audioSession back to 'ambient' mid-recording.
+  // 2) Calls top-level parent getUserMedia SYNCHRONOUSLY FIRST on same-origin iframes so WebKit
+  //    preserves 100% of the transient user-tap gesture and triggers the iOS Mic Allow prompt immediately.
+  // 3) Provides universal __brCaptureShortVoiceClip(ms) supporting iOS audio/mp4 + 16-bit PCM WAV fallback.
+  window.__brSetMicLock = function (on) {
+    window.__brMicActive = !!on;
+    try {
+      if (window.parent && window.parent !== window) window.parent.__brMicActive = !!on;
+    } catch (_e) {}
+  };
+
   window.__brPrepareAudioSessionForMic = function () {
+    window.__brSetMicLock(true);
     try {
       if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
     } catch (_e) {}
@@ -150,47 +162,217 @@
     } catch (_e) {}
   };
 
-  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__brIosMicBridged) {
-    var nativeGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    var nativeGUM = window.__brDirectGetUserMedia || navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.__brDirectGetUserMedia = nativeGUM;
     navigator.mediaDevices.getUserMedia = function (constraints) {
-      if (constraints && constraints.audio) {
+      var wantsAudio = !!(constraints && constraints.audio);
+      if (wantsAudio) {
         window.__brPrepareAudioSessionForMic();
       }
-      var inSameOriginParent = false;
+      var hasParentGUM = false;
       try {
-        inSameOriginParent = !!(window.parent && window.parent !== window && window.parent.__brDirectGetUserMedia);
-      } catch (_e) { inSameOriginParent = false; }
+        hasParentGUM = !!(window.parent && window.parent !== window && typeof window.parent.__brDirectGetUserMedia === 'function');
+      } catch (_e) { hasParentGUM = false; }
 
       function trackStream(st) {
         try {
           var sList = window.__brMediaStreams = window.__brMediaStreams || [];
           sList.push(st);
+          if (wantsAudio && st && typeof st.getTracks === 'function') {
+            st.getTracks().forEach(function (tr) {
+              tr.addEventListener('ended', function () { window.__brSetMicLock(false); });
+            });
+          }
         } catch (_e) {}
         return st;
       }
 
-      if (inSameOriginParent) {
-        // Try child frame first (now permitted via allow="camera *; microphone *"), and if WebKit
-        // rejects an iframe request, immediately fall back to top-level parent getUserMedia!
-        return nativeGUM(constraints).then(trackStream, function (err) {
-          try {
-            return window.parent.__brDirectGetUserMedia(constraints).then(trackStream);
-          } catch (_e2) {
-            return Promise.reject(err);
-          }
-        });
+      if (hasParentGUM) {
+        // Call top-level window getUserMedia FIRST synchronously while iOS user-tap activation is live!
+        try {
+          return window.parent.__brDirectGetUserMedia(constraints).then(trackStream, function (pErr) {
+            if (pErr && (pErr.name === 'NotAllowedError' || pErr.name === 'PermissionDeniedError')) {
+              return nativeGUM(constraints).then(trackStream, function () {
+                window.__brSetMicLock(false);
+                return Promise.reject(pErr);
+              });
+            }
+            return nativeGUM(constraints).then(trackStream);
+          });
+        } catch (_syncErr) {
+          return nativeGUM(constraints).then(trackStream);
+        }
       }
-      return nativeGUM(constraints).then(trackStream);
+      return nativeGUM(constraints).then(trackStream, function (err) {
+        if (wantsAudio) window.__brSetMicLock(false);
+        return Promise.reject(err);
+      });
     };
     navigator.mediaDevices.__brIosMicBridged = true;
   }
+
+  window.__brEncodeWav16DataUrl = function (samples, sampleRate) {
+    var len = samples.length;
+    var buf = new ArrayBuffer(44 + len * 2);
+    var view = new DataView(buf);
+    function wr(off, str) { for (var i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); }
+    wr(0, 'RIFF');
+    view.setUint32(4, 36 + len * 2, true);
+    wr(8, 'WAVE');
+    wr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    wr(36, 'data');
+    view.setUint32(40, len * 2, true);
+    var off = 44;
+    for (var i = 0; i < len; i++, off += 2) {
+      var s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    var bytes = new Uint8Array(buf);
+    var bin = '';
+    for (var j = 0; j < bytes.length; j += 4096) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 4096));
+    }
+    return 'data:audio/wav;base64,' + btoa(bin);
+  };
+
+  window.__brCaptureShortVoiceClip = function (durationMs, onRecordingStarted) {
+    var ms = Math.max(500, Number(durationMs) || 2000);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error('HTTPS_REQUIRED'));
+    }
+    window.__brPrepareAudioSessionForMic();
+    var audioConstraints = { audio: { echoCancellation: true, noiseSuppression: true } };
+    return navigator.mediaDevices.getUserMedia(audioConstraints).catch(function (firstErr) {
+      if (firstErr && (firstErr.name === 'OverconstrainedError' || firstErr.name === 'TypeError')) {
+        return navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      return Promise.reject(firstErr);
+    }).then(function (stream) {
+      if (typeof onRecordingStarted === 'function') {
+        try { onRecordingStarted(); } catch (_e) {}
+      }
+      return new Promise(function (resolve, reject) {
+        function stopTracks() {
+          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_e) {}
+          window.__brSetMicLock(false);
+        }
+
+        function runWebAudioWavFallback() {
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            var ac = new AC();
+            if (ac.state === 'suspended') ac.resume().catch(function () {});
+            var src = ac.createMediaStreamSource(stream);
+            var proc = ac.createScriptProcessor(2048, 1, 1);
+            var muteGain = ac.createGain();
+            muteGain.gain.value = 0;
+            var pcmChunks = [];
+            var totalLen = 0;
+            proc.onaudioprocess = function (ev) {
+              var ch = ev.inputBuffer.getChannelData(0);
+              var copy = new Float32Array(ch.length);
+              copy.set(ch);
+              pcmChunks.push(copy);
+              totalLen += copy.length;
+            };
+            src.connect(proc);
+            proc.connect(muteGain);
+            muteGain.connect(ac.destination);
+            setTimeout(function () {
+              try { proc.disconnect(); src.disconnect(); muteGain.disconnect(); } catch (_e) {}
+              var rate = ac.sampleRate || 44100;
+              try { ac.close(); } catch (_e) {}
+              stopTracks();
+              var merged = new Float32Array(totalLen);
+              var pos = 0;
+              for (var i = 0; i < pcmChunks.length; i++) {
+                merged.set(pcmChunks[i], pos);
+                pos += pcmChunks[i].length;
+              }
+              resolve(window.__brEncodeWav16DataUrl(merged, rate));
+            }, ms);
+          } catch (wavErr) {
+            stopTracks();
+            reject(wavErr);
+          }
+        }
+
+        if (typeof MediaRecorder === 'undefined') {
+          runWebAudioWavFallback();
+          return;
+        }
+        var mime = '';
+        var mimes = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'];
+        if (typeof MediaRecorder.isTypeSupported === 'function') {
+          for (var i = 0; i < mimes.length; i++) {
+            try { if (MediaRecorder.isTypeSupported(mimes[i])) { mime = mimes[i]; break; } } catch (_e) {}
+          }
+        }
+        var rec = null;
+        try {
+          rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        } catch (_mrErr) {
+          try { rec = new MediaRecorder(stream); } catch (_mrErr2) {
+            runWebAudioWavFallback();
+            return;
+          }
+        }
+        var chunks = [];
+        rec.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        rec.onerror = function () { runWebAudioWavFallback(); };
+        rec.onstop = function () {
+          stopTracks();
+          if (!chunks.length) {
+            reject(new Error('EMPTY_CLIP'));
+            return;
+          }
+          var outType = rec.mimeType || (chunks[0] && chunks[0].type) || mime || 'audio/mp4';
+          var blob = new Blob(chunks, { type: outType });
+          var fr = new FileReader();
+          fr.onloadend = function () {
+            if (typeof fr.result === 'string' && fr.result.length > 32) resolve(fr.result);
+            else resolve(URL.createObjectURL(blob));
+          };
+          fr.onerror = function () { resolve(URL.createObjectURL(blob)); };
+          fr.readAsDataURL(blob);
+        };
+        try {
+          rec.start();
+          setTimeout(function () {
+            try { if (rec && rec.state === 'recording') rec.stop(); } catch (_e) {}
+          }, ms);
+        } catch (_startErr) {
+          runWebAudioWavFallback();
+        }
+      });
+    });
+  };
+
+  window.__brExplainMicError = function (err) {
+    var name = (err && err.name) ? String(err.name) : '';
+    var msg = (err && err.message) ? String(err.message) : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || /denied|not allowed/i.test(msg)) {
+      return 'Mic blocked in Safari — tap Page Settings (aA / ⊞ in URL bar) → Microphone → Allow.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return 'No microphone detected on this device.';
+    }
+    return 'Could not start mic — check Safari Microphone permission & try again.';
+  };
 })();
 </script>
 <script id="br-audio-lifecycle-guard">
   (function () {
     try {
-      if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
+      if (!window.__brMicActive && navigator.audioSession && navigator.audioSession.type !== 'ambient') {
         navigator.audioSession.type = 'ambient';
       }
     } catch (_e) {}
@@ -6760,6 +6942,7 @@ const pacChompCache = new WeakMap();
       const q = new URLSearchParams();
       q.set("from", "arcade");
       if (state.linkedCode) q.set("room", state.linkedCode);
+      q.set("v", "22");
       const dest = baseFile + (baseFile.includes("?") ? "&" : "?") + q.toString();
       if (mp.peerConnected) {
         mpSendGame({ kind: "launch_flagship", dest });

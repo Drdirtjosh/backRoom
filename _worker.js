@@ -3192,10 +3192,19 @@ export default {
       }
     }
 
-    // Static Asset Passthrough for Cloudflare Pages
+    // Static Asset Passthrough (internally resolves any clean-URL 301/302/307/308 redirect so Safari SW/iframes always get direct 200 OK)
     if (env && env.ASSETS) {
-      const res = await env.ASSETS.fetch(request);
-      if (url.pathname === "/" || url.pathname.endsWith(".html") || url.pathname.endsWith(".js")) {
+      let res = await env.ASSETS.fetch(request);
+      if (res && [301, 302, 307, 308].includes(res.status)) {
+        const loc = res.headers.get("Location");
+        if (loc) {
+          const nextUrl = new URL(loc, url.origin);
+          if (nextUrl.origin === url.origin) {
+            res = await env.ASSETS.fetch(new Request(nextUrl.toString(), { method: request.method, headers: request.headers }));
+          }
+        }
+      }
+      if (url.pathname === "/" || url.pathname.endsWith(".html") || url.pathname.endsWith(".js") || !url.pathname.includes(".")) {
         const headers = new Headers(res.headers);
         headers.set("Cache-Control", "public, max-age=0, must-revalidate");
         headers.set("Permissions-Policy", "camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)");

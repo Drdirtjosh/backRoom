@@ -10556,7 +10556,8 @@ document.title = "backRoom";
         if (loaderRetryTimer) { clearTimeout(loaderRetryTimer); loaderRetryTimer = null; }
         if (appLoader) appLoader.style.display = 'none';
         appFrame.style.background = '#050811';
-        if (BR_OWN_BACK[activeAppId]) {
+        const isFallbackBody = Boolean((doc.body && doc.body.getAttribute('data-br-fallback') === '1') || (doc.body && /Weak signal — tap to reload/i.test(doc.body.textContent || '')));
+        if (BR_OWN_BACK[activeAppId] && !isFallbackBody) {
           hostBackBtn.style.display = 'none';
         }
       }
@@ -10609,7 +10610,7 @@ document.title = "backRoom";
     appOverlay.style.display = 'block';
     void appOverlay.offsetHeight;
     const qExtra = extraQuery ? ('&' + String(extraQuery).replace(/^[?&]+/, '')) : '';
-    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=24' : '&v=24') + qExtra + (subtab ? ('#' + subtab) : '');
+    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=25' : '&v=25') + qExtra + (subtab ? ('#' + subtab) : '');
     activeLoadUrl = urlWithVer;
     if (loaderRetryTimer) clearTimeout(loaderRetryTimer);
     loaderRetryTimer = setTimeout(() => {

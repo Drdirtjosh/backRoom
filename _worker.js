@@ -3250,13 +3250,102 @@ export default {
       }
       if (effectiveHtmlPath.endsWith(".html") || url.pathname.endsWith(".js")) {
         const headers = new Headers(res.headers);
-        if (res.ok && effectiveHtmlPath.endsWith(".html")) {
-          headers.set("Content-Type", "text/html; charset=utf-8");
-        } else if (res.ok && url.pathname.endsWith(".js")) {
-          headers.set("Content-Type", "application/javascript; charset=utf-8");
-        }
         headers.set("Cache-Control", "public, max-age=0, must-revalidate");
         headers.set("Permissions-Policy", "camera=(self), microphone=(self), gyroscope=(self), accelerometer=(self), autoplay=(self), fullscreen=(self), clipboard-write=(self)");
+        if (res.ok && effectiveHtmlPath.endsWith(".html")) {
+          headers.delete("Content-Length");
+          headers.set("Content-Type", "text/html; charset=utf-8");
+          let modHtml = await res.text();
+          // 1. Replace any dark-blue theme-color with warm walnut #18110b so iPhone top bar never turns blue
+          if (/name=["']theme-color["']/i.test(modHtml)) {
+            modHtml = modHtml.replace(/(<meta[^>]*name=["']theme-color["'][^>]*content=["'])#[0-9a-fA-F]{3,8}(["'][^>]*>)/gi, "$1#18110b$2");
+          } else if (modHtml.indexOf("<head>") !== -1) {
+            modHtml = modHtml.replace("<head>", '<head>\n<meta name="theme-color" content="#18110b">');
+          }
+          // 2. Inject Universal Back-Button Guard + iPhone Safe-Top Clearance + Manga/Toon Switcher Bridge
+          if (modHtml.indexOf("br-edge-back-guard") === -1 && modHtml.indexOf("</body>") !== -1) {
+            const edgeGuard = `<script id="br-edge-back-guard">
+(function(){
+  var inFrame = false;
+  try { inFrame = (window.self !== window.top); } catch(_e) { inFrame = true; }
+  function goBackToRoom(ev){
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    if (inFrame) {
+      try { window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*'); } catch(_e){}
+      try { if (window.parent && typeof window.parent.closeBackroomApp === 'function') window.parent.closeBackroomApp(); } catch(_e){}
+    } else {
+      window.location.href = './';
+    }
+  }
+  // Unhide ⚡ Manga style button in toon_ink_studio & bridge cleanly to manga_maker!
+  var animeBtn = document.getElementById('btnStyleAnime');
+  if (animeBtn && /toon_ink_studio/i.test(location.pathname)) {
+    animeBtn.style.display = '';
+    animeBtn.textContent = '⚡ Manga';
+    animeBtn.onclick = function(ev){
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      if (inFrame) {
+        try { window.parent.postMessage({ type: 'BACKROOM_OPEN_APP', appId: 'manga_maker' }, '*'); return; } catch(_e){}
+      }
+      window.location.href = './manga_maker.html';
+    };
+  }
+  // Ensure existing data-br-back / #brBackToRoomBtn / #backBtn links close iframe cleanly instead of nesting index.html
+  document.querySelectorAll('[data-br-back], a[href="index.html"]').forEach(function(a){
+    a.addEventListener('click', goBackToRoom);
+  });
+  function hasNativeVisibleBack(){
+    var sel = '#brBackToRoomBtn, #backBtn, #obs-back-btn, #exitRoomBtn, #btn-room-back, [data-br-back], a[href="index.html"]';
+    var list = document.querySelectorAll(sel);
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      var cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.15) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width >= 20 && r.height >= 18 && r.bottom > 4 && r.top < 140 && r.right > 4 && r.left < 220) return true;
+    }
+    var btns = document.querySelectorAll('button, a');
+    for (var j = 0; j < btns.length; j++) {
+      var b = btns[j];
+      if (b.id === 'br-edge-back-btn') continue;
+      var t = (b.textContent || b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
+      if (!/(←|‹|\\bback\\b|\\broom\\b|\\btreehouse\\b|\\bexit\\b)/i.test(t)) continue;
+      var cs2 = window.getComputedStyle(b);
+      if (cs2.display === 'none' || cs2.visibility === 'hidden' || parseFloat(cs2.opacity) < 0.15) continue;
+      var r2 = b.getBoundingClientRect();
+      if (r2.width >= 20 && r2.height >= 18 && r2.top >= -4 && r2.top < 130 && r2.left >= -4 && r2.left < 200) return true;
+    }
+    return false;
+  }
+  var pill = document.createElement('button');
+  pill.id = 'br-edge-back-btn';
+  pill.type = 'button';
+  pill.textContent = '← Room';
+  pill.setAttribute('aria-label', 'Back to Treehouse');
+  pill.style.cssText = 'position:fixed;top:max(10px,env(safe-area-inset-top,10px));left:10px;z-index:2147483644;height:36px;padding:0 12px;border-radius:999px;border:1.5px solid rgba(251,191,36,0.72);background:rgba(24,17,11,0.94);color:#fef3c7;font:800 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,0.6);';
+  pill.addEventListener('click', goBackToRoom);
+  document.body.appendChild(pill);
+  function syncBackPill(){
+    // When inside index.html iframe, parent #br-host-back already watches child visibility;
+    // when opened standalone (or if parent host back isn't active), show #br-edge-back-btn whenever no native back is visible!
+    if (inFrame) {
+      pill.style.display = 'none';
+      return;
+    }
+    pill.style.display = hasNativeVisibleBack() ? 'none' : 'inline-flex';
+  }
+  syncBackPill();
+  setInterval(syncBackPill, 450);
+  window.addEventListener('resize', syncBackPill);
+})();
+<\/script>`;
+            modHtml = modHtml.replace("</body>", edgeGuard + "\n</body>");
+          }
+          return new Response(modHtml, { status: res.status, statusText: res.statusText, headers });
+        }
+        if (res.ok && url.pathname.endsWith(".js")) {
+          headers.set("Content-Type", "application/javascript; charset=utf-8");
+        }
         return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
       }
       return res;

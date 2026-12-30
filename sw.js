@@ -1,5 +1,5 @@
 /* backRoom Service Worker v19.9 — Safari/WebKit Redirect-Safe & Weak-Signal Safe */
-const CACHE_NAME = "backroom-signal-cache-v40-v20-0";
+const CACHE_NAME = "backroom-signal-cache-v42-v20-2";
 const CORE_SHELL = [
   './',
   './index.html',
@@ -38,6 +38,7 @@ async function fetchFollowClean(urlOrStr, signal) {
   const target = typeof urlOrStr === 'string' ? urlOrStr : urlOrStr.url;
   const raw = await fetch(target, {
     method: 'GET',
+    cache: 'no-cache',
     redirect: 'follow',
     credentials: 'same-origin',
     signal
@@ -194,7 +195,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         return new Response(
-          '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#090d16;color:#fef3c7;font-family:-apple-system,sans-serif;text-align:center;padding:20px;}button{padding:10px 18px;border-radius:999px;border:1.5px solid #fbbf24;background:rgba(251,191,36,0.18);color:#fef3c7;font-weight:800;font-size:14px;}</style></head><body data-br-fallback="1"><div>Weak signal — tap to reload this room</div><button onclick="location.reload()">↻ Reload</button></body></html>',
+          '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#18110b;color:#fef3c7;font-family:-apple-system,sans-serif;text-align:center;padding:20px;}button{padding:10px 18px;border-radius:999px;border:1.5px solid #fbbf24;background:rgba(251,191,36,0.18);color:#fef3c7;font-weight:800;font-size:14px;}</style></head><body data-br-fallback="1"><div>Weak signal — tap to reload this room</div><button onclick="location.reload()">↻ Reload</button></body></html>',
           { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
         );
       } finally {

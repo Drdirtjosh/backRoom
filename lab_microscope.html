@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>index</title>
+<meta name="theme-color" content="#18110b">
 <style>
   :root {
     --bg: #102420;
@@ -45,6 +46,9 @@
 
   /* Slim, uncluttered AppBar (matches MicroscopeScreen AppBar) */
   .appbar {
+    padding-top: max(6px, env(safe-area-inset-top, 0px)) !important;
+    height: auto !important;
+    min-height: calc(50px + env(safe-area-inset-top, 0px));
     display: flex; align-items: center; justify-content: space-between;
     gap: 6px; padding: 0 10px; height: 48px; flex-shrink: 0;
     background: var(--panel); color: var(--text);
@@ -652,6 +656,7 @@
   <!-- CLEAN APP BAR -->
   <header class="appbar">
     <div class="appbar-left">
+      <button id="btn-room-back" data-br-back="1" type="button" class="outlined-btn" style="padding:5px 10px;font-size:13px;font-weight:800;border-radius:999px;border-color:rgba(255,209,102,0.55);color:#ffd166;background:rgba(24,17,11,0.88);flex-shrink:0;" title="Back to Treehouse" aria-label="Back to Treehouse">← Room</button>
       <button id="btn-hamburger" type="button" class="icon-btn" title="Grades, Subjects &amp; Slides" aria-label="Open Grades, Subjects and Slides">☰</button>
       <button id="btn-step-back" type="button" class="icon-btn" style="display:none;" title="Back one step" aria-label="Back one step">←</button>
       <div class="title-col">
@@ -18304,8 +18309,8 @@
   var app = {
     step: 'setup',         // 'setup' | 'dilute' | 'slide' | 'look' | 'results'
     level: 'easy',         // 'easy' | 'hard' | 'citizen'
-    openGradesHome: {},
-    openSubjsHome: {},
+    openGradesHome: { g_soil: true },
+    openSubjsHome: { sub_soil_good: true },
     openGradesDrawer: { g_soil: true },
     openSubjsDrawer: { sub_soil_good: true },
     // 3-Tube Dilution Bench
@@ -21570,16 +21575,22 @@
     document.getElementById('btn-step-back').addEventListener('click', stepBackOne);
     document.getElementById('btn-field-guide').addEventListener('click', openFullFieldGuideSheet);
 
-    document.getElementById('btn-treehouse').addEventListener('click', function() {
+    function exitMicroscopeToTreehouse() {
       closeDrawer();
-      goToStep('setup');
       try {
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'backroom:navigate', target: 'treehouse' }, '*');
+          window.parent.postMessage({ type: 'BACKROOM_CLOSE_APP' }, '*');
+          if (typeof window.parent.closeBackroomApp === 'function') {
+            window.parent.closeBackroomApp();
+          }
+          return;
         }
       } catch (e) {}
-      showToast('Back at Microscope Home');
-    });
+      window.location.href = './';
+    }
+    var topRoomBackBtn = document.getElementById('btn-room-back');
+    if (topRoomBackBtn) topRoomBackBtn.addEventListener('click', exitMicroscopeToTreehouse);
+    document.getElementById('btn-treehouse').addEventListener('click', exitMicroscopeToTreehouse);
 
     ['easy', 'medium', 'hard', 'citizen'].forEach(function(lv) {
       document.getElementById('lvl-' + lv).addEventListener('click', function() {

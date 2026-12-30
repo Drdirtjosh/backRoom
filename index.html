@@ -12,10 +12,10 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="backRoom">
 <meta name="application-name" content="backRoom">
-<meta name="theme-color" content="#090b14">
+<meta name="theme-color" content="#18110b">
 <!-- /backRoom Home Screen & PWA Icons -->
 <!-- backRoom Audio Lifecycle Guard -->
 <script id="br-global-mute-guard">
@@ -523,10 +523,13 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     -webkit-touch-callout: none;
   }
   html, body {
+    position: fixed;
+    inset: 0;
     width: 100%;
-    height: 100%;
+    height: 100dvh;
     overflow: hidden;
-    background: #090b14;
+    overscroll-behavior: none;
+    background: #18110b;
     touch-action: none;
   }
   #stage {
@@ -548,15 +551,13 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   /* Wordless Move Mode ON / OFF Toggle Button (Top-Right) */
   #move-toggle {
     position: fixed;
-    top: max(16px, env(safe-area-inset-top, 16px));
-    right: max(16px, env(safe-area-inset-right, 16px));
-    width: 54px;
-    height: 54px;
+    top: max(14px, env(safe-area-inset-top, 14px));
+    right: max(14px, env(safe-area-inset-right, 14px));
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.22);
-    background: rgba(16, 20, 34, 0.68);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    border: 2px solid rgba(255, 224, 172, 0.34);
+    background: rgba(28, 20, 14, 0.94);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -815,14 +816,12 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   /* Live Hacky Sack Keep-It-Up Juggle Counter (Auto-shows only while juggling) */
   #hacky-hud {
     position: fixed;
-    top: max(16px, env(safe-area-inset-top, 16px));
-    left: max(16px, env(safe-area-inset-left, 16px));
+    top: max(14px, env(safe-area-inset-top, 14px));
+    left: max(14px, env(safe-area-inset-left, 14px));
     padding: 8px 14px;
     border-radius: 999px;
     border: 1.5px solid rgba(255, 208, 104, 0.55);
-    background: rgba(12, 16, 30, 0.84);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(28, 20, 14, 0.94);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
     display: flex;
     align-items: center;
@@ -1306,15 +1305,18 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   /* Wordless Circular Glass Apps Button (Matches #move-toggle, zero text clutter) */
   #br-apps-pill {
     position: fixed;
-    top: max(16px, env(safe-area-inset-top, 16px));
-    right: calc(max(16px, env(safe-area-inset-right, 16px)) + 64px);
-    width: 54px;
-    height: 54px;
-    border-radius: 50%;
-    border: 2px solid rgba(251, 191, 36, 0.45);
-    background: rgba(16, 20, 34, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    top: max(14px, env(safe-area-inset-top, 14px));
+    right: calc(max(14px, env(safe-area-inset-right, 14px)) + 56px);
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 2px solid rgba(251, 191, 36, 0.55);
+    background: rgba(28, 20, 14, 0.94);
+    gap: 7px;
+    color: #fef3c7;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 13px;
+    font-weight: 800;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1353,29 +1355,46 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   }
 
   /* Illustrated 2-Column Art Gallery Modal */
+  #br-comics-pill {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top, 14px));
+    left: max(14px, env(safe-area-inset-left, 14px));
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 2px solid rgba(251, 191, 36, 0.65);
+    background: rgba(28, 20, 14, 0.94);
+    color: #fef3c7;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-size: 13px;
+    font-weight: 850;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    z-index: 25;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
+  }
+  #br-comics-pill:active { transform: scale(0.94); }
   #br-apps-modal {
     position: fixed;
     inset: 0;
     z-index: 120;
-    background: rgba(4, 7, 16, 0.84);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: rgba(14, 9, 6, 0.88);
     display: none;
     align-items: flex-end;
     justify-content: center;
     padding: 14px;
     touch-action: pan-y;
   }
-  #br-apps-modal.open {
-    display: flex;
-  }
+  #br-apps-modal.open { display: flex; }
   #br-apps-sheet {
     width: 100%;
     max-width: 580px;
     max-height: 86vh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    background: linear-gradient(180deg, #11182b 0%, #070b15 100%);
+    background: linear-gradient(180deg, #241810 0%, #140d08 100%);
     border: 1px solid rgba(251, 191, 36, 0.28);
     border-radius: 26px;
     padding: 18px;
@@ -1705,22 +1724,34 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 </div>
 
 
-<!-- Wordless Circular Apps Gallery Button & Illustrated Sheet -->
-<button id="br-apps-pill" type="button" aria-label="Rooms"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></button>
+<!-- Direct Top-Bar Manga & Comics Quick Pill + All Rooms Pill -->
+<button id="br-comics-pill" type="button" aria-label="Open Manga and Comic Creator">⚡ Manga &amp; Comics</button>
+<button id="br-apps-pill" type="button" aria-label="All Rooms"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>All Apps</span></button>
 <a id="br-prop-shortcut-pill" href="#" target="_blank" rel="noopener">↗ Private Link</a>
 
 <div id="br-apps-modal" role="dialog" aria-modal="true" aria-label="backRoom">
   <div id="br-apps-sheet">
     <div style="display:flex;align-items:center;justify-content:space-between;">
-      <div style="font-size:17px;font-weight:850;color:#fffbeb;">backRoom (37)</div>
+      <div style="font-size:17px;font-weight:850;color:#fffbeb;">backRoom (41)</div>
       <button id="br-apps-close" class="br-circle-btn" type="button" aria-label="Close" style="width:34px;height:34px;font-size:14px;">✕</button>
     </div>
-        <button id="br-build-together-btn" type="button" style="margin-top:9px;width:100%;padding:9px 12px;border-radius:13px;border:1px solid rgba(251,191,36,0.42);background:linear-gradient(135deg,rgba(251,191,36,0.14),rgba(15,23,42,0.88));color:#fef3c7;font-size:12.2px;font-weight:750;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
+    <!-- Featured Manga & Comic Creators Pinned Front-and-Center -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+      <button type="button" data-quickapp="manga_maker" style="padding:10px 11px;border-radius:14px;border:1.5px solid rgba(251,191,36,0.65);background:linear-gradient(135deg,#3b1d12,#1c120c);color:#fffbeb;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;">
+        <span style="font-size:13.5px;font-weight:900;color:#fde68a;">⚡ Manga &amp; Comic Creator</span>
+        <span style="font-size:11px;color:#e7d5c0;line-height:1.25;">Posable characters, comic panels &amp; speech bubbles</span>
+      </button>
+      <button type="button" data-quickapp="toon_ink_studio" style="padding:10px 11px;border-radius:14px;border:1.5px solid rgba(251,191,36,0.55);background:linear-gradient(135deg,#2e1c12,#18100b);color:#fffbeb;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;">
+        <span style="font-size:13.5px;font-weight:900;color:#fde68a;">🖋️ Toon &amp; Ink Comic Creator</span>
+        <span style="font-size:11px;color:#e7d5c0;line-height:1.25;">90s wacky cartoon &amp; 1930s rubber-hose comics</span>
+      </button>
+    </div>
+    <button id="br-build-together-btn" type="button" style="margin-top:8px;width:100%;padding:9px 12px;border-radius:13px;border:1px solid rgba(251,191,36,0.42);background:rgba(36,24,15,0.92);color:#fef3c7;font-size:12.2px;font-weight:750;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
       <span>🤝 Building this room together · Ask Uncle Josh or point out a mistake</span>
       <span style="color:#fbbf24;font-weight:900;flex-shrink:0;">Open →</span>
     </button>
     <div style="margin-top:10px;">
-      <input id="br-apps-search" type="text" placeholder="Type what you need: 'free classes', 'cpr', 'shorted check', 'resume', 'calm'..." style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(251,191,36,0.34);background:rgba(6,10,20,0.86);color:#f8fafc;font-size:16px;font-family:inherit;outline:none;">
+      <input id="br-apps-search" type="text" placeholder="Search: 'manga', 'comic', 'microscope', 'resume', 'free classes'..." style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(251,191,36,0.34);background:rgba(20,13,8,0.92);color:#fffbeb;font-size:16px;font-family:inherit;outline:none;">
     </div>
     <div class="br-apps-grid">
             <button class="br-app-tile" data-openapp="flip_clock" data-opentab="" type="button">
@@ -1781,11 +1812,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       </button>
       <button class="br-app-tile" data-openapp="manga_maker" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><rect x="38" y="14" width="84" height="72" rx="6" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/><line x1="38" y1="48" x2="122" y2="40" stroke="#0f172a" stroke-width="3"/><circle cx="72" cy="32" r="8" fill="#0f172a"/><path d="M78 68 L98 52 L108 76 Z" fill="#0f172a"/></svg>
-        <div class="br-app-tile-name">Manga Studio</div>
+        <div class="br-app-tile-name">Manga &amp; Comic Creator</div>
       </button>
       <button class="br-app-tile" data-openapp="toon_ink_studio" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#080d1a"/><circle cx="64" cy="50" r="20" fill="#f472b6" stroke="#fef08a" stroke-width="2.2"/><circle cx="98" cy="50" r="20" fill="#f8fafc" stroke="#0f172a" stroke-width="2.2"/><ellipse cx="94" cy="46" rx="3" ry="6" fill="#0f172a"/><ellipse cx="103" cy="46" rx="3" ry="6" fill="#0f172a"/></svg>
-        <div class="br-app-tile-name">90s Toon & Ink</div>
+        <div class="br-app-tile-name">Toon &amp; Ink Comics</div>
       </button>
       <button class="br-app-tile" data-openapp="infinite_brainstorm" data-opentab="" type="button">
         <svg viewBox="0 0 160 100" class="br-tile-svg"><rect width="160" height="100" rx="14" fill="#0f172a"/><rect x="18" y="14" width="124" height="72" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="4"/><line x1="80" y1="50" x2="44" y2="32" stroke="#dc2626" stroke-width="2.2"/><line x1="80" y1="50" x2="116" y2="32" stroke="#059669" stroke-width="2.2"/><line x1="80" y1="50" x2="46" y2="68" stroke="#7c3aed" stroke-width="2.2"/><line x1="80" y1="50" x2="114" y2="68" stroke="#d97706" stroke-width="2.2"/><ellipse cx="80" cy="50" rx="20" ry="11" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.4"/><ellipse cx="44" cy="32" rx="13" ry="8" fill="#fff" stroke="#dc2626" stroke-width="2"/><ellipse cx="116" cy="32" rx="13" ry="8" fill="#fff" stroke="#059669" stroke-width="2"/><ellipse cx="46" cy="68" rx="13" ry="8" fill="#fff" stroke="#7c3aed" stroke-width="2"/><ellipse cx="114" cy="68" rx="13" ry="8" fill="#fff" stroke="#d97706" stroke-width="2"/></svg>
@@ -1892,16 +1923,16 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 </div>
 
 <!-- Full-Screen Instant Room App & Arcade Overlay (Preserves 3D Treehouse State Underneath!) -->
-<div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#050811;display:none;">
-  <div id="br-app-loader" style="position:fixed;inset:0;z-index:132;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070b14;color:#fef3c7;font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;pointer-events:auto;">
+<div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#140e0a;display:none;">
+  <div id="br-app-loader" style="position:fixed;inset:0;z-index:132;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#18110b;color:#fef3c7;font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;pointer-events:auto;">
     <div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(251,191,36,0.22);border-top-color:#fbbf24;animation:brSpin 0.75s linear infinite;"></div>
     <div id="br-app-loader-text" style="font-size:14px;font-weight:750;letter-spacing:0.02em;color:#fde68a;">Opening…</div>
     <button id="br-app-retry" type="button" style="display:none;margin-top:4px;padding:8px 16px;border-radius:999px;border:1.5px solid rgba(251,191,36,0.6);background:rgba(251,191,36,0.16);color:#fef3c7;font-size:13px;font-weight:800;cursor:pointer;">↻ Retry Load</button>
   </div>
   <style>@keyframes brSpin{to{transform:rotate(360deg);}}</style>
   <iframe id="br-app-frame" title="backRoom Studio" allow="camera; microphone; geolocation; gyroscope; accelerometer; magnetometer; autoplay; fullscreen; clipboard-write" style="position:relative;z-index:133;width:100%;height:100%;border:none;display:block;background:transparent;"></iframe>
-  <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(8px,env(safe-area-inset-top,8px));left:8px;z-index:140;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fef3c7;font-size:21px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.6);">‹</button>
-  <button id="br-sibling-pill" type="button" style="position:fixed;bottom:max(14px,env(safe-area-inset-bottom,14px));left:14px;z-index:135;padding:7px 13px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(10,15,28,0.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fde68a;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:none;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.6);"></button>
+  <button id="br-host-back" type="button" aria-label="Back to Treehouse" style="position:fixed;top:max(10px,env(safe-area-inset-top,10px));left:10px;z-index:140;height:38px;padding:0 13px;border-radius:999px;border:1.5px solid rgba(251,191,36,0.7);background:rgba(24,17,11,0.95);color:#fef3c7;font:800 13.5px/1 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.65);">← Room</button>
+  <button id="br-sibling-pill" type="button" style="position:fixed;bottom:max(14px,env(safe-area-inset-bottom,14px));left:14px;z-index:135;padding:8px 14px;border-radius:999px;border:1.5px solid rgba(251,191,36,0.65);background:rgba(24,17,11,0.95);color:#fde68a;font:800 13px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;display:none;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.65);"></button>
   <a id="br-overlay-prop-link" href="#" target="_blank" rel="noopener" style="position:fixed;top:max(12px,env(safe-area-inset-top,12px));right:14px;z-index:145;padding:7px 13px;border-radius:999px;border:1.5px solid #39ff14;background:rgba(10,15,28,0.94);color:#dcfce7;font:750 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;text-decoration:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.68);">↗ Private Link</a>
 </div>
 
@@ -1984,7 +2015,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   </div>
 </div>
 
-<script src="backroom-shared.js?v=25"></script>
+<script src="backroom-shared.js?v=202"></script>
 <script>
   // Instant Weak-Signal / Zero-Wait QR Mod & 2P Room Auto-Launcher (runs before 3D scene load)
   (function earlyQrArcadeBoot() {
@@ -2541,13 +2572,57 @@ document.title = "backRoom";
      MOVE MODE TOGGLE STATE (DEFAULT OFF = EASY NAVIGATION + WIGGLE IN PLACE!)
      ========================================================================= */
   let moveMode = false;
+  let selectedPlaceProp = null;
   const moveToggleBtn = document.getElementById('move-toggle');
+
+  // Floating Move-Mode Placement Helper & 1-Tap Reset Bar
+  const moveHelperBar = document.createElement('div');
+  moveHelperBar.id = 'br-move-helper-bar';
+  moveHelperBar.style.cssText = 'position:fixed;top:calc(max(14px,env(safe-area-inset-top,14px)) + 54px);right:max(14px,env(safe-area-inset-right,14px));z-index:25;display:none;align-items:center;gap:8px;background:rgba(28,20,14,0.96);border:1.5px solid rgba(52,211,153,0.8);color:#ecfdf5;padding:7px 12px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12.5px;font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,0.52);max-width:calc(100vw - 28px);';
+  const moveHelperTxt = document.createElement('span');
+  moveHelperTxt.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+  moveHelperTxt.textContent = 'Drag any item — or tap item, then tap where it goes';
+  const moveResetBtn = document.createElement('button');
+  moveResetBtn.type = 'button';
+  moveResetBtn.textContent = '↺ Reset';
+  moveResetBtn.style.cssText = 'border:1px solid rgba(251,191,36,0.7);background:rgba(251,191,36,0.18);color:#fde68a;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;cursor:pointer;flex-shrink:0;';
+  moveHelperBar.appendChild(moveHelperTxt);
+  moveHelperBar.appendChild(moveResetBtn);
+  document.body.appendChild(moveHelperBar);
+
+  function syncMoveHelperUI() {
+    moveHelperBar.style.display = moveMode ? 'inline-flex' : 'none';
+    if (!moveMode) {
+      selectedPlaceProp = null;
+      if (typeof placeTargetRing !== 'undefined' && placeTargetRing) placeTargetRing.visible = false;
+      return;
+    }
+    if (selectedPlaceProp && selectedPlaceProp.userData && selectedPlaceProp.userData.propCfg) {
+      const nm = selectedPlaceProp.userData.propCfg.featureTitle || selectedPlaceProp.userData.propCfg.id || 'Item';
+      moveHelperTxt.textContent = 'Placing: ' + nm + ' — tap shelf, desk, wall, or floor';
+    } else {
+      moveHelperTxt.textContent = 'Drag item — or tap item, then tap spot';
+    }
+  }
+
+  ['pointerdown', 'click'].forEach(evName => {
+    moveHelperBar.addEventListener(evName, (ev) => ev.stopPropagation());
+  });
+  moveResetBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    SFX.init();
+    if (typeof resetAllRoomPositions === 'function') resetAllRoomPositions();
+    selectedPlaceProp = null;
+    syncMoveHelperUI();
+    SFX.woodThud(0.45);
+  });
 
   moveToggleBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     SFX.init();
     moveMode = !moveMode;
     moveToggleBtn.classList.toggle('active', moveMode);
+    syncMoveHelperUI();
     SFX.click(moveMode ? 960 : 540, 0.045);
   });
 
@@ -2575,8 +2650,8 @@ document.title = "backRoom";
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1022);
-  scene.fog = new THREE.FogExp2(0x13172a, 0.018);
+  scene.background = new THREE.Color(0x18110b);
+  scene.fog = new THREE.FogExp2(0x1c140d, 0.015);
 
   const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 175);
   camera.rotation.order = 'YXZ';
@@ -5803,16 +5878,62 @@ document.title = "backRoom";
   // -------------------------------------------------------------------------
   const grafCanv = makeCanvas(512, 360);
   const grafCtx = grafCanv.getContext('2d');
-  grafCtx.fillStyle = '#cc9f6c';
+  // Crisp Manga & Comic Strip Page Artwork on the 3D Art Wall Board!
+  grafCtx.fillStyle = '#faf7f0';
   grafCtx.fillRect(0, 0, 512, 360);
-  for (let i = 0; i < 45; i++) {
-    grafCtx.strokeStyle = 'rgba(120, 74, 34, 0.14)';
-    grafCtx.lineWidth = 2;
+  // Top crimson/gold Manga & Comics masthead strip
+  grafCtx.fillStyle = '#18110b';
+  grafCtx.fillRect(14, 12, 484, 44);
+  grafCtx.strokeStyle = '#fbbf24';
+  grafCtx.lineWidth = 3;
+  grafCtx.strokeRect(14, 12, 484, 44);
+  grafCtx.fillStyle = '#fde68a';
+  grafCtx.font = '900 22px "Trebuchet MS", Impact, sans-serif';
+  grafCtx.textAlign = 'center';
+  grafCtx.textBaseline = 'middle';
+  grafCtx.fillText('⚡ MANGA & COMIC CREATOR', 256, 35);
+  // 4 Bold Inked Manga Panels + Diagonal Action Gutter + Speech Bubbles
+  const panels = [
+    [16, 66, 224, 134],
+    [252, 66, 244, 134],
+    [16, 212, 164, 132],
+    [192, 212, 304, 132]
+  ];
+  panels.forEach((p, idxP) => {
+    grafCtx.fillStyle = idxP === 1 ? '#fff7ed' : (idxP === 3 ? '#fefce8' : '#ffffff');
+    grafCtx.fillRect(p[0], p[1], p[2], p[3]);
+    grafCtx.strokeStyle = '#111111';
+    grafCtx.lineWidth = 4.5;
+    grafCtx.strokeRect(p[0], p[1], p[2], p[3]);
+  });
+  // Panel 1: Radial manga speed-lines + hero silhouette
+  grafCtx.save();
+  grafCtx.beginPath(); grafCtx.rect(16, 66, 224, 134); grafCtx.clip();
+  grafCtx.strokeStyle = '#18181b'; grafCtx.lineWidth = 1.8;
+  for (let a = 0; a < 28; a++) {
+    const ang = (a / 28) * Math.PI * 2;
     grafCtx.beginPath();
-    grafCtx.moveTo(0, i * 8);
-    grafCtx.bezierCurveTo(170, i * 8 + Math.sin(i) * 14, 340, i * 8 - Math.cos(i) * 14, 512, i * 8);
+    grafCtx.moveTo(118 + Math.cos(ang) * 34, 134 + Math.sin(ang) * 28);
+    grafCtx.lineTo(118 + Math.cos(ang) * 160, 134 + Math.sin(ang) * 120);
     grafCtx.stroke();
   }
+  grafCtx.fillStyle = '#18181b';
+  grafCtx.beginPath(); grafCtx.arc(118, 122, 24, 0, Math.PI * 2); grafCtx.fill();
+  grafCtx.beginPath(); grafCtx.moveTo(82, 198); grafCtx.lineTo(118, 146); grafCtx.lineTo(156, 198); grafCtx.closePath(); grafCtx.fill();
+  grafCtx.restore();
+  // Panel 2 & 4: Crisp comic speech bubbles
+  [[368, 114, 72, 30, 'MANGA!'], [342, 266, 94, 34, 'COMICS!']].forEach(bb => {
+    grafCtx.fillStyle = '#ffffff';
+    grafCtx.strokeStyle = '#111111';
+    grafCtx.lineWidth = 3.2;
+    grafCtx.beginPath();
+    grafCtx.ellipse(bb[0], bb[1], bb[2], bb[3], 0, 0, Math.PI * 2);
+    grafCtx.fill(); grafCtx.stroke();
+    grafCtx.fillStyle = '#dc2626';
+    grafCtx.font = '900 18px Impact, "Trebuchet MS", sans-serif';
+    grafCtx.fillText(bb[4], bb[0], bb[1] + 2);
+  });
+  grafCtx.textAlign = 'left';
 
   let grafTex = null;
   function splatGraffiti(u, v, colorHex) {
@@ -8899,7 +9020,7 @@ document.title = "backRoom";
     height: 0.42,
     wallMountable: true,
     wallMounted: true,
-    onInteract: () => {
+    onTap: () => {
       SFX.click(1260, 0.035);
       if (!moveMode && window.openBackroomApp) {
         setTimeout(() => window.openBackroomApp('art_studio', '', 'spriteLightbox'), 130);
@@ -9014,8 +9135,9 @@ document.title = "backRoom";
     labMicroscope.add(eyeCup);
   });
 
-  labMicroscope.position.set(0.80, 0.925, -2.98);
-  labMicroscope.rotation.y = 0.12;
+  labMicroscope.position.set(0.82, 0.925, -2.96);
+  labMicroscope.rotation.y = 0.10;
+  labMicroscope.scale.setScalar(1.24);
   scene.add(labMicroscope);
 
   let scopeTurretTargetRot = 0;
@@ -9023,10 +9145,10 @@ document.title = "backRoom";
     id: 'labMicroscope',
     isLiveRoom: true,
     areaLabel: 'Sky, Science & Study Sill',
-    featureTitle: '56-Slide Lab & Soil Microscope',
+    featureTitle: 'Dr. Dirt Soil & 56-Slide Lab Microscope',
     baseY: 0,
-    radius: 0.14,
-    height: 0.33,
+    radius: 0.22,
+    height: 0.41,
     onTap: () => {
       scopeTurretTargetRot += Math.PI / 2;
       scopeTurretPivot.rotation.y = scopeTurretTargetRot;
@@ -9265,7 +9387,60 @@ document.title = "backRoom";
         liftPropsOntoRestoredSupport(mp);
       }
     });
+    try { localStorage.removeItem('backroom_prop_layout_v1'); } catch (_e) {}
   }
+
+  const BR_LAYOUT_STORAGE_KEY = 'backroom_prop_layout_v1';
+  function saveCustomRoomLayout() {
+    try {
+      const out = {};
+      movableProps.forEach(mp => {
+        const cfg = mp.userData && mp.userData.propCfg;
+        if (!cfg || !cfg.id || cfg.isSettingsSpider || cfg.draggable === false) return;
+        out[cfg.id] = {
+          x: +mp.position.x.toFixed(4),
+          y: +mp.position.y.toFixed(4),
+          z: +mp.position.z.toFixed(4),
+          rx: +mp.rotation.x.toFixed(4),
+          ry: +mp.rotation.y.toFixed(4),
+          rz: +mp.rotation.z.toFixed(4),
+          wm: !!cfg.wallMounted,
+          parentId: (cfg.parentProp && cfg.parentProp.userData && cfg.parentProp.userData.propCfg) ? cfg.parentProp.userData.propCfg.id : ''
+        };
+      });
+      localStorage.setItem(BR_LAYOUT_STORAGE_KEY, JSON.stringify(out));
+    } catch (_e) {}
+  }
+
+  (function restoreCustomRoomLayoutOnBoot() {
+    try {
+      const raw = localStorage.getItem(BR_LAYOUT_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      const byId = {};
+      movableProps.forEach(mp => {
+        const cfg = mp.userData && mp.userData.propCfg;
+        if (cfg && cfg.id) byId[cfg.id] = mp;
+      });
+      movableProps.forEach(mp => {
+        const cfg = mp.userData && mp.userData.propCfg;
+        if (!cfg || !cfg.id || !saved[cfg.id]) return;
+        const rec = saved[cfg.id];
+        if (typeof rec.x === 'number' && typeof rec.y === 'number' && typeof rec.z === 'number') {
+          mp.position.set(
+            THREE.MathUtils.clamp(rec.x, -3.46, 3.46),
+            THREE.MathUtils.clamp(rec.y, 0, 2.35),
+            THREE.MathUtils.clamp(rec.z, -3.10, 3.10)
+          );
+        }
+        if (typeof rec.rx === 'number') mp.rotation.set(rec.rx, rec.ry || 0, rec.rz || 0);
+        if (cfg.wallMountable && typeof rec.wm === 'boolean') cfg.wallMounted = rec.wm;
+        cfg.parentProp = (rec.parentId && byId[rec.parentId]) ? byId[rec.parentId] : null;
+        if (cfg.vel) cfg.vel.set(0, 0, 0);
+      });
+    } catch (_e) {}
+  })();
 
   const SPIDER_SETTINGS_ITEMS = [
     { key: 'cornerSpiders', group: 'Always Locked On', name: 'Two Corner Spiders & Webs', role: 'Settings & Master Links (NE & SW)', locked: true, props: [cornerSpiderNE, cornerSpiderSW], extras: [] },
@@ -10072,9 +10247,16 @@ document.title = "backRoom";
     }
     const picked = moveMode ? downPick : null;
     if (moveMode && picked && picked.kind === 'prop' && picked.prop.userData.propCfg.draggable !== false) {
-      input.mode = 'propPending';
-      input.grabbedProp = picked.prop;
-      input.grabSamples = [{ pos: picked.prop.position.clone(), t: performance.now() }];
+      // If another prop is already selected in Tap-to-Place mode AND user tapped a support furniture table/crate/stump,
+      // let a quick tap place the selected item right onto that table! Otherwise grab this prop.
+      if (selectedPlaceProp && selectedPlaceProp !== picked.prop && picked.prop.userData.propCfg.canSupport && !selectedPlaceProp.userData.propCfg.canSupport) {
+        input.mode = 'tapPlaceOntoSupport';
+        input.tapSupportTarget = picked.prop;
+      } else {
+        input.mode = 'propPending';
+        input.grabbedProp = picked.prop;
+        input.grabSamples = [{ pos: picked.prop.position.clone(), t: performance.now() }];
+      }
     } else if (!moveMode && downPick && downPick.kind === 'prop' && downPick.prop.userData.propCfg.flickSpinnable) {
       input.mode = 'flickSpin';
       input.flickProp = downPick.prop;
@@ -10154,17 +10336,11 @@ document.title = "backRoom";
       input.mode = 'propDrag';
       const prop = input.grabbedProp;
       const cfg = prop.userData.propCfg;
+      selectedPlaceProp = prop;
+      syncMoveHelperUI();
       cfg.parentProp = null;
       cfg.inSpecialPerch = false;
       cfg.vel.set(0, 0, 0);
-      dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), prop.position);
-      setNDC(input.downX, input.downY);
-      raycaster.setFromCamera(pointerNDC, camera);
-      if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        input.grabOffset.copy(prop.position).sub(planeIntersect);
-      } else {
-        input.grabOffset.set(0, 0, 0);
-      }
       canvas.classList.add('dragging');
     }
 
@@ -10173,90 +10349,246 @@ document.title = "backRoom";
       const cfg = prop.userData.propCfg;
       if (cfg.onDragMove) cfg.onDragMove(stepDx);
 
-      setNDC(e.clientX, e.clientY);
-      raycaster.setFromCamera(pointerNDC, camera);
+      placePropAtScreenPoint(prop, e.clientX, e.clientY, true);
 
-      const planeY = Math.max(0.15, Math.min(1.65, prop.position.y));
-      dragPlane.constant = -planeY;
-
-      if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        const oldPos = prop.position.clone();
-        let nx = THREE.MathUtils.clamp(planeIntersect.x + input.grabOffset.x, -3.38, 3.38);
-        let nz = THREE.MathUtils.clamp(planeIntersect.z + input.grabOffset.z, -3.02, 3.02);
-
-        if (prop === hackySack) {
-          const hdx = nx - HACKY_CIRCLE_X, hdz = nz - HACKY_CIRCLE_Z;
-          const hDist = Math.hypot(hdx, hdz);
-          if (hDist > HACKY_CIRCLE_R && hDist > 0.0001) {
-            nx = HACKY_CIRCLE_X + (hdx / hDist) * HACKY_CIRCLE_R;
-            nz = HACKY_CIRCLE_Z + (hdz / hDist) * HACKY_CIRCLE_R;
+      if (prop.userData.sprayColor) {
+        const distToBoard = prop.position.distanceTo(graffitiBoard.position);
+        if (distToBoard < 0.96) {
+          const local = grafPanel.worldToLocal(prop.position.clone());
+          const u = local.x / 1.48 + 0.5;
+          const v = local.y / 1.04 + 0.5;
+          if (u >= 0.05 && u <= 0.95 && v >= 0.05 && v <= 0.95) {
+            if (!prop.userData._lastSpray || performance.now() - prop.userData._lastSpray > 80) {
+              prop.userData._lastSpray = performance.now();
+              splatGraffiti(u, v, prop.userData.sprayColor);
+              emitSprayBurst(prop.position, prop.userData.sprayColor);
+              SFX.sprayRattle(true);
+            }
           }
         }
-        const tdx = nx - TRUNK_POS.x, tdz = nz - TRUNK_POS.z;
-        const tDist = Math.hypot(tdx, tdz);
-        const minTR = 0.52 + cfg.radius * 0.4;
-        if (tDist < minTR && tDist > 0.001) {
-          nx = TRUNK_POS.x + (tdx / tDist) * minTR;
-          nz = TRUNK_POS.z + (tdz / tDist) * minTR;
-        }
+      }
+    }
+  });
 
-        if (cfg.wallMountable && (Math.abs(nx) > 3.08 || Math.abs(nz) > 2.75)) {
-          cfg.wallMounted = true;
-          const wallRayDist = camera.position.distanceTo(new THREE.Vector3(nx, prop.position.y, nz));
-          const rayPt = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, wallRayDist);
-          const wy = THREE.MathUtils.clamp(rayPt.y, 0.72, 2.15);
-          if (Math.abs(nx) / 3.38 > Math.abs(nz) / 3.02) {
-            const signX = nx > 0 ? 1 : -1;
-            prop.position.set(signX * 3.44, wy, nz);
-            prop.rotation.set(0, -signX * Math.PI / 2, 0);
+  // Glowing Emerald Placement Landing Ring (shows exact landing spot on shelves, tables, walls & floor!)
+  const placeTargetRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.11, 0.17, 32),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.86, depthTest: false })
+  );
+  placeTargetRing.rotation.x = -Math.PI / 2;
+  placeTargetRing.visible = false;
+  scene.add(placeTargetRing);
+
+  // Precision 3D Surface & 4-Wall Raycast Resolver: puts any prop right where your fingertip points!
+  function resolveRoomPlacementRay(clientX, clientY, prop) {
+    const cfg = prop.userData.propCfg;
+    setNDC(clientX, clientY);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const ro = raycaster.ray.origin;
+    const rd = raycaster.ray.direction;
+
+    // 1. Check 4 room walls analytically (East x=+3.44, West x=-3.44, South z=+3.08, North z=-3.08)
+    let bestWall = null;
+    const wallPlanes = [
+      { axis: 'x', val:  3.44, rotY: -Math.PI / 2, minOther: -2.96, maxOther: 2.96 },
+      { axis: 'x', val: -3.44, rotY:  Math.PI / 2, minOther: -2.96, maxOther: 2.96 },
+      { axis: 'z', val:  3.08, rotY:  Math.PI,     minOther: -3.32, maxOther: 3.32 },
+      { axis: 'z', val: -3.08, rotY:  0,           minOther: -3.32, maxOther: 3.32 }
+    ];
+    for (let w = 0; w < wallPlanes.length; w++) {
+      const wp = wallPlanes[w];
+      const denom = wp.axis === 'x' ? rd.x : rd.z;
+      if (Math.abs(denom) < 1e-5) continue;
+      const t = (wp.val - (wp.axis === 'x' ? ro.x : ro.z)) / denom;
+      if (t < 0.15) continue;
+      const hx = ro.x + rd.x * t;
+      const hy = ro.y + rd.y * t;
+      const hz = ro.z + rd.z * t;
+      const other = wp.axis === 'x' ? hz : hx;
+      if (other < wp.minOther - 0.15 || other > wp.maxOther + 0.15) continue;
+      if (hy < 0.36 || hy > 2.45) continue;
+      if (!bestWall || t < bestWall.t) {
+        bestWall = {
+          t,
+          x: wp.axis === 'x' ? wp.val : THREE.MathUtils.clamp(hx, wp.minOther, wp.maxOther),
+          y: THREE.MathUtils.clamp(hy, 0.64, 2.18),
+          z: wp.axis === 'z' ? wp.val : THREE.MathUtils.clamp(hz, wp.minOther, wp.maxOther),
+          rotY: wp.rotY,
+          axis: wp.axis
+        };
+      }
+    }
+
+    // For wall-mountable items (posters, corkboard, whiteboard, plaques, skateboard, skill shelf):
+    // Keep them gliding smoothly across all 4 walls whenever pointing at a wall!
+    if (cfg.wallMountable && bestWall) {
+      return { kind: 'wall', x: bestWall.x, y: bestWall.y, z: bestWall.z, rotY: bestWall.rotY, axis: bestWall.axis };
+    }
+
+    // 2. Check all elevated horizontal support surfaces FIRST (North Window Sill, West Sill, Trunk Shelf,
+    //    Cable-Spool Desk, Stump, CRT Crate, Beanbag) with a generous +0.08m magnetic edge cushion!
+    let bestSurf = null;
+    if (!cfg.canSupport && Math.abs(rd.y) > 1e-4) {
+      const margin = 0.085;
+      for (let i = 0; i < supportSurfaces.length; i++) {
+        const s = supportSurfaces[i];
+        let topY = 0;
+        let inside = false;
+        let supportProp = null;
+        let hx = 0, hz = 0, t = 0;
+
+        if (s.type === 'box') {
+          topY = s.topY;
+          t = (topY - ro.y) / rd.y;
+          if (t < 0.12 || t > 9.0) continue;
+          hx = ro.x + rd.x * t;
+          hz = ro.z + rd.z * t;
+          if (hx >= s.minX - margin && hx <= s.maxX + margin && hz >= s.minZ - margin && hz <= s.maxZ + margin) {
+            hx = THREE.MathUtils.clamp(hx, s.minX + 0.03, s.maxX - 0.03);
+            hz = THREE.MathUtils.clamp(hz, s.minZ + 0.03, s.maxZ - 0.03);
+            inside = true;
+          }
+        } else if (s.type === 'prop') {
+          const p = s.prop;
+          if (!p.visible || p === prop || p.userData.propCfg.parentProp === prop) continue;
+          const pc = p.userData.propCfg;
+          topY = p.position.y - pc.baseY + pc.height;
+          t = (topY - ro.y) / rd.y;
+          if (t < 0.12 || t > 9.0) continue;
+          hx = ro.x + rd.x * t;
+          hz = ro.z + rd.z * t;
+          if (pc.supportShape === 'circle') {
+            const dx = hx - p.position.x, dz = hz - p.position.z;
+            const maxR = pc.supportRadius + margin;
+            const d = Math.hypot(dx, dz);
+            if (d <= maxR) {
+              const clampR = Math.max(0.04, pc.supportRadius - 0.04);
+              if (d > clampR && d > 1e-4) {
+                hx = p.position.x + (dx / d) * clampR;
+                hz = p.position.z + (dz / d) * clampR;
+              }
+              inside = true;
+              supportProp = p;
+            }
           } else {
-            const signZ = nz > 0 ? 1 : -1;
-            prop.position.set(nx, wy, signZ * 3.08);
-            prop.rotation.set(0, signZ > 0 ? Math.PI : 0, 0);
-          }
-        } else {
-          if (cfg.wallMountable && cfg.wallMounted) {
-            cfg.wallMounted = false;
-            prop.rotation.set(-Math.PI / 2, 0, 0);
-          }
-          const surfY = getSurfaceHeightAt(nx, nz, prop);
-          const lift = cfg.canSupport ? 0.02 : 0.11;
-          const ny = surfY + (cfg.wallMountable ? 0.04 : cfg.baseY) + lift;
-          prop.position.set(nx, ny, nz);
-
-          if (cfg.canSupport) {
-            const deltaMove = prop.position.clone().sub(oldPos);
-            movableProps.forEach(childProp => {
-              if (childProp !== prop && childProp.userData.propCfg.parentProp === prop) {
-                childProp.position.add(deltaMove);
-              }
-            });
-          }
-        }
-
-        if (prop.userData.sprayColor) {
-          const distToBoard = prop.position.distanceTo(graffitiBoard.position);
-          if (distToBoard < 0.96) {
-            const local = grafPanel.worldToLocal(prop.position.clone());
-            const u = local.x / 1.48 + 0.5;
-            const v = local.y / 1.04 + 0.5;
-            if (u >= 0.05 && u <= 0.95 && v >= 0.05 && v <= 0.95) {
-              if (!prop.userData._lastSpray || performance.now() - prop.userData._lastSpray > 80) {
-                prop.userData._lastSpray = performance.now();
-                splatGraffiti(u, v, prop.userData.sprayColor);
-                emitSprayBurst(prop.position, prop.userData.sprayColor);
-                SFX.sprayRattle(true);
-              }
+            const hw = pc.supportW * 0.5 + margin, hd = pc.supportD * 0.5 + margin;
+            if (Math.abs(hx - p.position.x) <= hw && Math.abs(hz - p.position.z) <= hd) {
+              hx = THREE.MathUtils.clamp(hx, p.position.x - pc.supportW * 0.45, p.position.x + pc.supportW * 0.45);
+              hz = THREE.MathUtils.clamp(hz, p.position.z - pc.supportD * 0.45, p.position.z + pc.supportD * 0.45);
+              inside = true;
+              supportProp = p;
             }
           }
         }
 
-        const now = performance.now();
-        input.grabSamples.push({ pos: prop.position.clone(), t: now });
-        while (input.grabSamples.length > 6) input.grabSamples.shift();
+        if (inside && (!bestSurf || t < bestSurf.t)) {
+          bestSurf = { kind: 'surface', t, x: hx, z: hz, surfY: topY, supportProp };
+        }
       }
     }
-  });
+
+    if (bestSurf) return bestSurf;
+
+    // 3. Floor plane intersection (y = 0) — or comfortable reach projection if aiming above horizon
+    let fx = prop.position.x, fz = prop.position.z;
+    if (rd.y < -0.025) {
+      const tf = (0 - ro.y) / rd.y;
+      if (tf > 0.1) {
+        fx = ro.x + rd.x * tf;
+        fz = ro.z + rd.z * tf;
+      }
+    } else {
+      const reach = 2.25;
+      fx = ro.x + rd.x * reach;
+      fz = ro.z + rd.z * reach;
+    }
+
+    fx = THREE.MathUtils.clamp(fx, -3.36 + cfg.radius * 0.5, 3.36 - cfg.radius * 0.5);
+    fz = THREE.MathUtils.clamp(fz, -2.98 + cfg.radius * 0.5, 2.98 - cfg.radius * 0.5);
+
+    if (prop === hackySack) {
+      const hdx = fx - HACKY_CIRCLE_X, hdz = fz - HACKY_CIRCLE_Z;
+      const hDist = Math.hypot(hdx, hdz);
+      if (hDist > HACKY_CIRCLE_R && hDist > 0.0001) {
+        fx = HACKY_CIRCLE_X + (hdx / hDist) * HACKY_CIRCLE_R;
+        fz = HACKY_CIRCLE_Z + (hdz / hDist) * HACKY_CIRCLE_R;
+      }
+    }
+
+    const tdx = fx - TRUNK_POS.x, tdz = fz - TRUNK_POS.z;
+    const tDist = Math.hypot(tdx, tdz);
+    const minTR = 0.52 + cfg.radius * 0.45;
+    if (tDist < minTR && tDist > 0.001) {
+      fx = TRUNK_POS.x + (tdx / tDist) * minTR;
+      fz = TRUNK_POS.z + (tdz / tDist) * minTR;
+    }
+
+    const surfY = getSurfaceHeightAt(fx, fz, prop);
+    const supProp = findSupportPropAt(fx, fz, surfY, prop);
+    return { kind: 'surface', x: fx, z: fz, surfY, supportProp: supProp };
+  }
+
+  function placePropAtScreenPoint(prop, clientX, clientY, isLiveDrag) {
+    if (!prop || !prop.userData || !prop.userData.propCfg) return;
+    const cfg = prop.userData.propCfg;
+    const oldPos = prop.position.clone();
+    const target = resolveRoomPlacementRay(clientX, clientY, prop);
+
+    if (target.kind === 'wall') {
+      cfg.wallMounted = true;
+      cfg.parentProp = null;
+      cfg.vel.set(0, 0, 0);
+      prop.position.set(target.x, target.y, target.z);
+      prop.rotation.set(0, target.rotY, 0);
+
+      placeTargetRing.visible = true;
+      placeTargetRing.position.set(
+        target.x + (target.axis === 'x' ? (target.x > 0 ? -0.02 : 0.02) : 0),
+        target.y,
+        target.z + (target.axis === 'z' ? (target.z > 0 ? -0.02 : 0.02) : 0)
+      );
+      placeTargetRing.rotation.set(0, target.rotY, 0);
+      return;
+    }
+
+    if (cfg.wallMountable && cfg.wallMounted) {
+      cfg.wallMounted = false;
+      prop.rotation.set(-Math.PI / 2, 0, 0);
+    }
+
+    const hoverLift = isLiveDrag ? (cfg.canSupport ? 0.015 : 0.045) : 0;
+    const ny = target.surfY + (cfg.wallMountable ? 0.03 : cfg.baseY) + hoverLift;
+    prop.position.set(target.x, ny, target.z);
+    cfg.parentProp = target.supportProp || findSupportPropAt(target.x, target.z, target.surfY, prop);
+    cfg.vel.set(0, 0, 0);
+
+    if (cfg.canSupport) {
+      const deltaMove = prop.position.clone().sub(oldPos);
+      movableProps.forEach(childProp => {
+        if (childProp !== prop && childProp.userData.propCfg.parentProp === prop) {
+          childProp.position.add(deltaMove);
+        }
+      });
+    }
+
+    placeTargetRing.visible = true;
+    placeTargetRing.rotation.set(-Math.PI / 2, 0, 0);
+    placeTargetRing.position.set(target.x, target.surfY + 0.012, target.z);
+  }
+
+  function settlePropCleanly(prop) {
+    if (!prop || !prop.userData || !prop.userData.propCfg) return;
+    const cfg = prop.userData.propCfg;
+    cfg.vel.set(0, 0, 0);
+    if (!cfg.wallMounted && !cfg.inSpecialPerch) {
+      const surfY = getSurfaceHeightAt(prop.position.x, prop.position.z, prop);
+      prop.position.y = surfY + (cfg.wallMountable ? 0.03 : cfg.baseY);
+      cfg.parentProp = findSupportPropAt(prop.position.x, prop.position.z, surfY, prop);
+    }
+    triggerInPlaceWiggle(prop);
+    SFX.woodThud(0.32);
+    saveCustomRoomLayout();
+  }
 
   function handlePointerUp(e) {
     input.activePointers.delete(e.pointerId);
@@ -10308,29 +10640,63 @@ document.title = "backRoom";
       return;
     }
 
+    // Move Mode: finished direct drag -> seat item cleanly right where placed (zero accidental fling!)
     if (moveMode && input.mode === 'propDrag' && input.grabbedProp) {
       const prop = input.grabbedProp;
-      const cfg = prop.userData.propCfg;
-      if (!cfg.wallMounted && input.grabSamples.length >= 2) {
-        const first = input.grabSamples[0];
-        const last = input.grabSamples[input.grabSamples.length - 1];
-        const dt = Math.max(0.016, (last.t - first.t) / 1000);
-        const throwVel = last.pos.clone().sub(first.pos).divideScalar(dt);
-        const maxThrow = cfg.canSupport ? 1.8 : 7.0;
-        if (throwVel.length() > maxThrow) throwVel.setLength(maxThrow);
-        if (!cfg.canSupport && throwVel.length() > 0.55) {
-          cfg.vel.set(throwVel.x * 0.74, Math.max(0.45, throwVel.y * 0.55 + 0.55), throwVel.z * 0.74);
-        } else {
-          cfg.vel.set(0, -0.4, 0);
-        }
-      }
+      placePropAtScreenPoint(prop, e.clientX, e.clientY, false);
+      settlePropCleanly(prop);
+      selectedPlaceProp = null;
+      placeTargetRing.visible = false;
+      syncMoveHelperUI();
       input.grabbedProp = null;
       input.mode = 'none';
       return;
     }
 
-    // Quick Tap (< 11px movement)
-    if (input.movedDist < 11 && elapsed < 440 && input.mode !== 'pinch') {
+    // Move Mode: quick tap on a table/crate while holding a selected prop -> place right onto that surface!
+    if (moveMode && input.mode === 'tapPlaceOntoSupport' && selectedPlaceProp && input.movedDist < 14) {
+      placePropAtScreenPoint(selectedPlaceProp, e.clientX, e.clientY, false);
+      settlePropCleanly(selectedPlaceProp);
+      selectedPlaceProp = null;
+      placeTargetRing.visible = false;
+      syncMoveHelperUI();
+      input.tapSupportTarget = null;
+      input.mode = 'none';
+      return;
+    }
+
+    // Quick Tap (< 12px movement)
+    if (input.movedDist < 12 && elapsed < 460 && input.mode !== 'pinch') {
+      if (moveMode) {
+        const pickedMove = pickScene(e.clientX, e.clientY);
+        if (pickedMove && pickedMove.kind === 'prop' && pickedMove.prop.userData.propCfg.draggable !== false) {
+          // Tap prop in Move Mode: toggle selection so you can turn/walk and tap any shelf/table/wall/floor to place it!
+          if (selectedPlaceProp === pickedMove.prop) {
+            selectedPlaceProp = null;
+            placeTargetRing.visible = false;
+            SFX.click(520, 0.035);
+          } else {
+            selectedPlaceProp = pickedMove.prop;
+            triggerInPlaceWiggle(selectedPlaceProp);
+            placeTargetRing.visible = true;
+            placeTargetRing.rotation.set(-Math.PI / 2, 0, 0);
+            placeTargetRing.position.set(selectedPlaceProp.position.x, Math.max(0.015, selectedPlaceProp.position.y), selectedPlaceProp.position.z);
+            SFX.click(940, 0.04);
+          }
+          syncMoveHelperUI();
+        } else if (selectedPlaceProp) {
+          // Tap any empty shelf, window sill, tabletop, wall, or floor spot -> place selected item right there!
+          placePropAtScreenPoint(selectedPlaceProp, e.clientX, e.clientY, false);
+          settlePropCleanly(selectedPlaceProp);
+          selectedPlaceProp = null;
+          placeTargetRing.visible = false;
+          syncMoveHelperUI();
+        }
+        input.grabbedProp = null;
+        input.mode = 'none';
+        return;
+      }
+
       const picked = pickScene(e.clientX, e.clientY);
       if (picked && picked.kind === 'trapdoor') {
         __brInterceptRoomObjectTap(null, true, picked.point, () => {
@@ -10416,7 +10782,14 @@ document.title = "backRoom";
 
 
   const BR_OWN_BACK = { lab_microscope: 1, poster_studio: 1,"the_boss": false, "resume_typewriter": true, "paycheck_tin": true, "graphing_calc": true, "car_garage": true, "future_globe": false, "college_corkboard": true, "telescope": true, "quiet_lantern": false, "vent_tin": false, "rage_cellar": false, "manga_maker": true, "toon_ink_studio": true, "infinite_brainstorm": false, "infinite_doodle": false, "qr_jukebox": false, "sounds_studio": false, "rain_mixer": false, "skate_bike_fixes": true, "skate_toolbox": true, "fast_meals": true, "scam_radar": true, "spinner_wheel": true, "novel_editor": true, "reading_rack": true, "mission_book_studio": true, "curiosity_missions": true, "arcade_booth": true, "game_builder": true, "beast_kombat": false, "marble_madness": false, "orbie_chomp": false, "flip_phone": true, "hidden_vault": true, "skill_judge": false, "camera_sync": true, "homework_quiz": true, "driving_sim": true, "flip_clock": true, "cert_hub": true, "art_studio": true, "uber_yeets": true, "karen_kombat": true, "skate_plaza_3d": true, "train_heist_3d": true, "swarm_360_3d": true};
-  const BR_SIBLINGS = {};
+  const BR_SIBLINGS = {
+    novel_editor: ['manga_maker', '⚡ Open Manga & Comic Creator →'],
+    reading_rack: ['manga_maker', '⚡ Open Manga & Comic Creator →'],
+    infinite_doodle: ['manga_maker', '⚡ Open Manga & Comic Creator →'],
+    art_studio: ['manga_maker', '⚡ Open Manga & Comic Creator →'],
+    manga_maker: ['toon_ink_studio', '🖋️ Switch to 90s Toon & 1930s Ink Comics →'],
+    toon_ink_studio: ['manga_maker', '⚡ Switch to Manga & Comic Creator →']
+  };
   const scPill = document.getElementById('br-prop-shortcut-pill');
   const appOverlay = document.getElementById('br-app-overlay');
   const appFrame = document.getElementById('br-app-frame');
@@ -10478,7 +10851,7 @@ document.title = "backRoom";
 
   window.addEventListener('message', (ev) => {
     if (!ev || !ev.data) return;
-    if (ev.data.type === 'BACKROOM_CLOSE_APP') {
+    if (ev.data.type === 'BACKROOM_CLOSE_APP' || ev.data.type === 'BACKROOM_EXIT' || (ev.data.type === 'backroom:navigate' && ev.data.target === 'treehouse')) {
       window.closeBackroomApp();
     } else if (ev.data.type === 'BACKROOM_OPEN_APP' && ev.data.appId) {
       window.openBackroomApp(ev.data.appId, ev.data.subtab || '', activePropId);
@@ -10519,6 +10892,52 @@ document.title = "backRoom";
     } catch (_e) {}
   }
 
+  function childDocHasVisibleBackBtn(doc) {
+    if (!doc || !doc.body) return false;
+    if (doc.body.getAttribute('data-br-fallback') === '1' || /Weak signal — tap to reload/i.test(doc.body.textContent || '')) return false;
+    const sel = '#brBackToRoomBtn, #backBtn, #obs-back-btn, #exitRoomBtn, #btn-room-back, [data-br-back], #br-edge-back-btn, a[href="index.html"], a[href="./"]';
+    const nodes = doc.querySelectorAll(sel);
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      const cs = doc.defaultView ? doc.defaultView.getComputedStyle(el) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.15)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 20 && r.height >= 18 && r.bottom > 4 && r.top < 140 && r.right > 4 && r.left < 220) {
+        return true;
+      }
+    }
+    // Also check any visible top-left button containing ← or ‹ or Back/Room/Treehouse
+    const btns = doc.querySelectorAll('button, a');
+    for (let j = 0; j < btns.length; j++) {
+      const b = btns[j];
+      const txt = (b.textContent || b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
+      if (!/(←|‹|back|room|treehouse|exit)/i.test(txt)) continue;
+      const cs = doc.defaultView ? doc.defaultView.getComputedStyle(b) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.15)) continue;
+      const r = b.getBoundingClientRect();
+      if (r.width >= 20 && r.height >= 18 && r.top >= -4 && r.top < 130 && r.left >= -4 && r.left < 200) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function syncHostBackVisibilityForChild() {
+    if (!appOverlay || appOverlay.style.display === 'none') return;
+    if (appLoader && appLoader.style.display !== 'none') {
+      hostBackBtn.style.display = 'inline-flex';
+      return;
+    }
+    try {
+      const doc = appFrame && appFrame.contentDocument;
+      const hasChildBack = childDocHasVisibleBackBtn(doc);
+      hostBackBtn.style.display = hasChildBack ? 'none' : 'inline-flex';
+    } catch (_e) {
+      hostBackBtn.style.display = 'inline-flex';
+    }
+  }
+  setInterval(syncHostBackVisibilityForChild, 420);
+
   function configureOverlayChrome(appId, propId) {
     activeAppId = appId || '';
     activePropId = propId || '';
@@ -10555,11 +10974,8 @@ document.title = "backRoom";
       if (hasContent) {
         if (loaderRetryTimer) { clearTimeout(loaderRetryTimer); loaderRetryTimer = null; }
         if (appLoader) appLoader.style.display = 'none';
-        appFrame.style.background = '#050811';
-        const isFallbackBody = Boolean((doc.body && doc.body.getAttribute('data-br-fallback') === '1') || (doc.body && /Weak signal — tap to reload/i.test(doc.body.textContent || '')));
-        if (BR_OWN_BACK[activeAppId] && !isFallbackBody) {
-          hostBackBtn.style.display = 'none';
-        }
+        appFrame.style.background = '#140e0a';
+        syncHostBackVisibilityForChild();
       }
     } catch (_e) {
       if (appLoader) appLoader.style.display = 'none';
@@ -10610,7 +11026,7 @@ document.title = "backRoom";
     appOverlay.style.display = 'block';
     void appOverlay.offsetHeight;
     const qExtra = extraQuery ? ('&' + String(extraQuery).replace(/^[?&]+/, '')) : '';
-    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=25' : '&v=25') + qExtra + (subtab ? ('#' + subtab) : '');
+    const urlWithVer = file + (file.indexOf('?') === -1 ? '?v=202' : '&v=201') + qExtra + (subtab ? ('#' + subtab) : '');
     activeLoadUrl = urlWithVer;
     if (loaderRetryTimer) clearTimeout(loaderRetryTimer);
     loaderRetryTimer = setTimeout(() => {
@@ -10646,6 +11062,20 @@ document.title = "backRoom";
     } catch (_e) {}
   })();
   (function initModularLauncher() {
+    const comicsPill = document.getElementById('br-comics-pill');
+    if (comicsPill) {
+      comicsPill.addEventListener('click', () => {
+        if (window.openBackroomApp) window.openBackroomApp('manga_maker', '', 'graffitiBoard');
+      });
+    }
+    document.querySelectorAll('[data-quickapp]').forEach(qb => {
+      qb.addEventListener('click', () => {
+        const aid = qb.getAttribute('data-quickapp');
+        const modalEl = document.getElementById('br-apps-modal');
+        if (modalEl) modalEl.classList.remove('open');
+        if (aid && window.openBackroomApp) window.openBackroomApp(aid, '');
+      });
+    });
     const pill = document.getElementById('br-apps-pill');
     const modal = document.getElementById('br-apps-modal');
     const closeBtn = document.getElementById('br-apps-close');

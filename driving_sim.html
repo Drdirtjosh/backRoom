@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="backRoom">
 <meta name="application-name" content="backRoom">
-<meta name="theme-color" content="#090b14">
+<meta name="theme-color" content="#18110b">
 <!-- /backRoom Home Screen & PWA Icons -->
 <!-- backRoom Audio Lifecycle Guard -->
 <script id="br-global-mute-guard">
@@ -1516,9 +1516,15 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     <!-- PANE 1: MULTI-LOCATION 3D DRIVING SIMULATOR, REAL TRAFFIC & LIVE LINE DEDUCTIONS -->
     <div class="ds-pane" data-dspane="sim">
       <div id="ds-lesson-drawer" class="ds-drawer br-q-box">
-        <div class="br-q-ask">Choose Location, Traffic Conditions &amp; DMV Drill</div>
+        <div class="br-q-ask">Choose Westminster DMV Road Test, Skill Drill, or Map</div>
 
-        <div class="ds-sub-lbl">1 · Skill-Building Levels (Master Lv 1–7 → Pass Lv 8 Real DMV Route!)</div>
+        <div class="ds-sub-lbl" style="color:#fde047;">★ Featured Real Behind-the-Wheel DMV Road Test (Select Anytime!)</div>
+        <div class="br-q-chips" style="margin-bottom:8px;">
+          <button class="br-q-chip lvl-boss" data-wm-quick="exam" type="button">🏛️ Westminster, CA DMV Road Test (7562 23rd St · 16-Turn Route)</button>
+          <button class="br-q-chip" data-wm-quick="free" type="button">🗺️ Westminster Streets Free-Roam</button>
+        </div>
+
+        <div class="ds-sub-lbl">1 · Skill-Building Levels (Lv 1–8)</div>
         <div class="br-q-chips" id="ds-test-chips">
           <button class="br-q-chip active" data-test="lvl1_stop" data-lvl="1" type="button">Lv 1 · Pedal &amp; Stop Line</button>
           <button class="br-q-chip" data-test="lvl2_turn" data-lvl="2" type="button">Lv 2 · Blinker &amp; 90° Turn</button>
@@ -1587,8 +1593,11 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       <div class="ds-sim-shell">
         <div class="ds-top-header">
           <div class="ds-hud-top">
-            <button id="ds-open-tests" class="ds-glass-pill gold" type="button">Lv 1/8 · Stop Line ▾</button>
-            <div style="display:flex;gap:5px;">
+            <div style="display:flex;gap:5px;min-width:0;flex:1;align-items:center;">
+              <button id="ds-open-tests" class="ds-glass-pill gold" type="button">Lv 1/8 · Stop Line ▾</button>
+              <button id="ds-westminster-quick" class="ds-glass-pill" type="button" style="border-color:rgba(250,204,21,0.75);background:linear-gradient(135deg,rgba(234,179,8,0.24),rgba(30,58,138,0.52));color:#fef08a;flex-shrink:0;" title="Drive Real Westminster DMV Road Test (7562 23rd St)">🏛️ Westminster DMV</button>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0;">
               <button id="ds-cam-btn" class="ds-glass-pill" type="button">🎥 Cockpit</button>
               <button id="ds-voice-btn" class="ds-glass-pill" type="button">🗣 Coach</button>
               <button id="ds-reset-car" class="ds-glass-pill icon-only" type="button" aria-label="Reset Drill">↺</button>
@@ -1700,6 +1709,15 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 
     <!-- PANE 3: ALL 50 STATES + D.C. VERIFIED OFFICIAL DMV HUB -->
     <div class="ds-pane" data-dspane="dmv" style="display:none;">
+      <div class="br-card" style="margin-bottom:10px;border:1.5px solid rgba(250,204,21,0.62);background:linear-gradient(135deg,rgba(30,58,138,0.42),rgba(24,17,11,0.92));">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:15.5px;font-weight:900;color:#fef08a;">🏛️ Westminster, CA DMV Behind-the-Wheel Test</div>
+            <div style="font-size:12px;color:#e2e8f0;margin-top:2px;">7562 23rd St, Westminster, CA 92683 · Full 16-turn street loop (23rd, Arizona, Hospital Cir, 21st, Trask, Beach Blvd &amp; Hoover)</div>
+          </div>
+          <button id="ds-dmv-tab-launch-wm" class="br-pill gold" type="button" style="flex-shrink:0;">▶ Drive Westminster DMV</button>
+        </div>
+      </div>
       <div class="br-q-box">
         <div class="br-q-ask">All 50 States + D.C. · Official Permit Ages, Hours, Pass Scores &amp; .gov Links</div>
         <div class="br-q-chips" id="ds-state-quick">
@@ -2524,6 +2542,35 @@ if (!window.BackroomShared) {
       document.getElementById('ds-voice-drawer').classList.remove('open');
       document.getElementById('ds-lesson-drawer').classList.toggle('open');
     });
+    const wmQuickBtn = document.getElementById('ds-westminster-quick');
+    if (wmQuickBtn) {
+      wmQuickBtn.addEventListener('click', () => {
+        document.getElementById('ds-lesson-drawer').classList.remove('open');
+        document.getElementById('ds-voice-drawer').classList.remove('open');
+        window.BackroomShared.sfxClick(860);
+        setupScenario('westminster_route', 'westminster');
+      });
+    }
+    document.querySelectorAll('[data-wm-quick]').forEach(qb => {
+      qb.addEventListener('click', () => {
+        document.getElementById('ds-lesson-drawer').classList.remove('open');
+        window.BackroomShared.sfxClick(860);
+        if (qb.getAttribute('data-wm-quick') === 'free') {
+          setupScenario('free', 'westminster');
+        } else {
+          setupScenario('westminster_route', 'westminster');
+        }
+      });
+    });
+    const dmvTabWmBtn = document.getElementById('ds-dmv-tab-launch-wm');
+    if (dmvTabWmBtn) {
+      dmvTabWmBtn.addEventListener('click', () => {
+        window.BackroomShared.sfxClick(860);
+        const simTabBtn = document.querySelector('#ds-tabs [data-dstab="sim"]');
+        if (simTabBtn) simTabBtn.click();
+        setupScenario('westminster_route', 'westminster');
+      });
+    }
     document.getElementById('ds-voice-btn').addEventListener('click', () => {
       document.getElementById('ds-lesson-drawer').classList.remove('open');
       document.getElementById('ds-voice-drawer').classList.toggle('open');
@@ -2832,11 +2879,21 @@ if (!window.BackroomShared) {
 
     function updateTopPillLabel() {
       const btn = document.getElementById('ds-open-tests');
-      if (!btn) return;
-      if (LEVEL_ORDER.includes(exam.mode)) {
-        btn.textContent = `${SHORT_NAMES[exam.mode]} ▾`;
-      } else {
-        btn.textContent = `${LOC_LABELS[exam.loc] || 'Drive'} · ${SHORT_NAMES[exam.mode] || 'Drive'} ▾`;
+      if (btn) {
+        if (LEVEL_ORDER.includes(exam.mode)) {
+          btn.textContent = `${SHORT_NAMES[exam.mode]} ▾`;
+        } else {
+          btn.textContent = `${LOC_LABELS[exam.loc] || 'Drive'} · ${SHORT_NAMES[exam.mode] || 'Drive'} ▾`;
+        }
+      }
+      const wmQuick = document.getElementById('ds-westminster-quick');
+      if (wmQuick) {
+        const onWm = (exam.loc === 'westminster' || exam.mode === 'westminster_route');
+        wmQuick.style.background = onWm
+          ? 'linear-gradient(135deg, rgba(22, 163, 74, 0.55), rgba(30, 64, 175, 0.72))'
+          : 'linear-gradient(135deg, rgba(234, 179, 8, 0.24), rgba(30, 58, 138, 0.52))';
+        wmQuick.style.borderColor = onWm ? '#4ade80' : 'rgba(250, 204, 21, 0.75)';
+        wmQuick.textContent = onWm ? '✓ Westminster DMV' : '🏛️ Westminster DMV';
       }
     }
 
@@ -2979,15 +3036,16 @@ if (!window.BackroomShared) {
       if (!glScene) return;
       const isNightRain = (exam.cond === 'rain' || exam.mode === 'wet');
       if (rainLinesGroup) rainLinesGroup.visible = isNightRain;
-      if (hemiLight) hemiLight.intensity = isNightRain ? 0.52 : 1.22;
-      if (sunLight) sunLight.intensity = isNightRain ? 0.45 : 1.32;
-      if (skyDome) skyDome.material.color.setHex(isNightRain ? 0x475569 : 0xffffff);
-      glScene.fog.color.setHex(isNightRain ? 0x131d2e : 0x3a4f66);
+      if (hemiLight) hemiLight.intensity = isNightRain ? 0.48 : 1.05;
+      if (sunLight) sunLight.intensity = isNightRain ? 0.42 : 1.28;
+      if (skyDome) skyDome.material.color.setHex(isNightRain ? 0x263449 : 0xffffff);
+      glScene.background.setHex(isNightRain ? 0x131d2e : 0x7cc4f5);
+      glScene.fog.color.setHex(isNightRain ? 0x131d2e : 0xcfe9fc);
       if (headBeamL && headBeamR) {
         headBeamL.visible = isNightRain;
         headBeamR.visible = isNightRain;
       }
-      if (sharedAsphaltMat) sharedAsphaltMat.roughness = isNightRain ? 0.32 : 0.80;
+      if (sharedAsphaltMat) sharedAsphaltMat.roughness = isNightRain ? 0.32 : 0.84;
     }
 
     /* =======================================================================
@@ -3043,25 +3101,25 @@ if (!window.BackroomShared) {
       return m;
     }
 
-    function makeAsphaltTexture() {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+    let baseAsphaltCanvas = null;
+    function getBaseAsphaltCanvas() {
+      if (baseAsphaltCanvas) return baseAsphaltCanvas;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#222a37'; ctx.fillRect(0, 0, 512, 512);
-      const g = ctx.createLinearGradient(0, 0, 512, 0);
-      g.addColorStop(0, 'rgba(15,23,42,0.18)');
-      g.addColorStop(0.28, 'rgba(148,163,184,0.07)');
-      g.addColorStop(0.50, 'rgba(15,23,42,0.12)');
-      g.addColorStop(0.72, 'rgba(148,163,184,0.07)');
-      g.addColorStop(1, 'rgba(15,23,42,0.18)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 6400; i++) {
-        const v = 27 + ((i * 37) % 28);
-        ctx.fillStyle = `rgb(${v},${v+4},${v+11})`;
-        ctx.fillRect((i * 97) % 512, (i * 193) % 512, (i % 3 === 0) ? 2.1 : 1.4, 1.5);
+      ctx.fillStyle = '#333840'; ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 5200; i++) {
+        const v = 42 + ((i * 37) % 26);
+        ctx.fillStyle = `rgb(${v},${v+1},${v+3})`;
+        ctx.fillRect((i * 97) % 256, (i * 193) % 256, (i % 3 === 0) ? 2 : 1.3, 1.4);
       }
-      const t = new THREE.CanvasTexture(c);
+      baseAsphaltCanvas = c;
+      return c;
+    }
+    function makeAsphaltTexture(repX, repY) {
+      const t = new THREE.CanvasTexture(getBaseAsphaltCanvas());
+      t.encoding = THREE.sRGBEncoding;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(6, 40);
+      t.repeat.set(repX || 6, repY || 28);
       if (glRenderer && glRenderer.capabilities) {
         t.anisotropy = Math.min(8, glRenderer.capabilities.getMaxAnisotropy() || 1);
       }
@@ -3152,12 +3210,30 @@ if (!window.BackroomShared) {
         g.add(hl);
       });
 
+      // Body-colored roof panel, front grille, bumpers & white California license plate so cars look crisp & real!
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.055, 1.24), bodyMat);
+      roofCap.position.set(0, 1.40, 0.28);
+      g.add(roofCap);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.20, 0.08), trimMat);
+      grille.position.set(0, 0.48, -2.06);
+      g.add(grille);
+      const plateMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const plateR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.04), plateMat);
+      plateR.position.set(0, 0.46, 2.09);
+      g.add(plateR);
+
       if (!isPlayer) {
-        const tailMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
-        const rlBar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.34, 10), tailMat);
-        rlBar.rotation.z = Math.PI / 2;
-        rlBar.position.set(0, 0.66, 2.05);
-        g.add(rlBar);
+        [-1, 1].forEach(side => {
+          const sm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.12), bodyMat);
+          sm.position.set(side * 0.90, 0.92, -0.58);
+          g.add(sm);
+        });
+        const tailMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+        [-0.56, 0.56].forEach(tx => {
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.08), tailMat);
+          tl.position.set(tx, 0.66, 2.07);
+          g.add(tl);
+        });
         g.userData.tailMat = tailMat;
 
         const tireM = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.82 });
@@ -3169,20 +3245,37 @@ if (!window.BackroomShared) {
           g.add(wh);
         });
       } else {
+        roofCap.visible = false; // hidden in cockpit via playerCabinMesh sync below
+        cabMesh.add(roofCap);
+        roofCap.visible = true;
         playerCabinMesh = cabMesh;
         playerCockpitFrame = new THREE.Group();
-        const binnacle = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), trimMat);
-        binnacle.scale.set(1.1, 0.45, 0.75);
-        binnacle.position.set(-0.36, 0.86, -0.60);
+        const dashMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.78 });
+        // Realistic Dashcam Interior: Sculpted dashboard top cowl + gauge binnacle + top header + center rearview mirror
+        const dashDeck = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.16, 0.62), dashMat);
+        dashDeck.position.set(0, 0.84, -0.78);
+        dashDeck.rotation.x = 0.10;
+        playerCockpitFrame.add(dashDeck);
+
+        const binnacle = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), trimMat);
+        binnacle.scale.set(1.15, 0.44, 0.78);
+        binnacle.position.set(-0.34, 0.90, -0.64);
         playerCockpitFrame.add(binnacle);
+
+        const topVisorBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.16), dashMat);
+        topVisorBar.position.set(0, 1.43, -0.34);
+        playerCockpitFrame.add(topVisorBar);
+        const centerMirror = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.065, 0.03), trimMat);
+        centerMirror.position.set(0.06, 1.35, -0.42);
+        playerCockpitFrame.add(centerMirror);
 
         [-1, 1].forEach(side => {
           const pCurve = new THREE.QuadraticBezierCurve3(
-            new THREE.Vector3(side * 0.82, 0.85, -0.82),
-            new THREE.Vector3(side * 0.77, 1.14, -0.58),
-            new THREE.Vector3(side * 0.68, 1.38, -0.26)
+            new THREE.Vector3(side * 0.82, 0.85, -0.84),
+            new THREE.Vector3(side * 0.76, 1.15, -0.58),
+            new THREE.Vector3(side * 0.68, 1.42, -0.28)
           );
-          playerCockpitFrame.add(new THREE.Mesh(new THREE.TubeGeometry(pCurve, 12, 0.032, 8, false), trimMat));
+          playerCockpitFrame.add(new THREE.Mesh(new THREE.TubeGeometry(pCurve, 12, 0.038, 8, false), dashMat));
           const mir = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), bodyMat);
           mir.scale.set(1.25, 0.72, 0.65);
           mir.position.set(side * 0.96, 0.96, -0.68);
@@ -3356,11 +3449,28 @@ if (!window.BackroomShared) {
         g.add(hl);
       });
 
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
-      const rlBar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.38, 10), tailMat);
-      rlBar.rotation.z = Math.PI / 2;
-      rlBar.position.set(0, 0.72, tailZ);
-      g.add(rlBar);
+      const fGrille = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.26, 0.08), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 }));
+      fGrille.position.set(0, 0.56, noseZ - 0.02);
+      g.add(fGrille);
+      const rPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      rPlate.position.set(0, 0.50, tailZ + 0.03);
+      g.add(rPlate);
+      [-1, 1].forEach(side => {
+        const sm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.12), bodyMat);
+        sm.position.set(side * 0.94, 1.02, -0.62);
+        g.add(sm);
+      });
+      if (kind !== 'pickup') {
+        const rCap = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.055, 1.62), bodyMat);
+        rCap.position.set(0, kind === 'van' ? 1.66 : 1.54, 0.42);
+        g.add(rCap);
+      }
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+      [-0.58, 0.58].forEach(tx => {
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), tailMat);
+        tl.position.set(tx, 0.72, tailZ + 0.02);
+        g.add(tl);
+      });
       g.userData.tailMat = tailMat;
 
       [[-0.88, -1.34], [0.88, -1.34], [-0.88, 1.34], [0.88, 1.34]].forEach(([wx, wz]) => {
@@ -3409,92 +3519,205 @@ if (!window.BackroomShared) {
     }
 
     // Beveled Nano-Textured 3D California Ranch Home & Commercial Plaza Builder (Zero Untextured Boxes!)
-    function makeNanoBeveledBuilding(w, h, d, facadeTex, sideHex, tintHex, gentleRoofPeak) {
-      const grp = new THREE.Group();
-      const shape = new THREE.Shape();
-      const hw = w * 0.5;
-      const peak = gentleRoofPeak || 0.25;
-      shape.moveTo(-hw, 0);
-      shape.lineTo(-hw, h - 0.35);
-      shape.quadraticCurveTo(-hw, h, -hw + 0.4, h);
-      shape.bezierCurveTo(-hw * 0.35, h + peak, hw * 0.35, h + peak, hw - 0.4, h);
-      shape.quadraticCurveTo(hw, h, hw, h - 0.35);
-      shape.lineTo(hw, 0);
-      shape.closePath();
-
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: d, bevelEnabled: true, bevelThickness: 0.32, bevelSize: 0.24, bevelSegments: 5, curveSegments: 14
-      });
-      geo.computeBoundingBox();
-      const bb = geo.boundingBox;
-      geo.translate(0, 0, -(bb.min.z + bb.max.z) * 0.5);
-
-      const pos = geo.attributes.position, uv = geo.attributes.uv;
-      const spanX = Math.max(0.1, bb.max.x - bb.min.x), spanY = Math.max(0.1, bb.max.y - bb.min.y);
-      for (let i = 0; i < pos.count; i++) {
-        uv.setXY(i, (pos.getX(i) - bb.min.x) / spanX, (pos.getY(i) - bb.min.y) / spanY);
+    const _archTexCache = {};
+    function getProceduralCommercialWallTex(kindKey, wallHexStr, accentHexStr, stories) {
+      const k = `${kindKey}|${wallHexStr}|${accentHexStr}|${stories}`;
+      if (_archTexCache[k]) return _archTexCache[k];
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = wallHexStr; ctx.fillRect(0, 0, 512, 256);
+      // Subtle stucco/masonry horizontal reveal bands
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(0, 0, 512, 18);
+      ctx.fillRect(0, 236, 512, 20);
+      ctx.fillStyle = accentHexStr;
+      ctx.fillRect(0, 18, 512, 10);
+      const cols = 4;
+      const rows = stories >= 2 ? 2 : 1;
+      for (let r = 0; r < rows; r++) {
+        const wy = rows === 2 ? (46 + r * 92) : 64;
+        const wh = rows === 2 ? 66 : 126;
+        for (let col = 0; col < cols; col++) {
+          const wx = 22 + col * 122;
+          const ww = 96;
+          // Frame
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+          // Reflective tinted glass
+          const gg = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+          gg.addColorStop(0, '#1e3a5f');
+          gg.addColorStop(0.45, '#3b6b94');
+          gg.addColorStop(0.55, '#6da4cc');
+          gg.addColorStop(1, '#162a45');
+          ctx.fillStyle = gg;
+          ctx.fillRect(wx, wy, ww, wh);
+          // Mullions
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(wx + ww * 0.5 - 1.5, wy, 3, wh);
+          if (wh > 80) ctx.fillRect(wx, wy + wh * 0.36, ww, 3);
+        }
       }
-      uv.needsUpdate = true;
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      _archTexCache[k] = tex;
+      return tex;
+    }
 
-      grp.add(new THREE.Mesh(geo, [
-        new THREE.MeshStandardMaterial({ map: facadeTex, color: tintHex || 0xffffff, roughness: 0.72 }),
-        new THREE.MeshStandardMaterial({ color: sideHex || 0xd6c4ab, roughness: 0.80 })
-      ]));
+    function makeArchitecturalRanchHome(w, h, d, stuccoHex) {
+      const grp = new THREE.Group();
+      const wallH = Math.min(3.55, h * 0.76);
+      const stuccoMat = new THREE.MeshStandardMaterial({ color: stuccoHex || 0xf3ece0, roughness: 0.86 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+      const roofColors = [0x8c4a32, 0x57534e, 0x7c3f2c, 0x44403c];
+      const roofHex = roofColors[Math.abs((stuccoHex || 0) * 7) % roofColors.length];
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.78 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x24476b, roughness: 0.16, metalness: 0.65 });
+
+      // Main 4-sided stucco house body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), stuccoMat);
+      body.position.y = wallH * 0.5;
+      grp.add(body);
+
+      // Overhanging pitched hipped roof (4-sided ConeGeometry rotated 45 deg + crisp white fascia eave)
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 0.68, 0.16, d + 0.68), trimMat);
+      fascia.position.y = wallH + 0.06;
+      grp.add(fascia);
+      const roofPeakH = 1.65;
+      const roofCone = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.66, roofPeakH, 4), roofMat);
+      roofCone.rotation.y = Math.PI / 4;
+      roofCone.scale.set((w + 0.72) / Math.max(w, d), 1, (d + 0.72) / Math.max(w, d));
+      roofCone.position.y = wallH + 0.14 + roofPeakH * 0.5;
+      grp.add(roofCone);
+
+      // Front (+Z) & Back (-Z) architectural details so house looks real regardless of street side!
+      [1, -1].forEach((zDir) => {
+        const zFace = zDir * (d * 0.5 + 0.03);
+        // 2-Car Paneled Garage Door + Concrete Driveway Apron on +Z side
+        if (zDir === 1) {
+          const garFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.32, 0.08), trimMat);
+          garFrame.position.set(-w * 0.23, 1.18, zFace);
+          grp.add(garFrame);
+          const garDoor = new THREE.Mesh(new THREE.BoxGeometry(4.15, 2.16, 0.10), new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.62 }));
+          garDoor.position.set(-w * 0.23, 1.14, zFace + 0.01);
+          grp.add(garDoor);
+          const driveway = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.8), new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.85 }));
+          driveway.rotation.x = -Math.PI / 2;
+          driveway.position.set(-w * 0.23, 0.016, d * 0.5 + 2.35);
+          grp.add(driveway);
+          // Warm Wood Front Door + Step
+          const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.18, 0.10), new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.65 }));
+          door.position.set(0.45, 1.10, zFace);
+          grp.add(door);
+        }
+        // Framed Multi-Pane Windows + Trimmed Front Hedge
+        const winPositions = zDir === 1 ? [w * 0.28] : [-w * 0.26, 0, w * 0.26];
+        winPositions.forEach((wx) => {
+          const wf = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.26, 0.07), trimMat);
+          wf.position.set(wx, 1.72, zFace);
+          grp.add(wf);
+          const wg = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.08, 0.09), glassMat);
+          wg.position.set(wx, 1.72, zFace + zDir * 0.01);
+          grp.add(wg);
+        });
+      });
+
+      // Side windows (-X and +X) so corner houses have zero blank walls!
+      [-1, 1].forEach((xDir) => {
+        const xFace = xDir * (w * 0.5 + 0.03);
+        [-d * 0.22, d * 0.22].forEach((wz) => {
+          const wf = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.16, 1.48), trimMat);
+          wf.position.set(xFace, 1.72, wz);
+          grp.add(wf);
+          const wg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.00, 1.32), glassMat);
+          wg.position.set(xFace + xDir * 0.01, 1.72, wz);
+          grp.add(wg);
+        });
+      });
+
+      // Front manicured green hedge
+      const hedge = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.72, 0.65), new THREE.MeshStandardMaterial({ color: 0x2f6b39, roughness: 0.88 }));
+      hedge.position.set(w * 0.24, 0.36, d * 0.5 + 0.45);
+      grp.add(hedge);
+      return grp;
+    }
+
+    function makeNanoBeveledBuilding(w, h, d, facadeTex, sideHex, tintHex, gentleRoofPeak) {
+      if (facadeTex === nanoRanchTex) {
+        return makeArchitecturalRanchHome(w, h, d, tintHex || 0xf5efe6);
+      }
+      const grp = new THREE.Group();
+      const isBrick = (facadeTex === nanoBrickPlazaTex);
+      const stories = h >= 7.2 ? 2 : 1;
+      const wallCol = isBrick ? '#b96a52' : '#e7e2d8';
+      const accCol = isBrick ? '#7c2d12' : '#1e3a8a';
+      const baseTex = getProceduralCommercialWallTex(isBrick ? 'brick' : 'show', wallCol, accCol, stories);
+
+      const texFB = baseTex.clone(); texFB.needsUpdate = true;
+      texFB.repeat.set(Math.max(1, Math.round(w / 11)), 1);
+      const texLR = baseTex.clone(); texLR.needsUpdate = true;
+      texLR.repeat.set(Math.max(1, Math.round(d / 11)), 1);
+
+      const matFB = new THREE.MeshStandardMaterial({ map: texFB, color: tintHex || 0xffffff, roughness: 0.72 });
+      const matLR = new THREE.MeshStandardMaterial({ map: texLR, color: tintHex || 0xffffff, roughness: 0.76 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.86 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [matLR, matLR, roofMat, roofMat, matFB, matFB]);
+      body.position.y = h * 0.5;
+      grp.add(body);
+
+      // Clean commercial parapet coping cornice around roofline
+      const coping = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.28, d + 0.36), new THREE.MeshStandardMaterial({ color: isBrick ? 0xf1f5f9 : 0x334155, roughness: 0.65 }));
+      coping.position.y = h + 0.12;
+      grp.add(coping);
+
+      // Storefront entrance canopy awning on front & back
+      if (!isBrick && w >= 18) {
+        [1, -1].forEach((zd) => {
+          const awning = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.32, 1.45), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.55 }));
+          awning.position.set(0, 3.35, zd * (d * 0.5 + 0.68));
+          grp.add(awning);
+        });
+      }
       return grp;
     }
 
     function makeCurvedCoastalBuilding(w, h, d, facadeTex, accentHex) {
-      const grp = new THREE.Group();
-      const shape = new THREE.Shape();
-      const hw = w * 0.5;
-      shape.moveTo(-hw, 0);
-      shape.lineTo(-hw, h - 0.7);
-      shape.quadraticCurveTo(-hw, h, -hw + 0.7, h);
-      shape.bezierCurveTo(-hw * 0.35, h + 0.75, hw * 0.35, h + 0.75, hw - 0.7, h);
-      shape.quadraticCurveTo(hw, h, hw, h - 0.7);
-      shape.lineTo(hw, 0);
-      shape.closePath();
-
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: d, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.28, bevelSegments: 5, curveSegments: 16
-      });
-      geo.computeBoundingBox();
-      const bb = geo.boundingBox;
-      geo.translate(0, 0, -(bb.min.z + bb.max.z) * 0.5);
-
-      const pos = geo.attributes.position, uv = geo.attributes.uv;
-      const spanX = Math.max(0.1, bb.max.x - bb.min.x), spanY = Math.max(0.1, bb.max.y - bb.min.y);
-      for (let i = 0; i < pos.count; i++) {
-        uv.setXY(i, (pos.getX(i) - bb.min.x) / spanX, (pos.getY(i) - bb.min.y) / spanY);
-      }
-      uv.needsUpdate = true;
-
-      grp.add(new THREE.Mesh(geo, [
-        new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.75 }),
-        new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.82 })
-      ]));
-      return grp;
+      return makeNanoBeveledBuilding(w, h, d, facadeTex === nanoBldgB ? nanoShowroomTex : nanoBrickPlazaTex, accentHex, 0xf5efe6, 0.2);
     }
 
     function makeCurvedPalmTree(leanX, leanZ, heightScale, trunkMat, frondMat) {
       const palm = new THREE.Group();
-      const topX = leanX * 1.15, topY = 3.9 * heightScale, topZ = leanZ * 1.15;
+      const topX = leanX * 1.05, topY = 4.6 * heightScale, topZ = leanZ * 1.05;
       const trunkCurve = new THREE.QuadraticBezierCurve3(
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(leanX * 0.45, topY * 0.52, leanZ * 0.45),
         new THREE.Vector3(topX, topY, topZ)
       );
-      palm.add(new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 12, 0.13, 8, false), trunkMat));
-      for (let f = 0; f < 7; f++) {
-        const a = (f / 7) * Math.PI * 2;
-        const dx = Math.cos(a), dz = Math.sin(a);
-        const fCurve = new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(topX, topY, topZ),
-          new THREE.Vector3(topX + dx * 1.15, topY + 0.52, topZ + dz * 1.15),
-          new THREE.Vector3(topX + dx * 2.05, topY - 0.65, topZ + dz * 2.05)
-        );
-        const frond = new THREE.Mesh(new THREE.TubeGeometry(fCurve, 8, 0.085, 5, false), frondMat);
-        frond.scale.y = 0.35; palm.add(frond);
+      palm.add(new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 12, 0.15, 8, false), trunkMat));
+      // Crown husk
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), trunkMat);
+      crown.position.set(topX, topY - 0.08, topZ);
+      palm.add(crown);
+      // 11 feathered flat arching California fan palm fronds (not round tubes!)
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e6f3e, roughness: 0.72, side: THREE.DoubleSide });
+      for (let f = 0; f < 11; f++) {
+        const a = (f / 11) * Math.PI * 2 + (f % 2) * 0.12;
+        const pitch = (f % 2 === 0) ? 0.28 : 0.52;
+        const frondGrp = new THREE.Group();
+        frondGrp.position.set(topX, topY, topZ);
+        frondGrp.rotation.y = a;
+        const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.03, 0.44), leafMat);
+        blade1.position.set(0.58, 0.16, 0);
+        blade1.rotation.z = 0.22;
+        frondGrp.add(blade1);
+        const blade2 = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 4), leafMat);
+        blade2.scale.set(1, 1, 0.14);
+        blade2.rotation.z = -Math.PI / 2 - pitch;
+        blade2.position.set(1.55, -0.18 - pitch * 0.35, 0);
+        frondGrp.add(blade2);
+        palm.add(frondGrp);
       }
       return palm;
     }
@@ -4223,18 +4446,34 @@ if (!window.BackroomShared) {
          (100% Curved Beveled Nano-Textured Architecture & Smooth Bezier Cars!)
          ------------------------------------------------------------------- */
       else if (loc === 'westminster') {
-        const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 });
+        const swCv = document.createElement('canvas'); swCv.width = 128; swCv.height = 128;
+        const swCtx = swCv.getContext('2d');
+        swCtx.fillStyle = '#d8d4cb'; swCtx.fillRect(0, 0, 128, 128);
+        swCtx.strokeStyle = 'rgba(100,96,88,0.28)'; swCtx.lineWidth = 2;
+        swCtx.strokeRect(1, 1, 126, 63); swCtx.strokeRect(1, 64, 126, 63);
+        const makeSidewalkMat = (w, d) => {
+          const st = new THREE.CanvasTexture(swCv);
+          st.encoding = THREE.sRGBEncoding;
+          st.wrapS = st.wrapT = THREE.RepeatWrapping;
+          st.repeat.set(Math.max(1, Math.round(w / 3.2)), Math.max(1, Math.round(d / 3.2)));
+          return new THREE.MeshStandardMaterial({ map: st, roughness: 0.85 });
+        };
         const redCurbMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.52 });
-        const medianStoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 });
-        const medianGrassMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85 });
+        const medianStoneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.68 });
+        const medianGrassMat = new THREE.MeshStandardMaterial({ color: 0x3f7a44, roughness: 0.88 });
         const woodPoleMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
         const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42 });
 
         const addRoadSeg = (cx, cz, w, d, yLayer) => {
-          const sw = new THREE.Mesh(new THREE.PlaneGeometry(w + 4.6, d + 4.6), sidewalkMat);
-          sw.rotation.x = -Math.PI / 2; sw.position.set(cx, -0.018 + yLayer * 0.0004, cz); worldGroup.add(sw);
-          const rd = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sharedAsphaltMat);
-          rd.rotation.x = -Math.PI / 2; rd.position.set(cx, 0.012 + yLayer * 0.0005, cz); worldGroup.add(rd);
+          const sw = new THREE.Mesh(new THREE.PlaneGeometry(w + 5.4, d + 5.4), makeSidewalkMat(w + 5.4, d + 5.4));
+          sw.rotation.x = -Math.PI / 2; sw.position.set(cx, -0.015 + yLayer * 0.0004, cz); worldGroup.add(sw);
+          const segAsphaltMat = new THREE.MeshStandardMaterial({
+            map: makeAsphaltTexture(Math.max(1, Math.round(w / 6.5)), Math.max(1, Math.round(d / 6.5))),
+            roughness: (exam.cond === 'rain' || exam.mode === 'wet') ? 0.34 : 0.84,
+            metalness: 0.04
+          });
+          const rd = new THREE.Mesh(new THREE.PlaneGeometry(w, d), segAsphaltMat);
+          rd.rotation.x = -Math.PI / 2; rd.position.set(cx, 0.012 + yLayer * 0.0007, cz); worldGroup.add(rd);
         };
 
         // 1. Pave All 11 Connected Westminster Streets & 7562 23rd St DMV Return Lot
@@ -4254,8 +4493,11 @@ if (!window.BackroomShared) {
         addRoadSeg(116, -16, 45.6, 13.6, 14);  // East 23rd St (Pacific Bend +100 -> Beach Blvd +132)
 
         const addCurbBar = (x1, z1, x2, z2, mat) => {
-          const c = new THREE.LineCurve3(new THREE.Vector3(x1, 0.12, z1), new THREE.Vector3(x2, 0.12, z2));
-          worldGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 4, 0.18, 8, false), mat || sharedCurbMat));
+          const len = Math.max(0.2, Math.hypot(x2 - x1, z2 - z1));
+          const cb = new THREE.Mesh(new THREE.BoxGeometry(len, 0.16, 0.28), mat || sharedCurbMat);
+          cb.position.set((x1 + x2) * 0.5, 0.08, (z1 + z2) * 0.5);
+          cb.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+          worldGroup.add(cb);
         };
         addCurbBar(-73.5, -22.8, -62.0, -22.8, redCurbMat);
         addCurbBar(-99.0, -22.8, -93.0, -22.8, redCurbMat);
@@ -5024,18 +5266,26 @@ if (!window.BackroomShared) {
       const canv = document.getElementById('ds-gl-canvas');
       glRenderer = new THREE.WebGLRenderer({ canvas: canv, antialias: true, powerPreference: 'high-performance' });
       glRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      glRenderer.outputEncoding = THREE.sRGBEncoding;
+      glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      glRenderer.toneMappingExposure = 1.06;
 
       glScene = new THREE.Scene();
-      glScene.background = new THREE.Color(0x273c56);
-      glScene.fog = new THREE.Fog(0x3a4f66, 145, 345);
+      glScene.background = new THREE.Color(0x7cc4f5);
+      glScene.fog = new THREE.Fog(0xcfe9fc, 185, 440);
 
-      glCam = new THREE.PerspectiveCamera(60, 1.5, 0.24, 420);
+      glCam = new THREE.PerspectiveCamera(62, 1.5, 0.20, 480);
       rearCam = new THREE.PerspectiveCamera(72, 164 / 96, 0.24, 420);
       rightMirrorCam = new THREE.PerspectiveCamera(50, 118 / 66, 0.24, 420);
 
       const texLoader = new THREE.TextureLoader();
       const maxAniso = (glRenderer.capabilities && glRenderer.capabilities.getMaxAnisotropy) ? Math.min(8, glRenderer.capabilities.getMaxAnisotropy() || 1) : 1;
-      const loadSharpTex = (uri) => { const t = texLoader.load(uri); t.anisotropy = maxAniso; return t; };
+      const loadSharpTex = (uri) => {
+        const t = texLoader.load(uri);
+        t.encoding = THREE.sRGBEncoding;
+        t.anisotropy = maxAniso;
+        return t;
+      };
       nanoSkyTex = loadSharpTex(NANO_SKY_DATA);
       nanoSkyTex.mapping = THREE.EquirectangularReflectionMapping;
       nanoBldgA = loadSharpTex(NANO_BLDG_A_DATA);
@@ -5044,22 +5294,46 @@ if (!window.BackroomShared) {
       nanoBrickPlazaTex = loadSharpTex(NANO_BRICK_PLAZA_DATA);
       nanoShowroomTex = loadSharpTex(NANO_SHOWROOM_DATA);
 
-      sharedAsphaltMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.78 });
-      sharedCurbMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.58 });
+      // Crisp sunny Southern California daytime sky gradient dome (bright sky blue zenith -> soft coastal horizon!)
+      const skyCv = document.createElement('canvas'); skyCv.width = 32; skyCv.height = 256;
+      const skyCtx = skyCv.getContext('2d');
+      const skyGrd = skyCtx.createLinearGradient(0, 0, 0, 256);
+      skyGrd.addColorStop(0.0, '#2b7de0');
+      skyGrd.addColorStop(0.36, '#64b5f6');
+      skyGrd.addColorStop(0.50, '#d8f0ff');
+      skyGrd.addColorStop(0.54, '#c7e2cf');
+      skyGrd.addColorStop(1.0, '#4f7d4e');
+      skyCtx.fillStyle = skyGrd; skyCtx.fillRect(0, 0, 32, 256);
+      const crispSkyTex = new THREE.CanvasTexture(skyCv);
+      crispSkyTex.encoding = THREE.sRGBEncoding;
+
+      sharedAsphaltMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.84, metalness: 0.04 });
+      sharedCurbMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.72 });
 
       skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(360, 44, 28),
-        new THREE.MeshBasicMaterial({ map: nanoSkyTex, side: THREE.BackSide, fog: false })
+        new THREE.SphereGeometry(410, 44, 28),
+        new THREE.MeshBasicMaterial({ map: crispSkyTex, side: THREE.BackSide, fog: false })
       );
       glScene.add(skyDome);
 
-      hemiLight = new THREE.HemisphereLight(0xffe8cc, 0x2d4a3e, 1.26);
+      hemiLight = new THREE.HemisphereLight(0xf5f9ff, 0x5c7356, 1.05);
       glScene.add(hemiLight);
-      sunLight = new THREE.DirectionalLight(0xfff0d4, 1.38);
-      sunLight.position.set(42, 62, -36);
+      sunLight = new THREE.DirectionalLight(0xfff6e5, 1.28);
+      sunLight.position.set(54, 78, -42);
       glScene.add(sunLight);
 
-      const grass = new THREE.Mesh(new THREE.PlaneGeometry(760, 760), new THREE.MeshStandardMaterial({ color: 0x2a5236, roughness: 0.92 }));
+      const grassCv = document.createElement('canvas'); grassCv.width = 256; grassCv.height = 256;
+      const gCtx = grassCv.getContext('2d');
+      gCtx.fillStyle = '#4e7e4c'; gCtx.fillRect(0, 0, 256, 256);
+      for (let gi = 0; gi < 3200; gi++) {
+        gCtx.fillStyle = (gi % 2 === 0) ? 'rgba(96,146,84,0.32)' : 'rgba(54,96,54,0.28)';
+        gCtx.fillRect((gi * 73) % 256, (gi * 139) % 256, 2, 2);
+      }
+      const grassTex = new THREE.CanvasTexture(grassCv);
+      grassTex.encoding = THREE.sRGBEncoding;
+      grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+      grassTex.repeat.set(95, 95);
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(820, 820), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94 }));
       grass.rotation.x = -Math.PI / 2; grass.position.y = -0.06; glScene.add(grass);
 
       // Persistent Guide Arcs & Rain Group
@@ -7265,5 +7539,7 @@ if (!window.BackroomShared) {
 })();
 </script>
 
+
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"d6a534cf1a574ac5a2b15089c022040f","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

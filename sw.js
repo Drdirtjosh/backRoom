@@ -1,5 +1,5 @@
 /* backRoom Service Worker v19.9 — Safari/WebKit Redirect-Safe & Weak-Signal Safe */
-const CACHE_NAME = "backroom-signal-cache-v42-v20-2";
+const CACHE_NAME = "backroom-signal-cache-v43-v20-3";
 const CORE_SHELL = [
   './',
   './index.html',

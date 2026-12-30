@@ -3256,14 +3256,20 @@ export default {
           headers.delete("Content-Length");
           headers.set("Content-Type", "text/html; charset=utf-8");
           let modHtml = await res.text();
-          // 1. Replace any dark-blue theme-color with warm walnut #18110b so iPhone top bar never turns blue
-          if (/name=["']theme-color["']/i.test(modHtml)) {
-            modHtml = modHtml.replace(/(<meta[^>]*name=["']theme-color["'][^>]*content=["'])#[0-9a-fA-F]{3,8}(["'][^>]*>)/gi, "$1#18110b$2");
-          } else if (modHtml.indexOf("<head>") !== -1) {
-            modHtml = modHtml.replace("<head>", '<head>\n<meta name="theme-color" content="#18110b">');
+          // 1. Replace any dark-blue theme-color with warm walnut #18110b strictly before the first <script>
+          const firstScriptIdx = modHtml.toLowerCase().indexOf("<script");
+          const headOpenIdx = modHtml.toLowerCase().indexOf("<head>");
+          if (/name=["']theme-color["']/i.test(firstScriptIdx !== -1 ? modHtml.slice(0, firstScriptIdx) : modHtml)) {
+            modHtml = modHtml.replace(/(<meta[^>]*name=["']theme-color["'][^>]*content=["'])#[0-9a-fA-F]{3,8}(["'][^>]*>)/i, "$1#18110b$2");
+          } else if (headOpenIdx !== -1 && (firstScriptIdx === -1 || headOpenIdx < firstScriptIdx)) {
+            modHtml = modHtml.slice(0, headOpenIdx + 6) + '\n<meta name="theme-color" content="#18110b">' + modHtml.slice(headOpenIdx + 6);
           }
-          // 2. Inject Universal Back-Button Guard + iPhone Safe-Top Clearance + Manga/Toon Switcher Bridge
-          if (modHtml.indexOf("br-edge-back-guard") === -1 && modHtml.indexOf("</body>") !== -1) {
+          // 2. Inject Universal Back-Button Guard strictly at the FINAL closing </body> AFTER all </script> blocks
+          //    (NEVER inside a <script> template string like mission_book_studio.html's HTML exporter!)
+          const lowerHtml = modHtml.toLowerCase();
+          const lastBodyIdx = lowerHtml.lastIndexOf("</body>");
+          const lastScriptCloseIdx = lowerHtml.lastIndexOf("</script>");
+          if (modHtml.indexOf("br-edge-back-guard") === -1 && lastBodyIdx !== -1 && lastBodyIdx > lastScriptCloseIdx) {
             const edgeGuard = `<script id="br-edge-back-guard">
 (function(){
   var inFrame = false;
@@ -3339,7 +3345,7 @@ export default {
   window.addEventListener('resize', syncBackPill);
 })();
 <\/script>`;
-            modHtml = modHtml.replace("</body>", edgeGuard + "\n</body>");
+            modHtml = modHtml.slice(0, lastBodyIdx) + edgeGuard + "\n" + modHtml.slice(lastBodyIdx);
           }
           return new Response(modHtml, { status: res.status, statusText: res.statusText, headers });
         }

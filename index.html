@@ -1882,11 +1882,19 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         <div class="br-app-tile-name">Camera Sync</div>
       </button>
     </div>
+    <div style="margin-top:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(251,191,36,0.28);background:rgba(20,13,8,0.88);color:rgba(254,243,199,0.88);font-size:11.8px;line-height:1.45;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+      <span><strong>Parents &amp; Safety:</strong> Zero ads or sold data &middot; Educational DIY guides require adult supervision &amp; safety gear.</span>
+      <a href="https://kidsdesk.alongwithyou.app/privacy.html" target="_blank" rel="noopener" style="color:#fbbf24;font-weight:800;text-decoration:underline;white-space:nowrap;">Privacy Policy (COPPA), Terms &amp; DIY Safety &#8599;</a>
+    </div>
   </div>
 </div>
 
 <!-- Full-Screen Instant Room App & Arcade Overlay (Preserves 3D Treehouse State Underneath!) -->
 <div id="br-app-overlay" style="position:fixed;inset:0;z-index:130;background:#140e0a;display:none;">
+  <div id="br-diy-safety-pill" style="position:fixed;bottom:max(10px,env(safe-area-inset-bottom,10px));right:12px;left:auto;max-width:min(92vw,460px);z-index:136;display:none;align-items:center;gap:8px;padding:6px 11px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(20,13,8,0.92);backdrop-filter:blur(6px);color:#fef3c7;font:700 11.2px/1.3 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;box-shadow:0 6px 18px rgba(0,0,0,0.55);">
+    <span>&#9888;&#65039; Educational Guide Only &middot; Adult supervision &amp; safety gear required &middot; <a href="https://kidsdesk.alongwithyou.app/privacy.html#diy-safety" target="_blank" rel="noopener" style="color:#fbbf24;font-weight:800;text-decoration:underline;">Safety Terms &#8599;</a></span>
+    <button id="br-diy-safety-close" type="button" aria-label="Dismiss safety note" style="border:0;background:rgba(255,255,255,0.12);color:#fef3c7;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:900;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;">&#10005;</button>
+  </div>
   <div id="br-app-loader" style="position:fixed;inset:0;z-index:132;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#18110b;color:#fef3c7;font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;pointer-events:auto;">
     <div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(251,191,36,0.22);border-top-color:#fbbf24;animation:brSpin 0.75s linear infinite;"></div>
     <div id="br-app-loader-text" style="font-size:14px;font-weight:750;letter-spacing:0.02em;color:#fde68a;">Opening…</div>
@@ -10857,6 +10865,8 @@ document.title = "backRoom";
     appOverlay.style.display = 'none';
     if (siblingPill) siblingPill.style.display = 'none';
     if (overlayPropLink) overlayPropLink.style.display = 'none';
+    const diySafetyPill = document.getElementById('br-diy-safety-pill');
+    if (diySafetyPill) diySafetyPill.style.display = 'none';
     appFrame.removeAttribute('srcdoc');
     appFrame.src = 'about:blank';
     window.__brTreehousePaused = false;
@@ -11033,6 +11043,17 @@ document.title = "backRoom";
     if (modal) modal.classList.remove('open');
     const file = (window.BackroomShared && window.BackroomShared.rooms[appId]) || (appId + '.html');
     configureOverlayChrome(appId, propId);
+    (function syncDiySafetyNotice(aid) {
+      const pill = document.getElementById('br-diy-safety-pill');
+      if (!pill) return;
+      if (!pill.dataset.boundClose) {
+        pill.dataset.boundClose = '1';
+        const cb = document.getElementById('br-diy-safety-close');
+        if (cb) cb.addEventListener('click', function () { pill.style.display = 'none'; });
+      }
+      const isDiyOrDrive = /^(car_garage|skate_bike_fixes|skate_toolbox|fast_meals|driving_sim)$/i.test(String(aid || ''));
+      pill.style.display = isDiyOrDrive ? 'inline-flex' : 'none';
+    })(appId);
     window.__brTreehousePaused = true;
     try { if (SFX && SFX.clearFoleyTimers) SFX.clearFoleyTimers(); } catch (_e) {}
     try { if (SFX && SFX.ctx && SFX.ctx.state === 'running') SFX.ctx.suspend(); } catch (_e) {}
